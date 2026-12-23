@@ -1,7 +1,7 @@
 # data
 
 ## Overview
-One module of fixed, invented lists the referral screens still read: rejection reasons, document-type options, the OCR scrim's step text, and a sample OCR extract plus a small patient directory used as the Process view's default (mock) sources. It contains no real patient data.
+Two modules. [fax-agent-data.ts:SAMPLE_AGENT_FAXES]: the eight sample faxes behind the Fax Intake Agent design, dummy data only. The other holds fixed, invented lists the referral screens still read: rejection reasons, document-type options, the OCR scrim's step text, and a sample OCR extract plus a small patient directory used as the Process view's default (mock) sources. It contains no real patient data.
 
 ## Interface
 - [referrals-mock-data.ts:REJECTION_REASONS]: options in the reject dialog's Reason select.

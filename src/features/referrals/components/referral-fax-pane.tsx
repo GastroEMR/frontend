@@ -17,7 +17,8 @@ import {
   isStored,
   useFaxActions,
 } from '../hooks/use-referral-faxes';
-import { StatPill, TonePill } from './referral-badges';
+import { AGENT_BADGE, type FaxAgent } from '../hooks/use-fax-agent';
+import { AgentPill, StatPill, TonePill } from './referral-badges';
 import { buttonSm } from './referral-control-styles';
 import {
   addonCaretSx,
@@ -51,6 +52,7 @@ import {
   sentListSx,
   frameSx,
 } from './referral-fax-styles';
+import ReferralFaxAgent from './referral-fax-agent';
 import { longWhen } from './referral-format';
 import ReferralForwardDialog from './referral-forward-dialog';
 import ReferralRejectDialog from './referral-reject-dialog';
@@ -251,11 +253,13 @@ function FaxBanner({ fax }: { fax: IncomingFax }) {
  */
 export default function ReferralFaxPane({
   fax,
+  agent,
   onProcess,
   onSuccess,
   onError,
 }: {
   fax: IncomingFax | null;
+  agent: FaxAgent;
   /** Process document: the page opens the OCR review screen, one tab per patient. */
   onProcess: (fax: IncomingFax) => void;
   onSuccess: (message: string) => void;
@@ -284,6 +288,10 @@ export default function ReferralFaxPane({
   const stored = isStored(fax);
   const badge = faxBadge(fax);
   const names = faxPatientNames(fax);
+  const agentFax = agent.find(fax);
+  const agentState = agent.status(fax);
+  // Filed by the agent: processing or rejecting it again would file it twice.
+  const agentFiled = agentState === 'done' || agentState === 'part';
   const undecided = fax.patients.some((entry) => !isDecided(entry));
   // Rejected — every patient in it turned down: nothing is left to act on.
   const rejected = fax.patients.length > 0 && fax.patients.every((entry) => entry.rejected_at);
@@ -311,7 +319,7 @@ export default function ReferralFaxPane({
         void actions.markRead(fax.uuid, false).catch((e) => onError(describeApiError(e, 'Could not mark the fax unread.'))),
       ),
     },
-    { id: 'reject', label: 'Reject referral', disabled: !stored || !undecided, act: close(() => setRejecting(true)), destructive: true },
+    { id: 'reject', label: 'Reject referral', disabled: !stored || !undecided || agentFiled, act: close(() => setRejecting(true)), destructive: true },
   ];
 
   return (
@@ -325,10 +333,16 @@ export default function ReferralFaxPane({
             <Box component="h2" sx={{ ...docNameSx, m: 0 }}>
               {fax.sender_fax_number ? formatPhone(fax.sender_fax_number) : 'Unknown sender'}
               <Box component="span" sx={docKindSx}>Document In</Box>
-              {fax.patients.some((entry) => faxExtract(entry).urgent) ? <StatPill /> : null}
-              <TonePill tone={badge.tone} label={badge.label} />
+              {agentFax?.alert || fax.patients.some((entry) => faxExtract(entry).urgent) ? <StatPill /> : null}
+              {agentState ? <AgentPill {...AGENT_BADGE[agentState]} /> : <TonePill tone={badge.tone} label={badge.label} />}
             </Box>
             <Box component="dl" sx={{ ...docMetaSx, m: 0 }}>
+              {agentFax?.from ? (
+                <div>
+                  <dt>From</dt>
+                  <dd>{agentFax.from}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Received</dt>
                 <dd>{longWhen(fax.received_at)}</dd>
@@ -349,7 +363,7 @@ export default function ReferralFaxPane({
             size="sm"
             icon={<MaterialSymbol name="description" size={16} />}
             sx={buttonSm}
-            disabled={!stored || rejected}
+            disabled={!stored || rejected || agentFiled || agentState === 'working'}
             onClick={() => onProcess(fax)}
           >
             Process document
@@ -413,13 +427,17 @@ export default function ReferralFaxPane({
         ) : null}
 
         <Box sx={docBodySx}>
-          <FaxDocument
-            key={fax.uuid}
-            fax={fax}
-            busy={busy}
-            onDownload={() => run(actions.download)}
-            onPrint={() => run(actions.openForPrint)}
-          />
+          {agentFax && agentState && agentState !== 'byHand' ? (
+            <ReferralFaxAgent key={fax.uuid} fax={agentFax} status={agentState} agent={agent} onSuccess={onSuccess} />
+          ) : (
+            <FaxDocument
+              key={fax.uuid}
+              fax={fax}
+              busy={busy}
+              onDownload={() => run(actions.download)}
+              onPrint={() => run(actions.openForPrint)}
+            />
+          )}
         </Box>
       </Box>
 

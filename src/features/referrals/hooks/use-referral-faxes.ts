@@ -92,8 +92,11 @@ export function faxBadge(
     : { label: 'Rejected', tone: 'critical' };
 }
 
-/** Quick views over the fax queue — each one a server filter, so paging stays honest. */
-export type FaxView = 'all' | 'unread' | 'unassigned' | 'attention';
+/**
+ * Quick views over the fax queue — each one a server filter, so paging stays honest. The last three
+ * belong to the fax agent (`use-fax-agent.ts`), a design on the dummy data, and are never sent.
+ */
+export type FaxView = 'all' | 'unread' | 'unassigned' | 'attention' | 'approval' | 'person' | 'filtered';
 
 export const FAX_VIEWS: { id: FaxView; label: string; params: ListParams }[] = [
   { id: 'all', label: 'All', params: {} },

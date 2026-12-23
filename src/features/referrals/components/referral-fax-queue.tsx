@@ -5,7 +5,8 @@ import { formatPhone } from '../../../lib/formatters';
 import type { IncomingFax } from '../../../sdk/schemas';
 import { FAX_STATES, FAX_VIEWS, faxBadge, faxExtract, faxPatientNames, type FaxView } from '../hooks/use-referral-faxes';
 import type { ReferralChannel } from '../types';
-import { StatPill, TonePill } from './referral-badges';
+import { AGENT_BADGE, AGENT_VIEWS, HAS_FAX_AGENT, type FaxAgent } from '../hooks/use-fax-agent';
+import { AgentPill, StatPill, TonePill } from './referral-badges';
 import { cardProblemSx, faxGlyphSx } from './referral-fax-styles';
 import type { DateRange } from '../hooks/use-paged-list';
 import { pickEmpty } from '../../../components/common/common-table/empty-state';
@@ -14,12 +15,14 @@ import ReferralQueueShell from './referral-queue-shell';
 import { cardBodySx, cardFootSx, cardLineSx, cardNameSx, cardSx, cardTopSx, cardWhenSx, unreadDotSx } from './referral-queue-styles';
 
 /** One fax, however many patients it carries: named by the number it came from. */
-function FaxCard({ fax, selected, today, onSelect }: { fax: IncomingFax; selected: boolean; today: string; onSelect: () => void }) {
+function FaxCard({ fax, agent, selected, today, onSelect }: { fax: IncomingFax; agent: FaxAgent; selected: boolean; today: string; onSelect: () => void }) {
   const badge = faxBadge(fax);
+  const agentFax = agent.find(fax);
+  const agentState = agent.status(fax);
   const unread = !fax.is_read;
   const problem = fax.status === 'FAILED' || fax.status === 'REJECTED';
   const names = faxPatientNames(fax);
-  const urgent = fax.patients.some((entry) => faxExtract(entry).urgent);
+  const urgent = Boolean(agentFax?.alert) || fax.patients.some((entry) => faxExtract(entry).urgent);
 
   return (
     <Box component="button" type="button" aria-current={selected || undefined} sx={cardSx(selected, unread)} onClick={onSelect}>
@@ -33,7 +36,7 @@ function FaxCard({ fax, selected, today, onSelect }: { fax: IncomingFax; selecte
           </Box>
           {unread ? <Box aria-label="Unread" sx={unreadDotSx} /> : null}
           {urgent ? <StatPill /> : null}
-          <TonePill tone={badge.tone} label={badge.label} />
+          {agentState ? <AgentPill {...AGENT_BADGE[agentState]} /> : <TonePill tone={badge.tone} label={badge.label} />}
           <Box component="span" sx={cardWhenSx}>
             {whenLabel(fax.received_at, today)}
           </Box>
@@ -42,8 +45,8 @@ function FaxCard({ fax, selected, today, onSelect }: { fax: IncomingFax; selecte
           {names.length ? names.join(', ') : fax.subject || 'Referral from referring provider'}
         </Box>
         <Box sx={cardFootSx}>
-          {names.length > 1 ? `${names.length} patients` : null}
-          {names.length > 1 && fax.page_count ? ' · ' : null}
+          {agentFax ? agentFax.line : names.length > 1 ? `${names.length} patients` : null}
+          {(agentFax || names.length > 1) && fax.page_count ? ' · ' : null}
           {fax.page_count ? `${fax.page_count} document${fax.page_count === 1 ? '' : 's'}` : null}
         </Box>
         {problem && fax.failure_reason ? <Box sx={cardProblemSx}>{fax.failure_reason}</Box> : null}
@@ -55,6 +58,7 @@ function FaxCard({ fax, selected, today, onSelect }: { fax: IncomingFax; selecte
 /** Left rail for Document In → Fax: SRFax faxes from the API. */
 export default function ReferralFaxQueue(props: {
   faxes: IncomingFax[];
+  agent: FaxAgent;
   loading: boolean;
   error: boolean;
   hasMore: boolean;
@@ -80,7 +84,7 @@ export default function ReferralFaxQueue(props: {
     <ReferralQueueShell
       channel="fax"
       ariaLabel="Fax queue"
-      views={FAX_VIEWS}
+      views={HAS_FAX_AGENT ? AGENT_VIEWS : FAX_VIEWS}
       view={props.view}
       onViewChange={props.onViewChange}
       onQueryChange={props.onQueryChange}
@@ -102,7 +106,7 @@ export default function ReferralFaxQueue(props: {
       onLoadMore={props.onLoadMore}
     >
       {props.faxes.map((fax) => (
-        <FaxCard key={fax.uuid} fax={fax} today={today} selected={fax.uuid === props.selectedUuid} onSelect={() => props.onSelect(fax.uuid)} />
+        <FaxCard key={fax.uuid} fax={fax} agent={props.agent} today={today} selected={fax.uuid === props.selectedUuid} onSelect={() => props.onSelect(fax.uuid)} />
       ))}
     </ReferralQueueShell>
   );

@@ -11,3 +11,5 @@ export const statPillSx: SxProps<Theme> = {
   backgroundColor: palette.negative['01'],
   whiteSpace: 'nowrap',
 };
+
+export const agentPillSx: SxProps<Theme> = { display: 'inline-flex', alignItems: 'center', gap: '4px' };
