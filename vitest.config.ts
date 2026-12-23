@@ -10,6 +10,7 @@ export default defineConfig({
     environment: 'node',
     // The suite runs on the app's own clock (Central, `lib/timezones.ts`) whatever the developer's machine or .env says,
     // so a test's native `Date` and the app's dayjs agree; lib/dayjs.test.ts covers other zones.
-    env: { VITE_APP_TIMEZONE: '', TZ: 'America/Chicago' },
+    // The dummy data is off for the same reason: the API client's tests stub `fetch` themselves.
+    env: { VITE_APP_TIMEZONE: '', TZ: 'America/Chicago', VITE_USE_DUMMY_DATA: '' },
   },
 });

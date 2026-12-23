@@ -14,7 +14,7 @@ const participant = (person: Row): Row => {
     patient_uuid: isPatient ? person.uuid : null, phone: person.phone ?? null, email: person.email ?? null, mrn: person.mrn ?? null, dob: person.dob ?? null,
   };
 };
-const recipient = (person: Row): Row => ({ id: person.uuid, name: person.full_name, audience: PATIENTS.includes(person) ? 'PATIENT' : 'STAFF', email: person.email, avatar_url: '' });
+const recipient = (person: Row): Row => ({ id: person.uuid, name: person.full_name, audience: PATIENTS.includes(person) ? 'patients' : 'clinicians', email: person.email, avatar_url: '' });
 
 const LINES = [
   'Hi, I have a question about my prep instructions.', 'Of course — which part can I help with?', 'Can I take my blood pressure medicine that morning?', 'Yes, with a small sip of water. Please hold any diabetes medicine until after the procedure.', 'Thank you, that helps!',
@@ -33,7 +33,7 @@ const conversations = () => [...PATIENTS.slice(0, 6).map(direct), ...[...PROVIDE
 const conversation = (uuid: string) => rowsOf(CHATS).find((row) => row.id === uuid);
 
 export const messagesOf = (id: string, other: Row, day: number, isMine: (i: number) => boolean = (i) => i % 2 === 1): Row[] => times(LINES.length, (i) => ({
-  id: idOf(`message ${id} ${i}`), conversation_id: id, body: LINES[i], is_urgent: false, sender_participant_id: isMine(i) ? ME.uuid : other.uuid, sender_name: isMine(i) ? ME.full_name : other.full_name, sender_role: null, author: isMine(i) ? 'me' : 'them',
+  id: idOf(`message ${id} ${i}`), conversation_id: id, body: LINES[i], is_urgent: false, sender_participant_id: isMine(i) ? ME.uuid : other.uuid, sender_name: isMine(i) ? ME.full_name : other.full_name, sender_role: null, author: isMine(i) ? 'You' : other.full_name,
   is_mine: isMine(i), read_count: 1, delivered_count: 1, status: 'READ', created_at: at(-day, `11:3${i}`), updated_at: at(-day, `11:3${i}`),
 }));
 
@@ -47,7 +47,7 @@ const messageRows = ({ uuid }: Record<string, string>): Row[] => {
 
 const send = ({ params, body }: DummyRequest) => {
   const message: Row = {
-    id: idOf(`sent ${now()}`), conversation_id: params.uuid, body: body.body ?? '', is_urgent: Boolean(body.is_urgent), sender_participant_id: ME.uuid, sender_name: ME.full_name, author: 'me', is_mine: true, status: 'SENT', created_at: now(), updated_at: now(),
+    id: idOf(`sent ${now()}`), conversation_id: params.uuid, body: body.body ?? '', is_urgent: Boolean(body.is_urgent), sender_participant_id: ME.uuid, sender_name: ME.full_name, author: 'You', is_mine: true, status: 'SENT', created_at: now(), updated_at: now(),
   };
   rowsOf(MESSAGES, params).push(message);
   Object.assign(conversation(params.uuid) ?? {}, { last_message_preview: message.body, last_message_at: message.created_at });
@@ -77,10 +77,11 @@ export const chat: DummyArea = {
   lists: {
     [CHATS]: {
       rows: conversations,
-      match: (row, name) => {
+      match: (row, name, values) => {
         if (name === 'unread') return Number(row.unread_count) > 0;
         if (name === 'urgent') return Boolean(row.has_urgent);
-        return name === 'audience' ? true : undefined;
+        if (name === 'audience') return (row.participant as Row | undefined)?.person_type === 'PATIENT' === (values[0] === 'patients');
+        return undefined;
       },
     },
     [MESSAGES]: { rows: messageRows },
@@ -88,9 +89,9 @@ export const chat: DummyArea = {
   },
   handlers: {
     'GET /api/message/recipients/': ({ query }) => {
-      const audience = query.get('audience')?.toUpperCase();
+      const audience = query.get('audience');
       const search = query.get('search')?.toLowerCase() ?? '';
-      const people = audience === 'PATIENT' ? PATIENTS : audience ? [...PROVIDERS, ...STAFF.slice(1)] : [...PROVIDERS, ...STAFF.slice(1), ...PATIENTS];
+      const people = audience === 'patients' ? PATIENTS : audience ? [...PROVIDERS, ...STAFF.slice(1)] : [...PROVIDERS, ...STAFF.slice(1), ...PATIENTS];
       return people.map(recipient).filter((r) => String(r.name).toLowerCase().includes(search));
     },
     'GET /api/chat/conversations/:uuid/': ({ params }) => ({ ...conversation(params.uuid), messages: rowsOf(MESSAGES, params), has_more: false }),

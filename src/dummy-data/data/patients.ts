@@ -25,7 +25,7 @@ const detail = (patient: Row): Row => {
   const doctor = pick(PROVIDERS, i);
   return {
     address: { line1: `${120 + i * 3} Maple Street`, line2: '', city: 'Springfield', state: 'IL', zip: '62701', country: 'United States' },
-    contact_preference: 'Mobile Phone', nationality: 'United States', marital_status: pick(['Married', 'Single', 'Widowed'], i), race: pick(['White', 'Black or African American', 'Asian'], i),
+    patient_type: 'Outpatient', contact_preference: 'Mobile Phone', nationality: 'United States', marital_status: pick(['Married', 'Single', 'Widowed'], i), race: pick(['White', 'Black or African American', 'Asian'], i),
     ethnicity: 'Not Hispanic or Latino', preferred_language: 'English', privacy_policy_accepted: true, last_visit: patient.last_appointment,
     insurances: insurancesOf(patient),
     providers: [{ provider_uuid: doctor.uuid, name: doctor.name, email: doctor.email, phone: '(555) 555-0310', specialty: doctor.specialty, status: 'Active', role: 'Primary Care Provider' }],
@@ -51,7 +51,7 @@ export const patients: DummyArea = {
         return undefined;
       },
       make: (body) => ({
-        name: `${body.first_name} ${body.last_name}`, mrn: `GE-${100241 + Math.floor(Math.random() * 90000) + 1000}`, status: body.status || 'Active', phone: body.mobile_phone, sex: body.birth_sex,
+        name: `${body.first_name} ${body.last_name}`, mrn: String(20000 + Math.floor(Math.random() * 9000)), status: body.status || 'Active', phone: body.mobile_phone, sex: body.birth_sex,
         has_insurance: body.has_insurance === 'Yes' || body.has_insurance === true, portal_status: body.email ? 'not_invited' : 'no_email', coverage_status: body.has_insurance === 'No' ? 'self_pay' : 'not_verified',
       }),
     },

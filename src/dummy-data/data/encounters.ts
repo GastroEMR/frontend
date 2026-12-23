@@ -5,8 +5,10 @@ import { at, author, CPT, icdRef, ME, pick, plus } from './people';
 import { appointmentRows, NOTE_ANSWERS } from './schedule';
 import { TEMPLATES } from './settings';
 
+interface Spec { title: string; version: number; sections: { fields: { key: string; type: string; default?: unknown; options?: { value: string }[] }[] }[] }
+
 const STEPS = ['checklist', 'pre-anaesthesia', 'intra', 'procedure', 'post-procedure', 'post-anaesthesia', 'checkout'];
-const SPECS = catalog.docSpecs as Record<string, { title: string; version: number; signature?: unknown }>;
+const SPECS = catalog.docSpecs as unknown as Record<string, Spec>;
 const KIND: Record<string, string> = { Colonoscopy: 'colonoscopy', EGD: 'egd', 'Flexible sigmoidoscopy': 'sigmoidoscopy' };
 const IMPRESSION: Record<string, string> = {
   colonoscopy: 'One small polyp in the ascending colon, removed. Otherwise normal colon.', egd: 'Mild reflux changes at the gastroesophageal junction. Biopsies taken.', sigmoidoscopy: 'Small internal hemorrhoids. No active bleeding.',
@@ -41,12 +43,21 @@ const encounterRows = () => procedureVisits().map((row): Row => {
 const ENCOUNTERS = '/api/encounters/procedure/';
 const encounter = (uuid: string) => rowsOf(ENCOUNTERS).find((row) => row.uuid === uuid) ?? rowsOf(ENCOUNTERS)[0];
 
+/** A signed form is a filled-in one: each question's default, else its first answer. */
+const answersFor = ({ sections }: Spec): Row => Object.fromEntries(sections.flatMap((s) => s.fields).map((f): [string, unknown] => {
+  const first = f.options?.[0]?.value ?? '';
+  if (f.default !== undefined && f.default !== null) return [f.key, f.default];
+  if (f.type === 'check') return [f.key, true];
+  if (f.type === 'checks') return [f.key, f.options?.map((o) => o.value) ?? []];
+  return [f.key, f.type === 'select' || f.type === 'radio' ? first : f.type === 'time' ? '09:15' : f.type === 'textarea' ? 'No concerns.' : undefined];
+}));
+
 const documents = new Map<string, Row>();
 const documentOf = (uuid: string, doc_key: string): Row => {
   const key = `${uuid} ${doc_key}`;
   if (!documents.has(key)) {
     const summary = (encounter(uuid).documents as Row[]).find((d) => d.doc_key === doc_key);
-    documents.set(key, { ...summary, uuid: idOf(key), doc_key, data: {}, spec: SPECS[doc_key], spec_version: SPECS[doc_key]?.version ?? 1, outstanding: [], signer_role: 'Physician', updated_at: at(0, '08:00') });
+    documents.set(key, { ...summary, uuid: idOf(key), doc_key, data: summary?.status === 'signed' ? answersFor(SPECS[doc_key]) : {}, spec: SPECS[doc_key], spec_version: SPECS[doc_key]?.version ?? 1, outstanding: [], signer_role: 'Physician', updated_at: at(0, '08:00') });
   }
   return documents.get(key) as Row;
 };
@@ -75,7 +86,7 @@ const logRows = ({ uuid, logKey }: Record<string, string>): Row[] => {
 };
 
 const findingRows = ({ uuid }: Record<string, string>): Row[] => [{
-  uuid: idOf(`finding ${uuid}`), position: 1, segment: encounter(uuid).procedure_kind === 'egd' ? 'antrum' : 'ascending', finding_type: 'polyp', values: { count: '1', size: { min: '4', max: '4' }, morphology: 'Sessile', removalMethods: ['Cold snare polypectomy'] },
+  uuid: idOf(`finding ${uuid}`), position: 1, segment: encounter(uuid).procedure_kind === 'egd' ? 'antrum' : 'ascending', finding_type: 'polyp', values: { count: '1', size: { from: '4', to: '4' }, morphology: 'Sessile', removalMethods: ['Cold snare polypectomy'] },
   narrative: 'One 4 mm sessile polyp, removed with a cold snare.', summary: 'One 4 mm sessile polyp, removed with a cold snare.', created_at: encounter(uuid).start_datetime, updated_at: encounter(uuid).start_datetime,
 }];
 
@@ -104,6 +115,7 @@ const saveReport = (uuid: string, kind: string | null, change: Row) => {
   return reportOf(uuid, kind);
 };
 const signature = (name: unknown) => ({ status: 'signed', signed_name: String(name || ME.full_name), signed_at: new Date().toISOString() });
+const UNSIGNED = { status: 'draft', signed_name: '', signed_at: null };
 
 const NOTES = '/api/encounters/visit-notes/';
 const noteRows = () => appointmentRows().filter((row) => row.visit_note_status && String(row.start_datetime) > at(-40)).map((row, i): Row => {
@@ -123,6 +135,11 @@ const sectionsOf = (note: string): Row[] => catalog.templateFields.filter((f) =>
 }));
 const note = (uuid: string) => rowsOf(NOTES).find((row) => row.uuid === uuid) ?? rowsOf(NOTES)[0];
 
+const CAHPS_COLUMNS = [
+  'Patient First Name', 'Patient Middle initial', 'Patient Last Name', 'Patient DOB', 'Patient Gender', 'Medical Record Number', 'Unique Patient Visit ID', 'Patient Address 1', 'Patient Address 2', 'Patient City', 'Patient State', 'Patient ZIP', 'Patient Phone',
+  'Patient Mobile Phone', 'Email', 'Patient Language', 'Admission Date', 'Procedure Start Time', 'Discharge Date', 'Discharge Status', 'CPT_Gcodes', 'Procedure Description', 'Provider Name', 'Location Name', 'CCN',
+];
+
 /** Both quality measures read the same colonoscopies. */
 const qualityRows = () => rowsOf(ENCOUNTERS).filter((row) => row.procedure_kind === 'colonoscopy' && row.status === 'closed').map((row, i) => ({
   key: row.uuid, encounter: row.uuid, procedure_date: String(row.start_datetime).slice(0, 10), patient_name: row.patient_name, mrn: (row.patient as Row).mrn, provider: row.provider_name, location: (row.location as Row).name, business_unit: 'ASC', sex: (row.patient as Row).sex, age: 48 + (i % 27),
@@ -141,19 +158,20 @@ export const encounters: DummyArea = {
     'POST /api/encounters/procedure/': ({ body }) => rowsOf(ENCOUNTERS).find((row) => row.appointment === body.appointment) ?? rowsOf(ENCOUNTERS)[0],
     'GET /api/encounters/procedure/:uuid/documents/:docKey/': ({ params }) => documentOf(params.uuid, params.docKey),
     'PUT /api/encounters/procedure/:uuid/documents/:docKey/': ({ params, body }) => saveDocument(params.uuid, params.docKey, body),
-    'PATCH /api/encounters/procedure/:uuid/documents/:docKey/': ({ params, body }) => saveDocument(params.uuid, params.docKey, body),
     'POST /api/encounters/procedure/:uuid/documents/:docKey/sign/': ({ params, body }) => saveDocument(params.uuid, params.docKey, signature(body.signed_name)),
+    'DELETE /api/encounters/procedure/:uuid/documents/:docKey/sign/': ({ params }) => saveDocument(params.uuid, params.docKey, UNSIGNED),
+    'POST /api/encounters/procedure/:uuid/close/': ({ params }) => Object.assign(encounter(params.uuid), { status: 'closed', closed_at: new Date().toISOString(), closed_by_name: ME.full_name }),
     'GET /api/encounters/procedure/:uuid/report/': ({ params, query }) => reportOf(params.uuid, query.get('kind')),
     'PUT /api/encounters/procedure/:uuid/report/': ({ params, query, body }) => saveReport(params.uuid, query.get('kind'), body),
-    'PATCH /api/encounters/procedure/:uuid/report/': ({ params, query, body }) => saveReport(params.uuid, query.get('kind'), body),
     'POST /api/encounters/procedure/:uuid/report/sign/': ({ params, query, body }) => saveReport(params.uuid, query.get('kind'), signature(body.signed_name)),
+    'DELETE /api/encounters/procedure/:uuid/report/sign/': ({ params, query }) => saveReport(params.uuid, query.get('kind'), UNSIGNED),
     'GET /api/encounters/procedure/quality/': () => ({ truncated: false, results: qualityRows() }),
     'GET /api/encounters/procedure/cahps/': () => ({
-      columns: ['First Name', 'Last Name', 'MRN', 'Procedure Date', 'CPT Codes'], excluded: [], sent_at: null,
+      columns: CAHPS_COLUMNS, excluded: [], sent_at: null,
       results: rowsOf(ENCOUNTERS).filter((row) => row.status === 'closed').slice(0, 25).map((row) => {
         const patient = row.patient as Row;
         const [first_name, last_name] = String(patient.name).split(' ');
-        return { key: row.uuid, first_name, last_name, date_of_birth: patient.dob, gender: patient.sex, mrn: patient.mrn, visit_id: String(row.uuid).slice(0, 8), address1: '120 Maple Street', city: 'Springfield', state: 'IL', zip: '62701', phone: patient.phone, language: 'English', procedure_date: String(row.start_datetime).slice(0, 10), start_time: '08:00', cpt_codes: '45385', description: row.procedure_name, provider_name: row.provider_name, location_name: 'GastroEMR Endoscopy Center' };
+        return { key: row.uuid, first_name, last_name, date_of_birth: patient.dob, gender: patient.sex, mrn: patient.mrn, visit_id: String(row.uuid).slice(0, 8), address1: '120 Maple Street', city: 'Springfield', state: 'IL', zip: '62701', phone: patient.phone, email: 'patient@example.com', language: 'English', procedure_date: String(row.start_datetime).slice(0, 10), start_time: '08:00', cpt_codes: '45385', description: row.procedure_name, provider_name: row.provider_name, location_name: 'GastroEMR Endoscopy Center' };
       }),
     }),
     'GET /api/encounters/appointments/:uuid/coding/': () => ({

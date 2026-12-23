@@ -2,7 +2,7 @@ import dayjs from '../../lib/dayjs';
 import { find, idOf, remember, type Row } from '../fill';
 import { rowsOf, type DummyArea, type DummyRequest } from '../server';
 import catalog from '../catalog.json';
-import { at, author, day, icdRef, LOCATIONS, locationRef, ME, patientRef, PATIENTS, pick, plus, PROVIDERS, providerRef, times } from './people';
+import { at, author, day, icdRef, LOCATIONS, locationRef, ME, patientRef, pick, plus, providerRef, times } from './people';
 import { templateSections, TEMPLATES } from './settings';
 
 /** Appointment types: name, colour, minutes, kind of care. */
@@ -59,9 +59,12 @@ export const appointment = (uuid: string) => appointmentRows().find((row) => row
 export const codeOf = (row: Row) => String((row.status as Row).system_code);
 const refUuid = (value: unknown) => (typeof value === 'string' ? value : (value as Row | null)?.uuid);
 
-/** Dashboards ask for "mine": the demo account is an administrator, so everybody's. */
-const matchAppointment = (row: Row, name: string, values: string[]) => (name === 'mine' ? true : name === 'provider' || name === 'patient' || name === 'location' || name === 'appointment_type' || name === 'status'
-  ? values.includes(String(refUuid(row[name]))) || (name === 'status' && values.includes(codeOf(row))) : undefined);
+const isOver = (row: Row) => ['completed', 'cancelled', 'no_show'].includes(codeOf(row)) || String(row.end_datetime) < new Date().toISOString();
+const matchAppointment = (row: Row, name: string, values: string[]) => {
+  if (name === 'when') return isOver(row) === (values[0] === 'past');
+  if (name === 'status') return values.includes(codeOf(row)) || values.includes(String(refUuid(row.status)));
+  return undefined;
+};
 
 const APPOINTMENT_LIST = { rows: makeAppointments, date: 'start_datetime', match: matchAppointment };
 
@@ -103,7 +106,7 @@ const worklist = () => [
 
 const signedCount = (rows: Row[]) => ({ unsigned: rows.filter((r) => r.status === 'draft').length, signed: rows.filter((r) => r.status === 'signed').length });
 
-const documentsFor = () => catalog.consentDocuments.map((d) => ({ step: 'consents', version: '1', sign: true, ...d }));
+const documentsFor = () => catalog.consentDocuments;
 const checkIns = new Map<string, Row>();
 const checkIn = (uuid: string): Row => {
   if (!checkIns.has(uuid)) checkIns.set(uuid, { appointment: uuid, documents: documentsFor(), esign_notice: 'By typing my name I agree that it has the same effect as my handwritten signature.', consents: [], kiosk_requested_documents: [], complete: false });
@@ -139,10 +142,10 @@ export const schedule: DummyArea = {
     '/api/scheduling/encounters/': { rows: worklist, date: 'start_datetime', match: matchVisit },
     '/api/scheduling/waitlist/': {
       rows: () => times(8, (i) => ({
-        uuid: idOf(`waitlist ${i}`), patient: PATIENTS[i + 3].uuid, appointment_type: pick(APPOINTMENT_TYPES, i).uuid, provider: i % 3 ? pick(PROVIDERS, i).uuid : null, location: pick(LOCATIONS, i).uuid,
-        priority: pick(['urgent', 'soon', 'routine'], i), available_from: day(1), available_to: day(21 + i), preferred_start_time: '08:00:00', preferred_end_time: '12:00:00', note: pick(['Any morning works.', ''], i), status: 'waiting', created_at: at(-i * 3 - 1), updated_at: at(-i),
+        uuid: idOf(`waitlist ${i}`), patient: patientRef(i + 3), appointment_type: pick(APPOINTMENT_TYPES, i), provider: i % 3 ? providerRef(i) : null, location: locationRef(i),
+        priority: pick(['urgent', 'soon', 'routine'], i), available_from: at(1, '00:00'), available_to: at(21 + i, '23:59'), preferred_start_time: '14:00:00', preferred_end_time: '18:00:00', note: pick(['Any morning works.', ''], i), status: 'waiting', created_at: at(-i * 3 - 1), updated_at: at(-i),
       })),
-      make: () => ({ status: 'waiting' }),
+      make: (body) => ({ status: 'waiting', patient: find(body.patient), appointment_type: find(body.appointment_type), provider: find(body.provider) ?? null, location: find(body.location) ?? null }),
     },
     '/api/scheduling/eligibility-check/': {
       rows: () => appointmentRows().filter((row) => row.eligibility_status).slice(0, 30).map((row) => ({
@@ -161,9 +164,9 @@ export const schedule: DummyArea = {
         results: appointmentRows().filter((row) => {
           const date = dayjs(String(row.start_datetime)).format('YYYY-MM-DD');
           return date >= from && date <= to && String((row.patient as Row).name).toLowerCase().includes(search)
-            && ['provider', 'location', 'status', 'appointment_type'].every((name) => !wanted(name).length || matchAppointment(row, name, wanted(name)))
+            && ['provider', 'location', 'status', 'appointment_type'].every((name) => !wanted(name).length || wanted(name).includes(String(refUuid(row[name]))))
             && ['care_type', 'visit_mode'].every((name) => !wanted(name).length || wanted(name).includes(String(row[name])));
-        }).map((row) => ({ ...row, patient_name: (row.patient as Row).name, provider: (row.provider as Row).name, location: (row.location as Row | null)?.name ?? '' })),
+        }).map((row) => ({ ...row, patient_name: (row.patient as Row).name, provider: refUuid(row.provider), location: refUuid(row.location) ?? '' })),
       };
     },
     'PATCH /api/scheduling/appointments/:uuid/status/': ({ params, body }) => {
@@ -189,6 +192,20 @@ export const schedule: DummyArea = {
     'GET /api/scheduling/providers/:uuid/slots/': slots,
     'GET /api/scheduling/work-day/': () => ({ blocks: [{ start: '08:00:00', end: '17:00:00', location: locationRef(0) }], blocked: [] }),
     'GET /api/scheduling/appointments/:uuid/triage/': ({ params }) => rowsOf('/api/scheduling/triage/').find((row) => row.appointment === params.uuid) ?? { appointment: params.uuid, visit: visitRef(appointment(params.uuid)), status: 'draft' },
+    'GET /api/scheduling/appointments/:uuid/triage/form/': ({ params }) => {
+      const row = appointment(params.uuid);
+      const saved = rowsOf(NOTES).find((n) => n.appointment === params.uuid);
+      return { ...(saved ?? { appointment: params.uuid, template: TEMPLATES[1].uuid, form_name: TEMPLATES[1].name, answers: {}, status: 'draft' }), visit: visitRef(row) };
+    },
+    'PUT /api/scheduling/appointments/:uuid/triage/form/': ({ params, body }) => {
+      const rows = rowsOf(NOTES);
+      let saved = rows.find((n) => n.appointment === params.uuid);
+      if (!saved) {
+        saved = { uuid: idOf(`note ${params.uuid}`), appointment: params.uuid, visit: visitRef(appointment(params.uuid)), form_name: TEMPLATES[1].name, status: 'draft', start_datetime: appointment(params.uuid).start_datetime, created_at: new Date().toISOString() };
+        rows.unshift(saved);
+      }
+      return Object.assign(saved, body, { updated_at: new Date().toISOString() });
+    },
     'GET /api/scheduling/visit-notes/summary/': () => signedCount(rowsOf(NOTES)),
     'GET /api/scheduling/encounters/summary/': () => signedCount(rowsOf('/api/scheduling/encounters/')),
     'GET /api/scheduling/appointments/activity/': () => ({

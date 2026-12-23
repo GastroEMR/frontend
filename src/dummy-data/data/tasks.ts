@@ -37,10 +37,15 @@ const recallRows = () => times(14, (i): Row => {
   };
 });
 
+/** Today's shift began at eight, or two hours ago when the clinic's clock is not that far yet. */
+const startedToday = (i: number) => {
+  const started = [at(0, `08:0${i}`), dayjs().subtract(2, 'hour').toISOString()].sort()[0];
+  return started < at(0, '00:00') ? at(0, '00:00') : started;
+};
 const shiftRows = () => times(20, (d): Row[] => (STAFF.map((person, i): Row => {
   const isOpen = d === 0;
   return {
-    uuid: idOf(`shift ${d} ${i}`), clock_in: at(-d, `08:0${i}`), clock_out: isOpen ? null : at(-d, `16:3${i}`), notes: '', source: 'clock', shift_type: 'regular', employee: { uuid: person.uuid, full_name: person.full_name, role: person.role, is_provider: false },
+    uuid: idOf(`shift ${d} ${i}`), clock_in: isOpen ? startedToday(i) : at(-d, `08:0${i}`), clock_out: isOpen ? null : at(-d, `16:3${i}`), notes: '', source: 'clock', shift_type: 'regular', employee: { uuid: person.uuid, full_name: person.full_name, role: person.role, is_provider: false },
     breaks: isOpen ? [] : [{ uuid: idOf(`break ${d} ${i}`), start: at(-d, '12:00'), end: at(-d, '12:30') }], created_by_name: person.full_name, created_at: at(-d, '08:00'), corrections: [],
   };
 }))).flat().filter((row) => ![0, 6].includes(dayjs(String(row.clock_in)).day()));
@@ -69,15 +74,7 @@ export const tasks: DummyArea = {
     },
     [RECALLS]: { rows: recallRows, match: (row, name, values) => (name === 'status' ? values.includes(String(row.display_status)) : undefined), make: () => ({ reference: `R-${600 + rowsOf(RECALLS).length}`, status: 'pending', display_status: 'upcoming', created_by: me() }) },
     [EVENTS]: { rows: ({ uuid }) => [{ uuid: idOf(`event ${uuid}`), kind: 'created', detail: '', note: '', actor: me(), created_at: at(-3) }] },
-    [TIMECLOCK]: {
-      rows: shiftRows,
-      match: (row, name, values) => {
-        if (name === 'since') return String(row.clock_in) >= new Date(values[0]).toISOString();
-        if (name === 'until') return String(row.clock_in) < new Date(values[0]).toISOString();
-        if (name === 'user') return values.includes('all') || values.includes(String((row.employee as Row).uuid));
-        return undefined;
-      },
-    },
+    [TIMECLOCK]: { rows: shiftRows },
     '/api/timeclock/exceptions/': {
       rows: () => times(6, (i) => ({
         uuid: idOf(`exception ${i}`), kind: pick(['missed_clock_out', 'long_shift', 'edited_entry'], i), status: i > 3 ? 'resolved' : 'open', employee: { uuid: STAFF[i].uuid, full_name: STAFF[i].full_name, role: STAFF[i].role }, started_at: at(-i - 1, '08:00'), ended_at: at(-i - 1, '19:30'),
@@ -113,17 +110,24 @@ export const tasks: DummyArea = {
       return event;
     },
     'GET /api/timeclock/exceptions/patterns/': () => [{ employee: { uuid: STAFF[1].uuid, full_name: STAFF[1].full_name }, missed_punches: 3, long_shifts: 1, no_activity: 0, repeated: ['missed_punches'] }],
+    /** One's own shifts unless another employee, or everyone, is asked for. */
+    'GET /api/timeclock/shifts/': ({ query }) => {
+      const [since, until, user] = [query.get('since'), query.get('until'), query.get('user') ?? ME.uuid];
+      return rowsOf(TIMECLOCK).filter((row) => (user === 'all' || (row.employee as Row).uuid === user)
+        && (!since || String(row.clock_in) >= new Date(since).toISOString())
+        && (!until || String(row.clock_in) < new Date(until).toISOString()));
+    },
     'POST /api/timeclock/shifts/clock-in/': ({ body }) => {
       const shift: Row = { uuid: idOf(`shift ${now()}`), clock_in: now(), clock_out: null, notes: body.notes ?? '', breaks: [], source: 'clock', employee: { uuid: ME.uuid, full_name: ME.full_name, role: ME.role }, created_at: now() };
       rowsOf(TIMECLOCK).unshift(shift);
       return shift;
     },
     'POST /api/timeclock/shifts/clock-out/': () => Object.assign(openShift() ?? {}, { clock_out: now() }),
-    'POST /api/timeclock/shifts/break-start/': () => {
+    'POST /api/timeclock/shifts/break/start/': () => {
       const shift = openShift() ?? {};
       return Object.assign(shift, { breaks: [...(shift.breaks as Row[] ?? []), { uuid: idOf(`break ${now()}`), start: now(), end: null }] });
     },
-    'POST /api/timeclock/shifts/break-end/': () => {
+    'POST /api/timeclock/shifts/break/end/': () => {
       const shift = openShift() ?? {};
       return Object.assign(shift, { breaks: (shift.breaks as Row[] ?? []).map((b) => (b.end ? b : { ...b, end: now() })) });
     },

@@ -24,11 +24,11 @@ import { reports } from './data/reports';
 import { schedule } from './data/schedule';
 import { settings } from './data/settings';
 import { tasks } from './data/tasks';
-import { files } from './data/files';
+import { fileAt } from './data/files';
 
 [
   auth, practice, settings, patients, chart, leads, schedule, encounters, complications,
-  tasks, chat, referrals, inventory, billing, reports, portal, files,
+  tasks, chat, referrals, inventory, billing, reports, portal,
 ].forEach(register);
 
 async function bodyOf(body: unknown): Promise<Row> {
@@ -49,6 +49,8 @@ const json = (status: number, value: unknown) =>
 
 export async function dummyFetch(path: string, init: { method: string; body?: BodyInit | null }): Promise<Response> {
   const url = new URL(path, 'http://dummy');
+  const file = init.method === 'GET' ? fileAt(url) : undefined;
+  if (file) return file;
   try {
     const { status, data } = answer(init.method, url.pathname, url.searchParams, await bodyOf(init.body));
     if (data instanceof Response) return data;

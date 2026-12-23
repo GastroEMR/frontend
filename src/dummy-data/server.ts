@@ -1,5 +1,6 @@
 import dayjs from '../lib/dayjs';
 import { endpoints, fill, idOf, remember, type Row } from './fill';
+import { ME } from './data/people';
 
 export interface DummyRequest {
   method: string;
@@ -101,6 +102,12 @@ const sortKey = (value: unknown): string | number => {
 };
 
 function sorted(rows: Row[], ordering: string | null): Row[] {
+  if (ordering === 'upcoming') {
+    // Not over yet, soonest first; then the past, latest first.
+    const now = new Date().toISOString();
+    const byStart = sorted(rows, 'start_datetime');
+    return [...byStart.filter((row) => String(row.end_datetime) >= now), ...byStart.filter((row) => String(row.end_datetime) < now).reverse()];
+  }
   const field = ordering?.replace(/^-/, '');
   if (!field || !rows.some((row) => field in row)) return rows;
   const direction = ordering?.startsWith('-') ? -1 : 1;
@@ -127,7 +134,17 @@ export interface Answer {
 export function answer(method: string, path: string, query: URLSearchParams, body: Row): Answer {
   const found = routes.find((r) => r.method === method && r.pattern.test(path));
   if (!found) throw new DummyError(404, 'Not found.');
-  return { status: found.status, data: dataFor(found, path, query, body) };
+  const data = dataFor(found, path, query, body);
+  return { status: found.status, data: method === 'GET' || data instanceof Response ? data : confirmed(found, data) };
+}
+
+const DONE: Record<string, string> = { DELETE: 'Deleted successfully.', PATCH: 'Updated successfully.', PUT: 'Updated successfully.' };
+
+/** What a save or delete answers with, and the sentence the screen shows for it. */
+function confirmed({ method, status, response }: (typeof routes)[number], data: unknown): unknown {
+  const reply = data === undefined && status !== 204 ? fill(response, {}) : data;
+  const isBlank = reply && typeof reply === 'object' && (reply as Row).message === '';
+  return isBlank ? { ...reply, message: DONE[method] ?? 'Saved successfully.' } : reply;
 }
 
 function dataFor(found: (typeof routes)[number], path: string, query: URLSearchParams, body: Row): unknown {
@@ -138,6 +155,7 @@ function dataFor(found: (typeof routes)[number], path: string, query: URLSearchP
   const handler = handlers.get(`${method} ${route}`);
   if (handler) {
     const result = handler({ method, route, params, query, body });
+    if (result === undefined && method === 'GET') throw new DummyError(404, 'Not found.');
     return result instanceof Response || result === undefined ? result : fill(response, result);
   }
 
@@ -155,7 +173,7 @@ function dataFor(found: (typeof routes)[number], path: string, query: URLSearchP
     });
   }
   if (list && method === 'POST') {
-    const row = { uuid: idOf(`added-${route}-${rowsOf(route, params).length}-${Date.now()}`), created_at: new Date().toISOString(), ...body, ...list.make?.(body) };
+    const row = { uuid: idOf(`added-${route}-${rowsOf(route, params).length}-${Date.now()}`), created_at: new Date().toISOString(), created_by_name: ME.full_name, ...body, ...list.make?.(body) };
     const saved = fill(response, row);
     const record = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved as Row : row;
     rowsOf(route, params).unshift(...remember([record]));
@@ -178,7 +196,7 @@ function dataFor(found: (typeof routes)[number], path: string, query: URLSearchP
       rows.splice(index, 1);
       return undefined;
     }
-    if (isItem && method !== 'GET') Object.assign(rows[index], fill(response, { ...rows[index], ...body, updated_at: new Date().toISOString() }));
+    if (method === 'PATCH' || (isItem && method !== 'GET')) Object.assign(rows[index], fill(response, { ...rows[index], ...body, updated_at: new Date().toISOString() }));
     if (method === 'DELETE') return undefined;
     // An action on a record (sign, send, resolve…): the record, with what was sent.
     if (isItem || method !== 'GET') return fill(response, { ...rows[index], ...(isItem ? {} : body) });

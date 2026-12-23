@@ -1,6 +1,6 @@
 import catalog from '../catalog.json';
-import { find, idOf, type Row } from '../fill';
-import { rowsOf, type DummyArea } from '../server';
+import { find, idOf, remember, type Row } from '../fill';
+import { rowsOf, type DummyArea, type Handler } from '../server';
 import { at, day, LOCATIONS, ME, nameOf, pick, PROVIDERS, STAFF, times } from './people';
 
 const roleId = (name: string) => idOf(`role ${name}`);
@@ -24,13 +24,15 @@ const users = () => [
   })),
 ];
 
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+
 const profile = (short_name: string, name: string): Row => ({
   uuid: idOf(name), short_name, kind: short_name === 'ASC' ? 'Ambulatory surgery center' : 'Clinic', name, specialty: 'Gastroenterology',
   group_npi: '0000000000', website: 'www.example.com', contact_number: '(555) 555-0100', fax_number: '(555) 555-0101', email: 'office@example.com',
   contact_person: 'Robin Ellis', time_zone: 'America/Chicago', information: 'Digestive health care', appointment_type_count: 8,
   address_line1: '100 Example Parkway', city: 'Springfield', state: 'IL', zip_code: '62701', billing_same_as_physical: true, claim_form: 'CMS-1500',
   place_of_service: short_name === 'ASC' ? 'Ambulatory Surgical Center (24)' : 'Office (11)', taxonomy_code: '207RG0100X', tax_id: '00-0000000', accepts_assignment: true,
-  office_hours: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((weekday) => ({ day: weekday, isOpen: true, openTime: '08:00', closeTime: '17:00' })),
+  office_hours: WEEKDAYS.map((weekday) => ({ day: weekday, isOpen: true, openTime: '08:00', closeTime: '17:00' })),
 });
 
 export const PRINT_CONFIG: Row = {
@@ -40,7 +42,18 @@ export const PRINT_CONFIG: Row = {
   created_by_name: 'System', created_at: at(-200), updated_by_name: ME.full_name, updated_at: at(-12),
 };
 
-const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+/** A new provider or staff member joins the users list, invited and not signed in yet. */
+const addUser = (type: 'provider' | 'user'): Handler => ({ body }) => {
+  const uuid = idOf(`user ${new Date().toISOString()}`);
+  const full_name = [body.first_name, body.last_name].filter(Boolean).join(' ');
+  const row: Row = {
+    ...body, uuid, profile_uuid: uuid, type, name: full_name, full_name, role: body.role ?? body.provider_type, status: 'pending',
+    access_role_name: roles().find((role) => role.uuid === body.access_role)?.name ?? '', locations: [], last_login: null, date_joined: new Date().toISOString(), created_by: ME.full_name,
+  };
+  rowsOf('/api/settings/practice/users/').unshift(row);
+  remember([row]);
+  return row;
+};
 
 export const practice: DummyArea = {
   lists: {
@@ -61,7 +74,9 @@ export const practice: DummyArea = {
     },
   },
   handlers: {
-    'GET /api/settings/practice/users/me/': () => rowsOf('/api/settings/practice/users/')[0],
+    'GET /api/settings/practice/users/me/': () => rowsOf('/api/settings/practice/users/').find((row) => row.uuid === ME.uuid),
+    'POST /api/settings/practice/providers/': addUser('provider'),
+    'POST /api/settings/practice/staff/': addUser('user'),
     'GET /api/settings/practice/providers/:uuid/': ({ params }) => find(params.uuid),
     'GET /api/settings/practice/staff/:uuid/': ({ params }) => find(params.uuid),
     'GET /api/settings/practice/users/:uuid/kiosk-pin/': () => ({ pin: '1234' }),
