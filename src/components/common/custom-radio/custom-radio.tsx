@@ -128,6 +128,7 @@ export const CustomRadio: React.FC<CustomRadioProps> = ({
       aria-checked={checked}
       aria-disabled={disabled}
       aria-labelledby={label ? labelId : undefined}
+      aria-describedby={label && supportingText ? `${labelId}-text` : undefined}
     >
       <RadioDot
         size={size}
@@ -158,7 +159,7 @@ export const CustomRadio: React.FC<CustomRadioProps> = ({
         <RadioWithTextContainer size={size}>
           <span id={labelId}>{label}</span>
           {supportingText && (
-            <SupportingTextContainer size={size} disabled={disabled}>
+            <SupportingTextContainer id={`${labelId}-text`} size={size} disabled={disabled}>
               {supportingText}
             </SupportingTextContainer>
           )}

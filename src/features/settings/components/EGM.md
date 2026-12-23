@@ -2,7 +2,7 @@
 
 ## Overview
 
-Shared presentational primitives for the Settings feature, covering only the seven direct `settings-*.tsx` files: the landing-page group card, the read-only detail drawer and its row/section helpers, collapsible form section, repeater card for small editable lists, stacked label/value field, US state select and the tone chip. They hold no network logic. Sub-areas live in child directories documented separately: [./appointment-components/EGM.md](./appointment-components/EGM.md), [./audit-components/EGM.md](./audit-components/EGM.md), [./documents-components/EGM.md](./documents-components/EGM.md), [./master-components/EGM.md](./master-components/EGM.md), [./practice-components/EGM.md](./practice-components/EGM.md), [./provider-components/EGM.md](./provider-components/EGM.md).
+Shared presentational primitives for the Settings feature, covering only the seven direct `settings-*.tsx` files and the AI Agents drawer: the landing-page group card, the read-only detail drawer and its row/section helpers, collapsible form section, repeater card for small editable lists, stacked label/value field, US state select and the tone chip. They hold no network logic. Sub-areas live in child directories documented separately: [./appointment-components/EGM.md](./appointment-components/EGM.md), [./audit-components/EGM.md](./audit-components/EGM.md), [./documents-components/EGM.md](./documents-components/EGM.md), [./master-components/EGM.md](./master-components/EGM.md), [./practice-components/EGM.md](./practice-components/EGM.md), [./provider-components/EGM.md](./provider-components/EGM.md).
 
 ## Interface
 
@@ -13,6 +13,7 @@ Shared presentational primitives for the Settings feature, covering only the sev
 - `SettingsRepeaterCard({title,columns,requiredColumns,rows,onAdd,onRemove,emptyMessage,fieldsPerRow})` default export; rows are `{id, fields: ReactNode[]}`. [settings-repeater-card.tsx:SettingsRepeaterCardProps]
 - `SettingsStackedField({label,children})` default export. [settings-stacked-field.tsx:SettingsStackedFieldProps]
 - `SettingsStateSelect<T>({name,control,isDisabled,required})` default export, an RHF select over `US_STATE_OPTIONS`. [settings-state-select.tsx:SettingsStateSelect]
+- `AiAgentDrawer({agent,onSave,onClose})` default export; a mode, who does each step in it, what staff stop approving, who gets unfinished items and how soon an administrator is alerted, recent activity. Mount per agent with `key`. [ai-agent-drawer.tsx:AiAgentDrawer]
 - `SettingsToneChip({label,tone,colors,outlined})` default export, plus types `ChipTone` and `ChipColors`. [settings-tone-chip.tsx:SettingsToneChip] [settings-tone-chip.tsx:ChipTone] [settings-tone-chip.tsx:ChipColors]
 
 ## Invariants
@@ -35,6 +36,7 @@ Shared presentational primitives for the Settings feature, covering only the sev
 
 | file | role |
 |---|---|
+| ai-agent-drawer.tsx | Manage one AI agent (design) |
 | settings-card.tsx | Landing page group card with link rows |
 | settings-detail-drawer.tsx | Read-only detail drawer plus DetailRow/Header/Section/Lines |
 | settings-form-section.tsx | Collapsible form card |

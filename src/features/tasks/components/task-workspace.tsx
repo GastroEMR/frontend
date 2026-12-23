@@ -21,6 +21,7 @@ import { usePermissionCheck } from '../../auth/hooks/use-permissions';
 import RecallFiltersPanel from './recall-filters-panel';
 import RecallFormDrawer from './recall-form-drawer';
 import RecallLettersDialog from './recall-letters-dialog';
+import RecallOutreach, { OUTREACH_PARAM } from './recall-outreach';
 import RecallSendDialog from './recall-send-dialog';
 import RecallTable from './recall-table';
 import TaskDetailPanel from './task-detail-panel';
@@ -40,6 +41,7 @@ import {
   TASK_TABS,
 } from '../constants/tasks-constants';
 import { useRecalls } from '../hooks/tasks-use-recalls';
+import { HAS_RECALL_OUTREACH } from '../hooks/use-recall-outreach';
 import { useTaskSummary } from '../hooks/tasks-use-summary';
 import { useTaskDetail, useTaskVerbs } from '../hooks/tasks-use-task-detail';
 import { useTasks } from '../hooks/tasks-use-tasks';
@@ -134,6 +136,9 @@ export default function TaskWorkspace({
   // Task Management's Recalls list: searching and filtering is its own code, and Add Recall is `create_recall` alone
   // (the chart's Add recall belongs to the chart's list). The patient chart keeps its own scope (KAN-2479).
   const recallsPage = tab === 'recalls' && !scoped;
+  // The outreach agent sits above that list, and its screens replace it: search, filters and Add Recall act on the list only.
+  const hasOutreach = HAS_RECALL_OUTREACH && recallsPage && !only;
+  const outreachOpen = hasOutreach && params.has(OUTREACH_PARAM);
   const searchGated = (node: ReactElement<{ disabled?: boolean; fullWidth?: boolean }>) => (recallsPage ? <PermissionGate permission="tasks.search_recalls">{node}</PermissionGate> : node);
   const filterCount = tab === 'recalls' ? activeRecallFilterCount(recallFilters) : activeTaskFilterCount(taskFilters[taskTab]);
   const tabsNode = <PillTabs value={tab} options={tabs} onChange={setTab} ariaLabel="Task views" variant="track" />;
@@ -178,31 +183,34 @@ export default function TaskWorkspace({
       </PermissionGate>
     </>
   );
+  const recallTable = (
+    <RecallTable
+      compact={scoped}
+      rows={recalls.visibleRows}
+      page={recalls.page}
+      totalPages={recalls.totalPages}
+      totalRows={recalls.totalRows}
+      rowsPerPage={recalls.rowsPerPage}
+      loading={recalls.isLoading}
+      searched={search[tab].trim() !== ''}
+      filtered={filterCount > 0}
+      error={recalls.isError}
+      directionFor={recalls.directionFor}
+      onToggleSort={recalls.handleToggleSort}
+      onPageChange={recalls.handlePageChange}
+      onRowsPerPageChange={recalls.handleRowsPerPageChange}
+      onEdit={(r) => setRecallForm({ open: true, editing: r })}
+      onSendLetter={setSendingLetter}
+      onMarkBooked={(r) => void attempt(() => recalls.markBooked(r.uuid), 'Recall marked as booked successfully.', 'The recall could not be updated.')}
+      onCreateTask={(r) => void attempt(async () => { const task = await recalls.raiseTask(r.uuid); view(task.uuid, 'all'); }, 'Task added successfully.', 'The task could not be added.')}
+      onOpenTask={(r) => r.open_task && view(r.open_task.uuid, 'all')}
+      onCancel={setCancellingRecall}
+    />
+  );
   const bodyNode = (
     <>
     {tab === 'recalls' ? (
-      <RecallTable
-        compact={scoped}
-        rows={recalls.visibleRows}
-        page={recalls.page}
-        totalPages={recalls.totalPages}
-        totalRows={recalls.totalRows}
-        rowsPerPage={recalls.rowsPerPage}
-        loading={recalls.isLoading}
-        searched={search[tab].trim() !== ''}
-        filtered={filterCount > 0}
-        error={recalls.isError}
-        directionFor={recalls.directionFor}
-        onToggleSort={recalls.handleToggleSort}
-        onPageChange={recalls.handlePageChange}
-        onRowsPerPageChange={recalls.handleRowsPerPageChange}
-        onEdit={(r) => setRecallForm({ open: true, editing: r })}
-        onSendLetter={setSendingLetter}
-        onMarkBooked={(r) => void attempt(() => recalls.markBooked(r.uuid), 'Recall marked as booked successfully.', 'The recall could not be updated.')}
-        onCreateTask={(r) => void attempt(async () => { const task = await recalls.raiseTask(r.uuid); view(task.uuid, 'all'); }, 'Task added successfully.', 'The task could not be added.')}
-        onOpenTask={(r) => r.open_task && view(r.open_task.uuid, 'all')}
-        onCancel={setCancellingRecall}
-      />
+      hasOutreach ? <RecallOutreach onSuccess={showSuccess}>{recallTable}</RecallOutreach> : recallTable
     ) : (
       <TaskWorklistCard
         onClose={closePane}
@@ -276,7 +284,7 @@ export default function TaskWorkspace({
                 },
               ]}
             >
-              {actionsNode}
+              {outreachOpen ? null : actionsNode}
             </Box>
           </Box>
           <Box sx={listTableRegionSx}>{bodyNode}</Box>

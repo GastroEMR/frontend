@@ -1,5 +1,6 @@
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
@@ -94,4 +95,8 @@ export const settingsCards: SettingsCard[] = [
       { label: 'Complications', to: '/settings/reports/complications' },
     ],
   },
+  // A design on sample data: the card is not there in a build on the real API, which has no agents.
+  ...(import.meta.env.VITE_USE_DUMMY_DATA === 'true'
+    ? [{ id: 'ai-agents', title: 'AI Agents', icon: AutoAwesomeOutlinedIcon, items: [{ label: 'Manage Agents', to: '/settings/ai-agents/manage' }] }]
+    : []),
 ];

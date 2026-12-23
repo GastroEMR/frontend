@@ -1,7 +1,8 @@
 import dayjs from '../../lib/dayjs';
+import { SAMPLE_OUTREACH } from '../../features/tasks/data/recall-outreach-data';
 import { find, idOf, remember, type Row } from '../fill';
 import { rowsOf, type DummyArea, type Handler } from '../server';
-import { at, author, day, locationRef, ME, patientRef, pick, providerRef, STAFF, times } from './people';
+import { at, author, day, locationRef, ME, PATIENTS, patientRef, pick, providerRef, PROVIDERS, STAFF, times } from './people';
 import { RECALL_TYPES } from './settings';
 
 const TASKS = '/api/tasks/';
@@ -28,14 +29,27 @@ const taskRows = () => times(24, (i): Row => {
   };
 });
 
-const recallRows = () => times(14, (i): Row => {
+/** The recall outreach agent's overdue list (`features/tasks/data/recall-outreach-data.ts`), so the table and the agent agree. */
+const overdueRows = () => SAMPLE_OUTREACH.flatMap((sample) => sample.recalls.map((recall, n): Row => {
+  const patient = PATIENTS.findIndex((row) => row.mrn === sample.mrn);
+  // The automatic notice goes out 30 days before the due date.
+  const contacted = sample.noEmail ? null : at(-recall.overdue - 30);
+  return {
+    uuid: idOf(`recall ${recall.ref}`), reference: recall.ref, patient: { ...patientRef(patient), email: PATIENTS[patient].email }, recall_type: RECALL_TYPES.find(({ name }) => name === recall.type), provider: providerRef(PROVIDERS.findIndex(({ name }) => name === recall.provider)),
+    location: locationRef(n), due_date: day(-recall.overdue), note: '', status: 'pending', display_status: 'overdue', last_contacted_at: contacted, last_contacted_via: contacted ? 'email' : '', created_by: me(), created_at: at(-recall.overdue - 180), updated_at: at(-recall.overdue - 30),
+  };
+}));
+/** Patients of the recalls that are not overdue: none of the agent's. */
+const LATER_PATIENTS = [9, 10, 11, 12, 2, 4, 5, 6, 15, 16, 17];
+const recallRows = () => [...overdueRows(), ...times(11, (n): Row => {
+  const i = n + 3;
   const type = pick(RECALL_TYPES, i);
   const due = i * 9 - 27;
   return {
-    uuid: idOf(`recall ${i}`), reference: `R-${520 - i}`, patient: { ...patientRef(i + 4), email: 'patient@example.com' }, recall_type: type, provider: providerRef(i), location: locationRef(i), due_date: day(due), note: i % 3 ? '' : 'Patient prefers a phone call.', status: i % 6 === 5 ? 'letter_sent' : 'pending',
-    display_status: i % 6 === 5 ? 'letter_sent' : due < 0 ? 'overdue' : due < 30 ? 'due' : 'upcoming', last_contacted_at: i % 6 === 5 ? at(-4) : null, last_contacted_via: i % 6 === 5 ? 'Letter' : '', created_by: me(), created_at: at(-i * 5 - 1), updated_at: at(-i),
+    uuid: idOf(`recall ${i}`), reference: `R-${520 - i}`, patient: { ...patientRef(LATER_PATIENTS[n]), email: 'patient@example.com' }, recall_type: type, provider: providerRef(i), location: locationRef(i), due_date: day(due), note: i % 3 ? '' : 'Patient prefers a phone call.', status: i % 6 === 5 ? 'letter_sent' : 'pending',
+    display_status: i % 6 === 5 ? 'letter_sent' : due < 30 ? 'due' : 'upcoming', last_contacted_at: i % 6 === 5 ? at(-4) : null, last_contacted_via: i % 6 === 5 ? 'Letter' : '', created_by: me(), created_at: at(-i * 5 - 1), updated_at: at(-i),
   };
-});
+})];
 
 /** Today's shift began at eight, or two hours ago when the clinic's clock is not that far yet. */
 const startedToday = (i: number) => {

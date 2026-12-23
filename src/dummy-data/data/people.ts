@@ -70,14 +70,16 @@ export const PATIENTS = remember(NAMES.map(([first_name, last_name, birth_sex, d
   const selfPay = i % 8 === 6;
   const payer = pick(PAYERS, i);
   const name = `${first_name} ${last_name}`;
+  // Lucille Abernathy: the recall outreach agent has to ask staff to call (`features/tasks/data/recall-outreach-data.ts`).
+  const noEmail = i === 8;
   return {
     uuid: idOf(`patient ${name}`), user_uuid: idOf(`patient user ${name}`), name, patient_name: name, full_name: name,
     mrn: `${10241 + i * 7}`, first_name, last_name, birth_sex, sex: birth_sex, dob, date_of_birth: dob,
-    email: `${first_name}.${last_name}@example.com`.toLowerCase(), mobile_phone: `(555) 555-01${String(i + 10)}`, phone: `(555) 555-01${String(i + 10)}`,
+    email: noEmail ? '' : `${first_name}.${last_name}@example.com`.toLowerCase(), mobile_phone: `(555) 555-01${String(i + 10)}`, phone: `(555) 555-01${String(i + 10)}`,
     status: i === 21 ? 'Inactive' : 'Active', has_insurance: !selfPay,
     primary_payer_name: selfPay ? '' : payer.name, coverage_status: selfPay ? 'self_pay' : pick(['active', 'active', 'not_verified'], i),
-    last_appointment: i % 6 === 5 ? null : at(-(i * 4 + 6), '10:00'), portal_status: pick(['active', 'invited', 'active', 'not_invited'], i),
-    portal_active: i % 4 === 0 || i % 4 === 2, portal_invite_pending: i % 4 === 1, avatar_url: '', created_at: at(-(i * 9 + 30)),
+    last_appointment: i % 6 === 5 ? null : at(-(i * 4 + 6), '10:00'), portal_status: noEmail ? 'no_email' : pick(['active', 'invited', 'active', 'not_invited'], i),
+    portal_active: !noEmail && (i % 4 === 0 || i % 4 === 2), portal_invite_pending: i % 4 === 1, avatar_url: '', created_at: at(-(i * 9 + 30)),
   };
 }));
 /** Whoever signs in with "patient" in the email. */

@@ -91,6 +91,8 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionRequirement> = {
   '/settings/provider/patient-flag': 'settings.view_patient_flags',
   '/settings/master': 'settings.view_master_data',
   '/settings/master/data-import': 'settings.import_master_data',
+  // Taking staff approval away is for whoever may change what each role can do.
+  '/settings/ai-agents': 'users.edit_role_permissions',
   '/settings/audit-log': 'settings.view_audit_log',
   '/settings/reports/audit-logs': 'settings.view_audit_log',
   '/settings/reports/time-reports': ['reports.view_reports', 'reports.view_own_time'],

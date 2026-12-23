@@ -7,6 +7,7 @@ The Settings area of the app: a card landing page plus one page per card (appoin
 - Routes: `settingsRoutes` [routes.tsx:settingsRoutes], exported from [index.ts].
   - `/settings`, `/settings/appointment[/:tab]`, `/settings/appointment/availability/:providerId/:tab?`, `/settings/provider[/:tab]`, `/settings/practice[/:tab]`, `/settings/practice/locations/:locationId`, `/settings/practice/roles/:roleId`, `/settings/master/:tab`, `/settings/documents/note-templates[/:templateId]`, `/settings/documents/macros`, `/settings/reports/:tab`.
   - Redirects: `/settings/master` to the default master tab, `/settings/reports` to `time-reports`, `/settings/audit-log/all-activity` to `/settings/reports/audit-logs`, `/settings/billing/fee-schedule` to `/settings/master/cpt-codes`, `/settings/time-clock/report` to `/reports/time`.
+  - `/settings/ai-agents/manage` exists only on the dummy data [routes.tsx:AiAgentsPage].
   - `/settings/*` falls through to `SectionPlaceholder` [routes.tsx].
 - Landing page: `SettingsCard`, `settingsCards` [index.ts, data/settings-cards.ts].
 - Pages (default exports in `pages/`): settings, appointment, appointment-availability, provider, practice, practice-location, practice-role, master, note-templates, note-template-builder, settings-reports, audit-log.

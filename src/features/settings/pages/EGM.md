@@ -8,6 +8,7 @@ Route-level screens for Settings. Each is a shell that owns the toolbar, one sea
 
 - `SettingsPage` (default) - landing grid at `/settings`; filters `settingsCards` by provider record type and `usePermissionCheck`/`requiredFor`, renders `SettingsCard` [settings-page.tsx:SettingsPage]
 - `SettingsReportsPage` (default) - `/settings/reports/:tab`; tabs time-reports, recall-reports, audit-logs, complications; composes `AuditLogPage`, `ComplicationsPage`, `TaskWorkspace only="recalls"`, `TimeReportPage` [settings-reports-page.tsx:SettingsReportsPage]
+- `AiAgentsPage` (default) - `/settings/ai-agents/manage`, dummy data only; lists the agents and opens `AiAgentDrawer`, reads `useAiAgents` [ai-agents-page.tsx:AiAgentsPage]
 - `AppointmentPage` (default) - `/settings/appointment/:tab`; composes `AppointmentAvailabilityTable`, `AppointmentTypesTab`, `AppointmentStatusTab`, `CancellationPolicyTab`, `AppointmentFiltersPopover` [appointment-page.tsx:AppointmentPage]
 - `AppointmentAvailabilityPage` (default) - `/settings/appointment/availability/:providerId/:tab`; composes `AvailabilityDaySlotsTab`, `AvailabilityBlockDaysTab`, reads `useSettingsAvailabilityProvidersSlotsRetrieve` [appointment-availability-page.tsx:AppointmentAvailabilityPage]
 - `AuditLogPage` (default, prop `head`) - rendered inside the Reports audit-logs tab; composes `useAuditLog`, `AuditLogTable`, `AuditFiltersPanel`, `ViewAuditEntryDrawer` [audit-log-page.tsx:AuditLogPage]
@@ -57,6 +58,7 @@ Route-level screens for Settings. Each is a shell that owns the toolbar, one sea
 | File | Role |
 |---|---|
 | settings-page.tsx | Landing grid |
+| ai-agents-page.tsx | AI Agents list (design, dummy data only) |
 | settings-reports-page.tsx | Reports tab host |
 | appointment-page.tsx | Appointment tabs |
 | appointment-availability-page.tsx | Per-provider availability tabs |
