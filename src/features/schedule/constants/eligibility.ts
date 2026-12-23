@@ -15,6 +15,7 @@ export const ELIGIBILITY_SHIELD: Record<EligibilityCheckResponse['status'] | 'ne
   active: { color: palette.positive.main, label: 'Eligible' },
   inactive: { color: palette.negative.main, label: 'Not eligible' },
   no_coverage: { color: palette.negative.main, label: 'No insurance on file' },
-  error: { color: palette.negative.main, label: 'Eligibility not verified' },
+  // Not the red of "Not eligible": an unanswered check says nothing about the coverage.
+  error: { color: palette.warning['70'], label: 'Eligibility not verified' },
   never: { color: palette.text.secondary, label: 'Not checked yet' },
 };

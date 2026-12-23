@@ -8,7 +8,7 @@ The Billing page (account tiles, Statements and Payment History tabs with PDF ac
 - [patient-collect-payment-page.tsx:PatientCollectPaymentPage] Default export; route `/patient/billing/pay/:uuid`.
 
 ## Invariants
-- Active tab comes from `?tab=payments`, otherwise statements [patient-billing-page.tsx:PatientBillingPage].
+- Active tab comes from `?tab=payments` or `?tab=estimates` (a design, dummy data only), otherwise statements [patient-billing-page.tsx:PatientBillingPage].
 - "Make Payment" is offered only for a positive balance with status pending or partially_paid [patient-billing-page.tsx:Statements].
 - "View Receipts" appears only when paid_amount is above 0 [patient-billing-page.tsx:Statements].
 - Only payments with a receipt number and status succeeded are selectable or downloadable [patient-billing-page.tsx:Payments].

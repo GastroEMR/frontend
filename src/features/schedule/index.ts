@@ -31,4 +31,7 @@ export {
 export type { AppointmentDetailRow, AppointmentRow } from './types';
 /** A saved estimate as it prints, with Print Estimation — also the chart's Billing → Estimates. */
 export { default as GEstimatePreview } from './components/g-estimator/g-estimate-preview';
+/** The insurance agent's estimate as the patient reads it, and the sample visits behind it — the portal's Billing. */
+export { default as PatientEstimate } from './components/patient-estimate';
+export { COVERAGE_VISITS, EMPTY_COVERAGE_STATE } from './hooks/use-coverage-run';
 export { CARE_TYPES } from './constants/care-types';

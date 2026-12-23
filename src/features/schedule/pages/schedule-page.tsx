@@ -26,6 +26,7 @@ import ScheduleCalendar from '../components/schedule-calendar';
 import ScheduleCalendarSkeleton from '../components/schedule-calendar-skeleton';
 import ScheduleHeader from '../components/schedule-header';
 import SchedulePrintSheet from '../components/schedule-print-sheet';
+import CoverageRunPanel from '../components/coverage-run-panel';
 import WaitlistPanel from '../components/waitlist-panel';
 import WaitlistPickDialog from '../components/waitlist-pick-dialog';
 import { CARE_TYPE_OPTIONS, FILTER_PANEL_WIDTH, MODE_OPTIONS } from '../constants/filter-options';
@@ -35,6 +36,7 @@ import { useSchedulePage } from '../hooks/use-schedule-page';
 import { useEncountersTable } from '../hooks/use-encounters-table';
 import { useSchedulePrintRows } from '../hooks/use-schedule-print-rows';
 import { useWaitlist, waitlistPrefill } from '../hooks/use-waitlist';
+import { HAS_COVERAGE_RUN } from '../hooks/use-coverage-run';
 import { useStartVisit } from '../hooks/use-start-encounter';
 import type { AppointmentRow, ScheduleTab } from '../types';
 
@@ -43,6 +45,7 @@ const TABS: [ScheduleTab, string[]][] = [
   ['appointments', ['schedule.view_calendar', 'schedule.book_appointment']],
   ['encounters', ['schedule.view_encounters']],
   ['waitlist', ['schedule.view_waitlist']],
+  ...(HAS_COVERAGE_RUN ? [['coverage', ['schedule.run_eligibility_check']] as [ScheduleTab, string[]]] : []),
 ];
 
 /**
@@ -141,15 +144,17 @@ export default function SchedulePage() {
       onClose={closeFilters}
     />
   );
+  // The coverage run has its own views and no rail.
+  const hasFilters = tab !== 'coverage';
   const activeFilterCount =
     tab === 'waitlist' ? waitlist.activeFilterCount : tab === 'encounters' ? encounters.activeFilterCount : page.activeFilterCount;
 
   return (
     <Box sx={{ display: 'flex', gap: 1.5, height: `calc(100vh - ${NAVBAR_HEIGHT}px)`, pt: 1.5, pb: 1.5, pl: 1.5 }}>
       {/* Phones get a Filters button in the header instead: the rail would cost them 50px of width. */}
-      {!isMobile && !filtersOpen && <FilterRail onExpand={() => setFiltersOpen(true)} activeFilterCount={activeFilterCount} />}
+      {hasFilters && !isMobile && !filtersOpen && <FilterRail onExpand={() => setFiltersOpen(true)} activeFilterCount={activeFilterCount} />}
       {/* Mounted once per tab and only shown / hidden: building the calendar and the option lists on every open made it lag. */}
-      {!isMobile && (
+      {hasFilters && !isMobile && (
         <Box key={tab} sx={{ width: FILTER_PANEL_WIDTH, flexShrink: 0, display: filtersOpen ? 'block' : 'none' }}>{filterPanel}</Box>
       )}
 
@@ -173,12 +178,14 @@ export default function SchedulePage() {
           onCalendarViewChange={page.setCalendarView}
           onPrint={() => setIsPrinting(true)}
           printing={isPrinting}
-          onOpenFilters={isMobile ? () => setFiltersOpen(true) : undefined}
+          onOpenFilters={hasFilters && isMobile ? () => setFiltersOpen(true) : undefined}
           activeFilterCount={activeFilterCount}
         />
 
         <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          {tab === 'waitlist' ? (
+          {tab === 'coverage' ? (
+            <CoverageRunPanel searchTerm={page.searchTerm} onSuccess={showSuccess} />
+          ) : tab === 'waitlist' ? (
             <WaitlistPanel waitlist={waitlist} searchTerm={page.searchTerm} onError={showError} onSuccess={showSuccess} />
           ) : tab === 'encounters' ? (
             <EncountersPanel encounters={encounters} />

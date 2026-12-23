@@ -1,8 +1,9 @@
 import dayjs from '../../lib/dayjs';
+import { COVERAGE_OFFSET, SAMPLE_COVERAGE, type CoverState } from '../../features/schedule/data/coverage-run-data';
 import { find, idOf, remember, type Row } from '../fill';
 import { rowsOf, type DummyArea, type DummyRequest } from '../server';
 import catalog from '../catalog.json';
-import { at, author, day, icdRef, LOCATIONS, locationRef, ME, patientRef, pick, plus, providerRef, times } from './people';
+import { at, author, day, icdRef, LOCATIONS, locationRef, ME, PATIENTS, patientRef, pick, plus, providerRef, PROVIDERS, times } from './people';
 import { templateSections, TEMPLATES } from './settings';
 
 /** Appointment types: name, colour, minutes, kind of care. */
@@ -31,24 +32,28 @@ const TODAY = ['completed', 'completed', 'in_progress', 'ready_encounter', 'in_t
 const REASONS = ['Screening colonoscopy', 'Reflux symptoms', 'Abdominal pain', 'Follow up after polypectomy', 'IBD infusion', 'Elevated liver enzymes', 'Rectal bleeding'];
 const STARTS = ['08:00', '08:30', '09:15', '10:00', '10:45', '11:30', '13:00', '13:45', '14:30'];
 
+/** The coverage run's day holds its own visits (`features/schedule/data/coverage-run-data.ts`), so the two tabs agree. */
+const SHIELD: Record<CoverState, string | null> = { active: 'active', ended: 'inactive', failed: 'error', none: 'no_coverage', waiting: null };
+
 /** Nine visits each weekday, six weeks either side of today. */
 const makeAppointments = (): Row[] => times(85, (d) => d - 42)
   .filter((offset) => offset === 0 || ![0, 6].includes(dayjs().add(offset, 'day').day()))
-  .flatMap((offset) => STARTS.map((start, slot): Row => {
+  .flatMap((offset) => (offset === COVERAGE_OFFSET ? SAMPLE_COVERAGE.map(({ time }) => time) : STARTS).map((start, slot): Row => {
+    const sample = offset === COVERAGE_OFFSET ? SAMPLE_COVERAGE[slot] : undefined;
     const i = Math.abs(offset) * 9 + slot;
-    const type = pick(APPOINTMENT_TYPES, i + (offset < 0 ? 3 : 0));
+    const type = APPOINTMENT_TYPES.find((t) => t.name === sample?.type) ?? pick(APPOINTMENT_TYPES, i + (offset < 0 ? 3 : 0));
     const code = offset < 0 ? pick(PAST, i) : offset === 0 ? TODAY[slot] : pick(['scheduled', 'confirmed', 'scheduled'], i);
     const start_datetime = at(offset, start);
     const isDone = code === 'completed';
     return {
       uuid: idOf(`appointment ${offset} ${slot}`), start_datetime, end_datetime: plus(start_datetime, Number(type.default_duration_minutes)), duration_minutes: type.default_duration_minutes,
-      timezone: 'America/Chicago', patient: patientRef(i * 5 + 2), provider: providerRef(slot), appointment_type: type,
+      timezone: 'America/Chicago', patient: patientRef(sample ? PATIENTS.findIndex((p) => p.mrn === sample.mrn) : i * 5 + 2), provider: providerRef(sample ? PROVIDERS.findIndex((p) => p.name === sample.provider) : slot), appointment_type: type,
       procedure_types: type.care_type === 'procedure' ? [type] : [], location: locationRef(type.care_type === 'procedure' ? 1 : slot % 2 ? 2 : 0), status: statusOf(code),
       visit_mode: type.care_type === 'clinical' && slot === 7 ? 'telehealth' : 'in_person', care_type: type.care_type, room_number: String((slot % 4) + 1), indications: [icdRef(i)], reason: pick(REASONS, i),
       cancellation_reason: code === 'cancelled' ? 'Patient request' : '', cancelled_at: code === 'cancelled' ? at(offset - 1, '15:00') : null, cancelled_by: code === 'cancelled' ? ME.full_name : '',
       visit_note_status: type.care_type !== 'procedure' ? (isDone ? 'signed' : code === 'in_progress' ? 'draft' : null) : null,
       encounter_status: type.care_type === 'procedure' ? (isDone ? 'closed' : code === 'in_progress' ? 'open' : null) : null,
-      eligibility_status: pick(['active', 'active', null, 'inactive'], i), eligibility_checked_at: at(offset - 1, '07:30'), scheduled_by: author(2), created_at: at(offset - 20), updated_at: at(offset - 2),
+      eligibility_status: sample ? SHIELD[sample.cover] : pick(['active', 'active', null, 'inactive'], i), eligibility_checked_at: sample ? at(-1, '06:00') : at(offset - 1, '07:30'), scheduled_by: author(2), created_at: at(offset - 20), updated_at: at(offset - 2),
       copay: { payer: 'Blue Horizon Health', plan: 'PPO', amount: '30.00', source: 'policy' }, place_of_service: type.care_type === 'procedure' ? '24' : '11', network: { value: 'in', service: '', service_label: '' },
     };
   }));

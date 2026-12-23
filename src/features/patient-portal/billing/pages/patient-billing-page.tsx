@@ -15,15 +15,19 @@ import {
 import type { InvoiceList, PortalPayment } from '../../../../sdk/schemas';
 import { palette } from '../../../../theme/palette';
 import { INVOICE_STATUS_LABEL, paymentModeOf, type SheetAction } from '../../../billing';
+import { COVERAGE_VISITS, EMPTY_COVERAGE_STATE, PatientEstimate } from '../../../schedule';
 import PortalTag from '../../components/portal-tag';
 import { InvoiceStatementSheet, ReceiptSheet, SelectedReceiptsSheet, StatementReceiptsSheet, StatementSheet } from '../components/portal-billing-sheets';
 import { usePortalAccountSummary, usePortalPayments, usePortalStatements } from '../hooks/use-portal-billing';
 import { PAYMENT_STATUS, paymentApplied, paymentNote, STATEMENT_TONE } from '../utils/billing-labels';
 
-type Tab = 'statements' | 'payments';
+type Tab = 'statements' | 'payments' | 'estimates';
+/** The sample estimate already approved for the demo patient; none on the real API, and then no tab. */
+const ESTIMATE = COVERAGE_VISITS.find(({ approvedBy }) => approvedBy);
 const TABS: { id: Tab; label: string }[] = [
   { id: 'statements', label: 'Statements' },
   { id: 'payments', label: 'Payment History' },
+  ...(ESTIMATE ? [{ id: 'estimates' as const, label: 'Estimates' }] : []),
 ];
 
 /** A PDF being made: which document, of which row. */
@@ -46,7 +50,7 @@ const accountBarSx = {
  */
 export default function PatientBillingPage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'payments' ? 'payments' : 'statements';
+  const tab: Tab = TABS.find(({ id }) => id === params.get('tab'))?.id ?? 'statements';
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const { showSuccess, showError, snackbar } = useSnackbar();
   const queryClient = useQueryClient();
@@ -102,9 +106,9 @@ export default function PatientBillingPage() {
       <StatTiles tiles={tiles} columns={4} dense slider loading={summaryLoading} />
       <Box sx={accountBarSx}>
         <Box>
-          <Typography sx={{ fontSize: 15, fontWeight: 600, color: palette.text.primary }}>Account Statement</Typography>
+          <Typography sx={{ fontSize: 15, fontWeight: 600, color: palette.text.primary }}>{tab === 'estimates' ? 'Estimates' : 'Account Statement'}</Typography>
           <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>
-            {tab === 'payments'
+            {tab === 'estimates' ? 'What we expect a coming visit to cost you.' : tab === 'payments'
               ? 'Select payments to view or download their receipts.'
               : 'Open a statement\'s menu to view its invoice, statement or receipts.'}
           </Typography>
@@ -144,7 +148,7 @@ export default function PatientBillingPage() {
         ))}
       </Box>
 
-      {tab === 'statements'
+      {tab === 'estimates' && ESTIMATE ? <Estimate visit={ESTIMATE} /> : tab === 'statements'
         ? <Statements onSheet={setSheet} busy={busy} />
         : <Payments onSheet={setSheet} busy={busy} selected={selected} onSelect={setSelected} />}
 
@@ -161,6 +165,17 @@ export default function PatientBillingPage() {
 interface TableProps {
   onSheet: (sheet: Sheet) => void;
   busy: (kind: Sheet['kind'], uuid: string) => boolean;
+}
+
+/** The estimate for a coming visit, and the way to ask about it. */
+function Estimate({ visit }: { visit: NonNullable<typeof ESTIMATE> }) {
+  const navigate = useNavigate();
+  return (
+    <Box sx={{ display: 'grid', gap: 2, maxWidth: 560 }}>
+      <PatientEstimate visit={visit} state={EMPTY_COVERAGE_STATE} />
+      <Box><CustomButton onClick={() => navigate('/patient/messages')}>Ask a question about this</CustomButton></Box>
+    </Box>
+  );
 }
 
 function Statements({ onSheet, busy }: TableProps) {
