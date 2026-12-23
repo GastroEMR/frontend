@@ -153,7 +153,7 @@ export const sesCdText = (value: unknown, rows: SesCdRow[]): string => {
 export const findingFieldsOf = (options: Pick<ReportOptions, 'finding_fields'>, type: string): FindingField[] => options.finding_fields[type] ?? [];
 
 /** The colon diagram (`/colon-diagram.png`, 1024×688): one clickable polygon per segment, in that image's pixels. */
-export const COLON_DIAGRAM = { src: '/colon-diagram.png', width: 1024, height: 688 } as const;
+export const COLON_DIAGRAM = { src: `${import.meta.env.BASE_URL}colon-diagram.png`, width: 1024, height: 688 } as const;
 export const COLON_REGIONS: Record<string, string> = {
   terminal_ileum: '335,335 415,345 425,395 400,430 350,425 335,385',
   cecum: '220,360 240,325 300,320 335,360 335,440 300,470 240,460 220,420',
@@ -169,7 +169,7 @@ export const COLON_REGIONS: Record<string, string> = {
 };
 
 /** The EGD diagram (`/egd-diagram.png`, 652×611): one clickable polygon per segment, in that image's pixels. */
-export const EGD_DIAGRAM = { src: '/egd-diagram.png', width: 652, height: 611 } as const;
+export const EGD_DIAGRAM = { src: `${import.meta.env.BASE_URL}egd-diagram.png`, width: 652, height: 611 } as const;
 export const EGD_REGIONS: Record<string, string> = {
   esophagus_upper: '266,180 312,180 312,238 266,238',
   esophagus_mid: '266,238 312,238 313,294 265,294',

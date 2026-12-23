@@ -79,7 +79,7 @@ export default function KioskConsentFlow({
       }}
     >
       <Box sx={{ width: '100%', maxWidth: 820, display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Box component="img" src="/gastroemr-logo.svg" alt="GastroEMR" sx={{ height: 32 }} />
+        <Box component="img" src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="GastroEMR" sx={{ height: 32 }} />
         <KioskExitButton label={exitLabel} onExit={signedAll ? onFinished : onExit} />
       </Box>
 

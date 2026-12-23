@@ -48,7 +48,7 @@ export default function ChartPrintLetterhead({ onScreen = false }: { onScreen?: 
   // No print configuration set up yet: the practice profile's own band.
   return (
     <Box sx={onScreen ? { ...(letterheadSx as object), display: 'flex', alignItems: 'center', gap: 3 } : letterheadSx} aria-hidden>
-      <img src="/gastroemr-logo.svg" alt="" />
+      <img src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="" />
       <Box>
         <h1>{selected?.name || 'GastroEMR Gastroenterology Clinic'}</h1>
         {facts.length > 0 && <p>{facts.join(' · ')}</p>}

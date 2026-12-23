@@ -67,7 +67,7 @@ export default function PatientPortalTopBar({
       */}
       <Box component={RouterLink} to={PORTAL_ROOT_PATH} sx={topBarLogoSx}>
         {/* Its size up front (335×68 at 32px tall), so the bar never shifts when the file lands. */}
-        <img src="/gastroemr-logo.svg" alt="GastroEMR" width={158} height={32} />
+        <img src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="GastroEMR" width={158} height={32} />
       </Box>
 
       <Box sx={topBarToolsSx}>

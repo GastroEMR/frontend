@@ -96,7 +96,7 @@ function KioskLobby() {
       }}
     >
       <Box sx={{ width: '100%', maxWidth: 820, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Box component="img" src="/gastroemr-logo.svg" alt="GastroEMR" sx={{ height: 32 }} />
+        <Box component="img" src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="GastroEMR" sx={{ height: 32 }} />
         <KioskExitButton label="Exit kiosk" onExit={exit} />
       </Box>
 

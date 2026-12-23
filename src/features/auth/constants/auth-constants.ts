@@ -1,8 +1,8 @@
 /** Clinic name, used in the brand headline and the logo's alt text. */
 export const CLINIC_NAME = 'GastroEMR';
 
-/** Served from `public/`, so it's a root-relative URL rather than an import. */
-export const LOGO_SRC = '/gastroemr-logo.svg';
+/** Served from `public/`, so it's a URL under the site's base path rather than an import. */
+export const LOGO_SRC = `${import.meta.env.BASE_URL}gastroemr-logo.svg`;
 
 /** What the brand panel rotates through on the practice's sign-in. */
 export const SLIDES = [
@@ -35,8 +35,8 @@ export const PATIENT_SLIDES = [
  * patch: swap in a photo without third-party branding when one is available.
  */
 export const PROMO_PHOTOS: { src: string; position: string }[] = [
-  { src: '/auth/vitaly-gariev-IDM3n0LfNCY-unsplash.jpg', position: '72% center' },
-  { src: '/auth/national-cancer-institute-tl447mekwuQ-unsplash.jpg', position: '30% center' },
+  { src: `${import.meta.env.BASE_URL}auth/vitaly-gariev-IDM3n0LfNCY-unsplash.jpg`, position: '72% center' },
+  { src: `${import.meta.env.BASE_URL}auth/national-cancer-institute-tl447mekwuQ-unsplash.jpg`, position: '30% center' },
 ];
 
 /** How long each slide holds before the next one. */

@@ -34,7 +34,7 @@ export default function KioskLockGuard() {
         >
           {/* The signing flow's own chrome, so the patient sees the one screen they were on. */}
           <Box sx={{ width: '100%', maxWidth: 820, display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-            <Box component="img" src="/gastroemr-logo.svg" alt="GastroEMR" sx={{ height: 32 }} />
+            <Box component="img" src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="GastroEMR" sx={{ height: 32 }} />
             <KioskExitButton label="Exit kiosk mode" onExit={() => undefined} />
           </Box>
           <KioskThankYou onUnlock={() => undefined} />

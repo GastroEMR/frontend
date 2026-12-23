@@ -22,7 +22,7 @@ export default function PatientPortalSkeleton() {
     <Box sx={shellSx} aria-busy aria-label="Loading your portal">
       <Box sx={topBarSx}>
         <Box sx={topBarLogoSx}>
-          <img src="/gastroemr-logo.svg" alt="GastroEMR" width={158} height={32} />
+          <img src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="GastroEMR" width={158} height={32} />
         </Box>
         <Box sx={topBarToolsSx}>
           <Skeleton variant="circular" width={32} height={32} />

@@ -38,7 +38,10 @@ const fontsReady = Promise.race([
 // A data router, so a screen can hold the user on unsaved work (`useBlocker`, the visit note — KAN-1915).
 // One catch-all route renders the app's own <Routes>, exactly as <BrowserRouter> did.
 // `errorElement`: a failed lazy page (an expired chunk) reloads instead of the router's default error screen.
-const router = createBrowserRouter([{ path: '*', element: <App />, errorElement: <RouteError /> }])
+const router = createBrowserRouter([{ path: '*', element: <App />, errorElement: <RouteError /> }], {
+  // '/' everywhere except GitHub Pages, which serves the app under /frontend/.
+  basename: import.meta.env.BASE_URL,
+})
 
 void fontsReady.then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>

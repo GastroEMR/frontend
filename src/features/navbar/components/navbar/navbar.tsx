@@ -28,7 +28,7 @@ import type { NavItem } from '../../nav-items';
 export const NAVBAR_HEIGHT = 50;
 
 /** Served from `public/`, so it's a root-relative URL rather than an import. */
-const LOGO_SRC = '/gastroemr-logo-reversed.svg';
+const LOGO_SRC = `${import.meta.env.BASE_URL}gastroemr-logo-reversed.svg`;
 
 /**
  * The bar and the mobile drawer header share the deep brand navy. It is a dark

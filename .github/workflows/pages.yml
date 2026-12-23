@@ -1,0 +1,55 @@
+# Publishes the sample-data demo to GitHub Pages on every push to main:
+#   https://gastroemr.github.io/frontend/
+#
+# No backend: VITE_USE_DUMMY_DATA answers every API call from src/dummy-data,
+# and any email and password signs in. The site is public, so no real data and
+# no API address belong here.
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        env:
+          VITE_USE_DUMMY_DATA: 'true'
+          VITE_APP_ENV: dev
+        run: npm run build -- --base=/frontend/
+
+      # Pages has no rewrite rules: it serves 404.html for a deep link such as
+      # /frontend/patients, and the app's router takes it from there.
+      - run: cp dist/index.html dist/404.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
