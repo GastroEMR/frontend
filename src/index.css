@@ -1,0 +1,136 @@
+:root {
+  font-family: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+}
+
+/*
+ * The window itself never scrolls (see AppLayout): every scrolling region owns
+ * its own overflow. Without this, an overlay or portal poking a few pixels
+ * past the viewport gifts the whole document a pair of scrollbars.
+ */
+html,
+body {
+  overflow: hidden;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/*
+ * Print: the document only — app chrome and controls stay on screen.
+ *
+ * `[data-no-print]` is the app-wide marker for "on screen, not on paper".
+ */
+/* Page margins for an ordinary window.print(); a letterhead sheet mounts its
+   own `@page { margin: 0 }` after this (usePrintPaper), which wins. */
+@page {
+  margin: 12mm;
+}
+
+@media print {
+  /* The screen rule above clips the page to one viewport, which on paper means
+     one sheet and nothing after it. */
+  html,
+  body,
+  #root {
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  [data-no-print] {
+    display: none !important;
+  }
+
+  main {
+    overflow: visible !important;
+  }
+
+  /*
+   * A print preview dialog is open: only its sheets reach the printer.
+   *
+   * The dialog is portalled to <body>, so the app is its sibling rather than
+   * its ancestor — hiding #root leaves the dialog standing. The dialog's own
+   * header, toolbar and footer carry [data-no-print] and are gone by the rule
+   * above; what is left is the constraints that make it a scrolling 90vh box,
+   * which have to be lifted or the printer gets one screenful and stops.
+   *
+   * Scoped by :has(#print-sheets) so none of it touches an ordinary
+   * window.print() elsewhere in the app.
+   */
+  body:has(#print-sheets) #root,
+  body:has(#print-sheets) .MuiBackdrop-root {
+    display: none !important;
+  }
+
+  body:has(#print-sheets) .MuiDialog-root,
+  body:has(#print-sheets) .MuiDialog-container,
+  body:has(#print-sheets) .MuiDialog-paper {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: none !important;
+  }
+
+  #print-sheets {
+    padding: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+  }
+
+  /* Zoom and fit-width are screen concerns; on paper the sheet is the page. */
+  #print-sheets > * {
+    width: 100% !important;
+    max-width: none !important;
+    gap: 0 !important;
+  }
+
+  #print-sheets > * > * {
+    break-inside: avoid;
+    break-after: page;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  #print-sheets > * > *:last-child {
+    break-after: auto;
+  }
+
+  /*
+   * A print-only sheet IS the page, so the app's own page padding has to go.
+   * A sheet drawn at a full page height (a letterhead reserves its header and
+   * footer bands against the real paper) cannot fit under even 16px of
+   * container padding, and the whole box is pushed to sheet two — leaving the
+   * first one blank. Only `[data-no-print]` siblings sit in here on paper, so
+   * there is nothing left for the padding to space out.
+   */
+  main > * {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

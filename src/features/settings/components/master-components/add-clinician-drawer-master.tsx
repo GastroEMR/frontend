@@ -1,0 +1,345 @@
+import { useEffect, useRef } from 'react';
+import { Box, Typography } from '@mui/material';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import {
+  CustomButton,
+  CustomDrawer,
+  DialogFooter,
+  CustomLabel,
+} from '../../../../components/common';
+import { RHFInput, RHFSelect } from '../../../../components/common/rhf-wrappers';
+import { fieldErrorsFrom } from '../../../../lib/api-error';
+import { palette } from '../../../../theme/palette';
+import { CLINICIAN_TITLE_OPTIONS } from '../../constants/master-constants/master-constants';
+import SettingsStateSelect from '../settings-state-select';
+import {
+  buildAddClinicianSchema,
+  type AddClinicianValues,
+} from './add-clinician-schema-master';
+
+export type { AddClinicianValues };
+
+export interface AddClinicianDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (values: AddClinicianValues) => void | Promise<void>;
+  /** The parent's create/update request is in flight: lock the footer. */
+  isSaving?: boolean;
+  /** Values to open with. Present means editing; absent means creating. */
+  initialValues?: AddClinicianValues | null;
+}
+
+const EMPTY_VALUES: AddClinicianValues = {
+  lastName: '',
+  firstName: '',
+  middleName: '',
+  title: '',
+  suffix: '',
+  clinicName: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  state: '',
+  zip: '',
+  phone: '',
+  fax: '',
+};
+
+/** Section heading, matching the design's grouped form. */
+const SectionHeading = ({ children }: { children: React.ReactNode }) => (
+  <Typography
+    sx={{
+      mt: 3,
+      mb: 2,
+      pb: 1,
+      fontSize: 14,
+      fontWeight: 600,
+      color: palette.text.primary,
+      borderBottom: `1px solid ${palette.divider}`,
+      '&:first-of-type': { mt: 0 },
+    }}
+  >
+    {children}
+  </Typography>
+);
+
+/**
+ * Create and edit form for the Clinician Directory, in a right-hand drawer.
+ *
+ * Grouped into the four sections the design lays out — name, clinic, address,
+ * contact — because the form is long enough that an unbroken column of thirteen
+ * fields would be hard to place yourself in.
+ */
+export default function AddClinicianDrawerMaster({
+  open,
+  onClose,
+  onSubmit,
+  isSaving = false,
+  initialValues = null,
+}: AddClinicianDrawerProps) {
+  const isEditing = initialValues !== null;
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setError,
+  } = useForm<AddClinicianValues>({
+    resolver: zodResolver(buildAddClinicianSchema()),
+    defaultValues: EMPTY_VALUES,
+    mode: 'onTouched',
+  });
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  /*
+   * `CustomDrawer` keeps its children mounted, so the form is never remounted:
+   * it has to be loaded on each open, or the previous clinician's values would
+   * still be sitting in the fields.
+   */
+  useEffect(() => {
+    if (!open) return;
+
+    reset(initialValues ?? EMPTY_VALUES);
+
+    // One frame's delay: the drawer's own focus management runs as it opens and
+    // would otherwise pull focus straight back off the field.
+    const frame = requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLInputElement>('input[name="lastName"]')?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, initialValues, reset]);
+
+  const closeAndReset = () => {
+    reset(initialValues ?? EMPTY_VALUES);
+    onClose();
+  };
+
+
+  /* Awaited so a server rejection keeps the drawer open with the values in
+     hand. The API owns the duplicate check (same name + phone) because the
+     directory is paginated and this form never sees every row. The boxes it
+     names — `last_name` → `lastName` — go red without a sentence under each:
+     the rule spans three inputs and the parent's toast already says it once. */
+  const submit = handleSubmit(async (values) => {
+    try {
+      await onSubmit(values);
+    } catch (error) {
+      Object.keys(fieldErrorsFrom(error)).forEach((field, index) => {
+        const path = field.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
+        if (path in EMPTY_VALUES) {
+          setError(path as keyof AddClinicianValues, { type: 'server' }, { shouldFocus: index === 0 });
+        }
+      });
+      return;
+    }
+    closeAndReset();
+  });
+
+  return (
+    <CustomDrawer
+      open={open}
+      title={isEditing ? 'Edit Clinician' : 'Add Clinician'}
+      onClose={closeAndReset}
+      drawerWidth={{ xs: '100vw', sm: '560px', md: '640px' }}
+    >
+      <Box
+        component="form"
+        ref={formRef}
+        onSubmit={submit}
+        noValidate
+        sx={{ display: 'flex', flexDirection: 'column', minHeight: '100%', pb: 2 }}
+      >
+        <Box sx={{ flex: 1 }}>
+          <SectionHeading>Name Information</SectionHeading>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+              columnGap: 2,
+              rowGap: 2.5,
+            }}
+          >
+            <Box>
+              <CustomLabel label="Last Name" isRequired />
+              <RHFInput<AddClinicianValues>
+                name="lastName"
+                control={control}
+                placeholder="Last name"
+                bgWhite
+                autoComplete="off"
+              />
+            </Box>
+            <Box>
+              <CustomLabel label="First Name" isRequired />
+              <RHFInput<AddClinicianValues>
+                name="firstName"
+                control={control}
+                placeholder="First name"
+                bgWhite
+                autoComplete="off"
+              />
+            </Box>
+            <Box>
+              <CustomLabel label="Middle Name" />
+              <RHFInput<AddClinicianValues>
+                name="middleName"
+                control={control}
+                placeholder="Middle name"
+                bgWhite
+                autoComplete="off"
+              />
+            </Box>
+            <Box>
+              <CustomLabel label="Title" />
+              <RHFSelect<AddClinicianValues>
+                name="title"
+                control={control}
+                placeholder="Select"
+                items={CLINICIAN_TITLE_OPTIONS}
+                bgWhite
+                enableDeselect
+              />
+            </Box>
+            <Box>
+              <CustomLabel label="Suffix" />
+              <RHFInput<AddClinicianValues>
+                name="suffix"
+                control={control}
+                placeholder="Jr., Sr., III"
+                bgWhite
+                autoComplete="off"
+              />
+            </Box>
+          </Box>
+
+          <SectionHeading>Clinic Information</SectionHeading>
+          <CustomLabel label="Clinic Name" />
+          <RHFInput<AddClinicianValues>
+            name="clinicName"
+            control={control}
+            placeholder="Clinic or practice name"
+            bgWhite
+            autoComplete="off"
+          />
+
+          <SectionHeading>Address Information</SectionHeading>
+          <Box sx={{ mb: 2.5 }}>
+            <CustomLabel label="Address Line 1" />
+            <RHFInput<AddClinicianValues>
+              name="addressLine1"
+              control={control}
+              placeholder="Street Address"
+              bgWhite
+              autoComplete="off"
+            />
+          </Box>
+          <Box sx={{ mb: 2.5 }}>
+            <CustomLabel label="Address Line 2" />
+            <RHFInput<AddClinicianValues>
+              name="addressLine2"
+              control={control}
+              placeholder="Suite, building, etc."
+              bgWhite
+              autoComplete="off"
+            />
+          </Box>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr 1fr' },
+              columnGap: 2,
+              rowGap: 2.5,
+            }}
+          >
+            <Box>
+              <CustomLabel label="City" />
+              <RHFInput<AddClinicianValues>
+                name="city"
+                control={control}
+                placeholder="City"
+                bgWhite
+                autoComplete="off"
+              />
+            </Box>
+            <Box>
+              <CustomLabel label="State" />
+              <SettingsStateSelect<AddClinicianValues> name="state" control={control} />
+            </Box>
+            <Box>
+              <CustomLabel label="ZIP" />
+              <RHFInput<AddClinicianValues>
+                name="zip"
+                control={control}
+                placeholder="ZIP"
+                bgWhite
+                zipCode
+                autoComplete="off"
+              />
+            </Box>
+          </Box>
+
+          <SectionHeading>Contact Information</SectionHeading>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+              columnGap: 2,
+              rowGap: 2.5,
+            }}
+          >
+            <Box>
+              <CustomLabel label="Phone Number" />
+              {/* `phone` formats as it is typed, so the directory stores one
+                  shape rather than however each entry was keyed in. */}
+              <RHFInput<AddClinicianValues>
+                name="phone"
+                control={control}
+                placeholder="(555) 555-5555"
+                bgWhite
+                phone
+                autoComplete="off"
+              />
+            </Box>
+            <Box>
+              <CustomLabel label="Fax Number" />
+              <RHFInput<AddClinicianValues>
+                name="fax"
+                control={control}
+                placeholder="(555) 555-5555"
+                bgWhite
+                phone
+                autoComplete="off"
+              />
+            </Box>
+          </Box>
+        </Box>
+
+        <DialogFooter>
+          {(formId) => (
+            <Box
+              sx={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 1.5,
+                pt: 2,
+                pb: 2,
+                backgroundColor: palette.background.default,
+                borderTop: `1px solid ${palette.divider}`,
+              }}
+            >
+              <CustomButton variant="outline" onClick={closeAndReset} disabled={isSaving}>
+                Cancel
+              </CustomButton>
+              <CustomButton type="submit" form={formId} loading={isSaving}>
+                {isEditing ? 'Save' : 'Add'}
+              </CustomButton>
+            </Box>
+          )}
+        </DialogFooter>
+      </Box>
+    </CustomDrawer>
+
+  );
+}

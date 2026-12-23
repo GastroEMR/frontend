@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(src/sdk/**)",
+      "Write(src/sdk/**)"
+    ],
+    "allow": [
+      "Bash(npm run lint:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm run build)",
+      "Bash(npx vitest run:*)",
+      "Bash(npx tsc:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path' | { read f; case \"$f\" in *.ts|*.tsx) npx eslint --fix \"$f\" >/dev/null 2>&1 || true;; esac; }"
+          }
+        ]
+      }
+    ]
+  }
+}

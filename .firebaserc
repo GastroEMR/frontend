@@ -1,0 +1,23 @@
+{
+  "projects": {
+    "default": "dakotagastro"
+  },
+  "targets": {
+    "dakotagastro": {
+      "hosting": {
+        "dev": [
+          "dakotagastro-dev"
+        ],
+        "qa": [
+          "dakotagastro-qa"
+        ],
+        "stage": [
+          "dakotagastro-stage"
+        ],
+        "prod": [
+          "dakotagastro"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+<!--
+  Dropzone "upload" glyph (Material Symbols `file_upload`).
+
+  Referenced via <img src> by the multiple-files-upload / csv-file-uploads
+  dropzones, so the fill must be baked in here — an external SVG loaded through
+  <img> cannot inherit `currentColor` from the host document. The value is the
+  neutral/40 token from src/theme/palette.ts (#98A2B3), matching the placeholder
+  grey those dropzones style their helper text with.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" fill="#98A2B3" role="img" aria-hidden="true">
+  <path d="M440-320v-326L336-542l-56-58 200-200 200 200-56 58-104-104v326h-80ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/>
+</svg>

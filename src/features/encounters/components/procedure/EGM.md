@@ -1,0 +1,77 @@
+# procedure
+
+## Overview
+The Procedure step's UI of the encounter: a typed endoscopy report (colonoscopy, EGD, sigmoidoscopy tabs) with procedures and modifiers, indication and ICD codes, bowel prep, details, blood loss, findings recorded by clicking an anatomy diagram into a drawer, biopsies, impression, recommendations, photos and the endoscopist signature. It also holds the report's PDF print sheet, the fax dialog, the procedure consent quote with Kiosk mode, the discharge instructions sheet and the medication orders table. Text edits autosave on blur and picks save at once; the report data comes from `useProcedureReport` and the specimens / med-orders logs from `useEncounterLog`.
+
+## Interface
+- `ReportTabs` (default) and `ReportFormProps`: tab strip, one `ReportForm` per kind, opens on `encounter.report_kind` else `defaultReportKind` [report-tabs.tsx:ReportTabs]
+- `ReportForm` (default), `ReportFormProps`: the whole report editor inside `DocFrame`, with Save as Draft, Generate / View / Fax Report, sign and sign again [report-form.tsx:ReportForm, report-form.tsx:ReportFormProps]
+- `ReportFindings` (default): Findings card with finding list, diagram and `FindingDrawer`, delete confirm [report-findings.tsx:ReportFindings]
+- `FindingDrawer` (default): drawer to add or edit one finding, with per-type fields, SES-CD and hemostasis widgets [finding-drawer.tsx:FindingDrawer]
+- `FindingDetailList`: label / value `<dl>` of a finding's answers [finding-drawer.tsx:FindingDetailList]
+- `buildFindingSchema`, `isRequiredFindingField`, `numberError`, `FindingFormValues`: zod validation of a finding [finding-drawer-schema.ts:buildFindingSchema, finding-drawer-schema.ts:isRequiredFindingField, finding-drawer-schema.ts:numberError, finding-drawer-schema.ts:FindingFormValues]
+- `overlineSx`, `panelSx`, `groupHeadSx`, `recordedCardSx`, `detailListSx`, `boxedSx`, `clearButtonSx`, `textActionSx`, `sesButtonSx`, `SES_CD_TONES`: drawer styles [finding-drawer-styles.ts:SES_CD_TONES]
+- `RegionDiagram` (default): image plus SVG polygon hotspots (colon, EGD) [region-diagram.tsx:RegionDiagram]
+- `SigmoidDiagram` (default): SVG sigmoidoscopy diagram [sigmoid-diagram.tsx:SigmoidDiagram]
+- `hotspotProps`, `DIAGRAM_RED`, `DIAGRAM_BLUE`: keyboard-reachable hotspot props and colours [diagram-hotspot.ts:hotspotProps]
+- `DiagramLegend`: legend under a diagram [diagram-parts.tsx:DiagramLegend]
+- `ReportProcedures` (default): CPT multi-pick with units (1-99) and up to four modifiers per row [report-procedures.tsx:ReportProcedures]
+- `ReportIndication` (default): indication text, schedule ICD chips, ICD-10 search and attached codes [report-indication.tsx:ReportIndication]
+- `ReportPrep` (default), `PrepValues`: bowel prep type, quality or BBPS scores with total /9 [report-prep.tsx:ReportPrep]
+- `ReportSelect` (default): labelled select, optionally with a typed "Other" [report-select.tsx:ReportSelect]
+- `ReportBiopsies` (default): biopsy cards backed by the `specimens` log [report-biopsies.tsx:ReportBiopsies]
+- `ReportRecommendations` (default), `RecommendationValues`: ticks, "Repeat procedure in" interval, custom lines [report-recommendations.tsx:ReportRecommendations]
+- `ReportPhotos` (default): photo upload, thumbnails, delete [report-photos.tsx:ReportPhotos]
+- `ReportSignature` (default): endoscopist sign and "Sign again" [report-signature.tsx:ReportSignature]
+- `ReportPrintSheet` (default): the report as a printable sheet [report-print-sheet.tsx:ReportPrintSheet]
+- `ReportFaxDialog` (default), `reportFaxSchema`, `ReportFaxValues`, `REPORT_FAX_DEFAULTS`: fax dialog and its form schema [report-fax-dialog.tsx:ReportFaxDialog, report-fax-schema.ts:reportFaxSchema, report-fax-schema.ts:REPORT_FAX_DEFAULTS]
+- `reportCardSx`, `reportH3Sx`, `fieldErrorSx`, `requiredMarkSx`, `cardHeadSx`, `twoColSx`, `helperSx`, `emptyBoxSx`, `attachmentSx`: report styles [report-form-styles.ts:attachmentSx]
+- `ConsentQuote` (default): procedure consent text and the patient's filed check-in signature [consent-quote.tsx:ConsentQuote]
+- `KioskModeButton` (default): opens a full-screen kiosk consent flow [kiosk-mode-button.tsx:KioskModeButton]
+- `DischargeSheet` (default): discharge instructions cards plus the `additional` spec section [discharge-sheet.tsx:DischargeSheet]
+- `MedicationOrders` (default): active inventory drugs with per-patient Discontinue / Activate [medication-orders.tsx:MedicationOrders]
+
+## Invariants
+- A report is shut (`locked`) when missing, signed, or closed and never saved; `readOnly` also applies when the user lacks `REPORT_PERMISSION` [report-form.tsx:ReportForm]
+- A blood-loss amount above `MAX_BLOOD_LOSS_ML` is flagged and left out of every save while the rest still files [report-form.tsx:ReportForm]
+- Impression follows the findings summary only after the first value is seen and never over text the user typed (`followedImpression`) [report-form.tsx:ReportForm]
+- Switching prep type clears quality and BBPS answers [report-prep.tsx:ReportPrep]
+- Picking a new finding type resets its answers to `{}` [finding-drawer.tsx:FindingDrawer]
+- Hidden follow-up answers are dropped on save; an untouched composed note saves the text it shows [finding-drawer.tsx:cleanValues]
+- Other-type finding requires `notes`; polyp requires `size`; `otherComplication` is required only when `complication` is "Other complication" [finding-drawer-schema.ts:isRequiredFindingField, finding-drawer-schema.ts:missingRequired]
+- Whole numbers unless `integer: false`; a size range's "to" may not be below "from"; dose count min 1, volume min 0.1 [finding-drawer-schema.ts:numberError, finding-drawer-schema.ts:answerError]
+- Fax number is required (phone); comments max 1000 chars [report-fax-schema.ts:reportFaxSchema]
+- Photos: at most 30 per report, first 12 thumbnails shown until "Show all" [report-photos.tsx:MAX_PHOTOS, report-photos.tsx:FIRST_SHOWN]
+- Photos: each thumbnail and the preview have Download (reuses the thumbnail's cached blob); the preview steps through every photo with Previous / Next [report-photos.tsx:download, report-photos.tsx:previewAt]
+- Custom recommendations: 200 chars each, 20 lines max [report-recommendations.tsx:MAX_CUSTOM, report-recommendations.tsx:MAX_CUSTOM_LINES]
+- Modifiers per procedure capped by `MAX_MODIFIERS`; units input blocked when `procedureRowProblem` is set [report-procedures.tsx:ModifierPicker, report-procedures.tsx:UnitsInput]
+- A biopsy's label uses the first unused letter A-Z, else the row count [report-biopsies.tsx:ReportBiopsies]
+- Signature role is `MD`; signing permission is `encounters.sign_procedure_report` [report-signature.tsx:ROLE, report-signature.tsx:SIGN_PERMISSION]
+- Fax is gated by `referrals.send_referral_out` [report-form.tsx:FAX_PERMISSION]
+- A hotspot is `tabIndex -1`, inert and `aria-disabled` when disabled; Enter or Space picks [diagram-hotspot.ts:hotspotProps]
+- The print sheet waits (`data-pending`) for each photo and the biopsies query [report-print-sheet.tsx:PrintPhoto, report-print-sheet.tsx:Biopsies]
+- The kiosk check-in is read only while open; a reload on the same path under a kiosk lock reopens it; renders nothing without `useKioskAccess` [kiosk-mode-button.tsx:KioskModeButton]
+- Medication list is active drugs only (`status: 1`) and actions are hidden when `readOnly` [medication-orders.tsx:ACTIVE_ONLY, medication-orders.tsx:MedicationOrders]
+- Discharge Add-impression is a no-op with info toast if the report has no impression or it is already in the text [discharge-sheet.tsx:DischargeSheet]
+
+## Side Effects
+- Report load, save, sign, unsign, add / edit / remove finding, add / remove photo via `useProcedureReport` [report-form.tsx:ReportForm, report-findings.tsx:ReportFindings]
+- Practice default read and update `useEncountersProcedureDefaultsRetrieve` / `Update`, then query invalidation [report-form.tsx:ReportForm]
+- Files the PDF to the patient chart (`usePatientsDocumentsCreate`, type `ENDOSCOPY_REPORT`), invalidates the documents list, saves `generated_document` [report-form.tsx:fileToChart]
+- Fetches the generated PDF and opens it with `viewPdf` [report-form.tsx:viewGenerated]
+- Queues a fax via `useReferralsFaxOutboundCreate` [report-form.tsx:sendFax]
+- Print / view / download PDF via `usePdfActions` and `useSheetJob` [report-form.tsx:ReportForm]
+- Autosave on blur and on unmount [report-form.tsx:autosave]
+- Specimens log add / edit / remove, and instruments list `useSettingsMasterInstrumentsList` [report-biopsies.tsx:ReportBiopsies]
+- ICD master search `useSettingsMasterCodesList` (250 ms debounce) [report-indication.tsx:ReportIndication]
+- Photo upload through `onAdd`, authenticated image fetch via `AuthedImage` [report-photos.tsx:ReportPhotos]
+- Print sheet reads the specimens log and photos (`useEncountersProcedureLogsList`, `useObjectUrl`) [report-print-sheet.tsx:Biopsies, report-print-sheet.tsx:PrintPhoto]
+- Reads the session (`getSession`) for the signer name [report-signature.tsx:ReportSignature]
+- Check-in read and consent create (`signed_via: 'kiosk'`), then invalidates the procedure encounter query; `getKioskLock` read [kiosk-mode-button.tsx:KioskModeButton]
+- Consent signature image fetched by URL [consent-quote.tsx:ConsentQuote]
+- `med-orders` log add (`useEncounterLog`), inventory medication list and add / edit through `useMedications` [medication-orders.tsx:MedicationOrders]
+- Reads the procedure report cache and writes `additionalInstructions` via react-hook-form `setValue` [discharge-sheet.tsx:DischargeSheet]
+- No localStorage or navigation in these files other than the above.
+
+## Verification
+- Run: `npm test` (from frontend/)

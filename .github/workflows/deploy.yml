@@ -1,0 +1,195 @@
+# Deploys the provider portal to a GCS bucket behind the HTTPS load balancer
+# when the environment sets GCS_BUCKET, otherwise to Firebase Hosting (project
+# dakotagastro) — the same `npm run build` + `firebase deploy --only hosting:<env>`
+# done by hand.
+#
+# Runs on every push to dev / qa / stage, deploying that branch to the
+# environment of the same name; or by hand: Actions → Deploy → "Run workflow"
+# → pick the branch and the environment. (prod later: add it to both lists;
+# the hosting target in .firebaserc already exists.)
+#
+# Environment → Firebase Hosting target (.firebaserc) → URL
+#   dev → dakotagastro-dev → https://dakotagastro-dev.web.app
+#   qa  → dakotagastro-qa  → https://dakotagastro-qa.web.app
+#   stage → dakotagastro-stage → https://dakotagastro-stage.web.app
+#
+# Each GitHub Environment supplies its build-time variables
+# (Settings → Environments → <name> → Variables):
+#   VITE_API_BASE_URL       API origin, scheme+host only, no /api suffix
+#   VITE_ENABLE_RQ_DEVTOOLS optional; 'true' mounts React Query devtools
+#   VITE_FIREBASE_*         browser push: API_KEY, AUTH_DOMAIN, PROJECT_ID,
+#                           STORAGE_BUCKET, MESSAGING_SENDER_ID, APP_ID,
+#                           VAPID_KEY (blank → push stays off)
+#   GCS_BUCKET              optional; set → deploy to gs://<bucket> instead of
+#                           Firebase (needs the GCP_SA_KEY secret)
+#   APP_URL                 optional; the env's public URL shown on the run
+#   GOOGLE_CHAT_WEBHOOK     optional environment SECRET, qa only: Google
+#                           Chat space webhook, pinged after each deploy
+# VITE_APP_ENV is set by the workflow from the chosen environment name;
+# devOnly tabs show on local, dev, qa and stage (nav-items.ts); only prod hides them.
+# and ONE repository secret for Firebase auth:
+#   FIREBASE_TOKEN            output of `firebase login:ci` on your laptop —
+#                             the CI equivalent of your `firebase login`
+#   FIREBASE_SERVICE_ACCOUNT  or a service-account JSON with Firebase Hosting Admin
+#   GCP_SA_KEY                bucket envs: service-account JSON with
+#                             roles/storage.objectAdmin on that bucket
+#
+# Vite inlines every VITE_* value into the public bundle, so nothing secret
+# belongs in those variables.
+name: Deploy
+
+on:
+  push:
+    branches: [dev, qa, stage]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy the selected branch to
+        type: choice
+        required: true
+        default: dev
+        options: [dev, qa, stage]
+
+# Branch name == environment name on a push; the chosen input on a manual run.
+env:
+  DEPLOY_ENV: ${{ github.event.inputs.environment || github.ref_name }}
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & deploy (${{ github.event.inputs.environment || github.ref_name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: ${{ github.event.inputs.environment || github.ref_name }}
+      url: ${{ vars.APP_URL || format('https://dakotagastro-{0}.web.app', github.event.inputs.environment || github.ref_name) }}
+    permissions:
+      contents: read
+    steps:
+      # Google Chat pings where the environment holds a GOOGLE_CHAT_WEBHOOK
+      # secret (qa only): one when the deploy starts, one with the outcome.
+      # Never fails the deploy.
+      - name: Notify Google Chat (started)
+        env:
+          GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
+        run: |
+          [ -n "$GOOGLE_CHAT_WEBHOOK" ] || exit 0
+          text="🚀 *Frontend → $DEPLOY_ENV*: deploy started
+          ${GITHUB_REF_NAME}@${GITHUB_SHA:0:7} by ${GITHUB_ACTOR}
+          ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          jq -n --arg text "$text" '{text: $text}' \
+            | curl -sS --fail -X POST -H 'Content-Type: application/json; charset=UTF-8' -d @- "$GOOGLE_CHAT_WEBHOOK" \
+            || echo "::warning::Google Chat notification failed"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - name: Build
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL }}
+          VITE_ENABLE_RQ_DEVTOOLS: ${{ vars.VITE_ENABLE_RQ_DEVTOOLS || 'false' }}
+          VITE_APP_ENV: ${{ env.DEPLOY_ENV }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
+        run: |
+          if [ -z "$VITE_API_BASE_URL" ]; then
+            echo "::error::VITE_API_BASE_URL is empty. Add it under Settings → Environments → '$DEPLOY_ENV' → Variables."
+            exit 1
+          fi
+          npm run build
+
+      - name: Authenticate to Google Cloud
+        if: vars.GCS_BUCKET != ''
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up gcloud
+        if: vars.GCS_BUCKET != ''
+        uses: google-github-actions/setup-gcloud@v2
+
+      # Hashed assets first and cached for a year, then everything else as
+      # no-cache, so the CDN never needs an invalidation and a new index.html
+      # never points at a chunk that is not up yet. Old chunks are never
+      # deleted, so an open tab can still lazy-load its own.
+      # ponytail: assets/ grows each deploy, add a lifecycle rule if it matters
+      - name: Deploy to GCS bucket
+        if: vars.GCS_BUCKET != ''
+        env:
+          GCS_BUCKET: ${{ vars.GCS_BUCKET }}
+        run: |
+          gcloud storage cp -r dist/assets "gs://$GCS_BUCKET/" \
+            --cache-control="public, max-age=31536000, immutable"
+          # dist/ is flat apart from assets/ (index.html, the service worker,
+          # public/ images), so its top-level files are the rest of the site.
+          # index.html goes last and alone: until it lands, the bucket still
+          # serves the previous build whole, so a failed upload cannot leave the
+          # live page pointing at files that are not there.
+          gcloud storage cp $(find dist -maxdepth 1 -type f ! -name index.html) "gs://$GCS_BUCKET/" \
+            --cache-control="no-cache"
+          # public/ subfolders (e.g. auth/ login images) sit beside assets/ and would
+          # otherwise never reach the bucket.
+          for d in $(find dist -mindepth 1 -maxdepth 1 -type d ! -name assets); do
+            gcloud storage cp -r "$d" "gs://$GCS_BUCKET/" --cache-control="no-cache"
+          done
+          gcloud storage cp dist/index.html "gs://$GCS_BUCKET/" --cache-control="no-cache"
+
+      - name: Deploy to Firebase Hosting
+        if: vars.GCS_BUCKET == ''
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+            auth=()
+          elif [ -n "$FIREBASE_TOKEN" ]; then
+            auth=(--token "$FIREBASE_TOKEN")
+          else
+            echo "::error::No Firebase credential. Run 'firebase login:ci' locally and save the printed token as the FIREBASE_TOKEN repository secret."
+            exit 1
+          fi
+
+          # v13: last major where --token is fully supported.
+          npx --yes firebase-tools@13 deploy \
+            --only "hosting:$DEPLOY_ENV" \
+            --project dakotagastro \
+            --non-interactive \
+            --message "${GITHUB_REF_NAME}@${GITHUB_SHA:0:7} by ${GITHUB_ACTOR}" \
+            "${auth[@]}"
+
+      - name: Notify Google Chat (finished)
+        if: always()
+        env:
+          GOOGLE_CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK }}
+          STATUS: ${{ job.status }}
+        run: |
+          [ -n "$GOOGLE_CHAT_WEBHOOK" ] || exit 0
+          case "$STATUS" in
+            success) icon=✅; what="deploy completed" ;;
+            cancelled) icon=⚠️; what="deploy cancelled" ;;
+            *) icon=❌; what="deploy FAILED" ;;
+          esac
+          text="$icon *Frontend → $DEPLOY_ENV*: $what
+          ${GITHUB_REF_NAME}@${GITHUB_SHA:0:7} by ${GITHUB_ACTOR}
+          ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          jq -n --arg text "$text" '{text: $text}' \
+            | curl -sS --fail -X POST -H 'Content-Type: application/json; charset=UTF-8' -d @- "$GOOGLE_CHAT_WEBHOOK" \
+            || echo "::warning::Google Chat notification failed"

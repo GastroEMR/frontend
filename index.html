@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!--
+      Material Symbols, subsetted to the glyphs we actually render — see
+      `icon_names` below. Adding a symbol to `<MaterialSymbol>` means adding its
+      name to that comma-separated list, or the font simply will not contain it
+      and the icon renders as nothing.
+
+      `display=block` rather than `swap`: these are ligature icons, so during the
+      swap period the browser would render the literal word "delete" in the
+      fallback face before the font arrives. `block` shows nothing until it
+      loads, which is the lesser of the two.
+    -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&icon_names=add,arrow_back,assignment,attach_file,attach_money,auto_awesome,back_hand,bar_chart,calendar_month,cancel,category,chat_bubble,check_circle,chevron_left,chevron_right,close,comment,delete,description,done,done_all,download,edit,error,event,filter_alt,filter_alt_off,group,home,how_to_reg,image,inbox,info,keyboard_arrow_down,layers,link,location_on,lock,logout,mail,medication,menu,mic,monitor_heart,more_horiz,north_east,notifications,payments,person,person_add,play_arrow,print,remove,restart_alt,rotate_right,schedule,science,search_off,sell,send,settings,snooze,star,stethoscope,stop_circle,swap_horiz,sync,syringe,trending_up,upload,videocam,visibility,visibility_off,warning&display=block"
+      rel="stylesheet"
+    />
+    <title>GastroEMR</title>
+    <!--
+      The boot splash: shown while the bundle and the fonts load (main.tsx waits
+      for Inter and the icon font before the first render), so nobody sees text
+      reflow into its real font or icon names spelled out. React replaces it.
+      Plain CSS here — the theme is not loaded yet; the grey and navy match
+      palette.neutral['10'] and palette.primary.main.
+    -->
+    <style>
+      .boot-splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: #fff; }
+      .boot-splash img { height: 40px; width: auto; }
+      .boot-splash span { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #E5E7EB; border-top-color: #1E3A6E; animation: boot-spin 0.8s linear infinite; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-splash span { animation-duration: 2.4s; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"><div class="boot-splash" role="status" aria-label="Loading"></div></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
