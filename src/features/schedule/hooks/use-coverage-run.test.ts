@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_COVERAGE } from '../data/coverage-run-data';
-import { amountOf, coverageLock, coverageStatus, EMPTY_COVERAGE_STATE, HAS_COVERAGE_RUN, shareOf, type CoverageState } from './use-coverage-run';
+import { amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, HAS_COVERAGE_RUN, shareOf, sharesOf, type CoverageState } from './use-coverage-run';
 
 const visit = (id: string) => SAMPLE_COVERAGE.find((row) => row.id === id)!;
 const state = (part: Partial<CoverageState> = {}): CoverageState => ({ ...EMPTY_COVERAGE_STATE, ...part });
@@ -44,5 +44,27 @@ describe('insurance and estimate agent design', () => {
 
   it('cannot be unlocked by typing when the price itself is missing', () => {
     expect(coverageLock(visit('clara'), state())).toContain('price');
+  });
+
+  // Same answer as the backend's estimate_breakdown() for these two lines.
+  it('adds services billed together, and uses the deductible and the copay once', () => {
+    const theodore = visit('theodore');
+    expect(sharesOf(theodore, theodore.benefits!)).toEqual([
+      { deductible: 100, coinsurance: 10, copay: 30, owes: 140 },
+      { deductible: 0, coinsurance: 16, copay: 0, owes: 16 },
+    ]);
+    expect(amountOf(theodore, state())).toBe('$156');
+  });
+
+  it('stops services billed together at the yearly maximum', () => {
+    const benefits = { deductible: 0, coinsurance: 50, copay: 0, yearlyMax: 90 };
+    expect(sharesOf(visit('theodore'), benefits).map(({ owes }) => owes)).toEqual([75, 15]);
+  });
+
+  it('gives the front desk an amount only after approval', () => {
+    const hannah = visit('hannah');
+    expect(deskLineOf(hannah, state())).toBe('No amount yet. The estimate is not approved.');
+    expect(deskLineOf(hannah, state({ decision: { hannah: 'sent' } }))).toContain('Expect $222 to $231 from the patient. Authorization not on file.');
+    expect(deskLineOf(visit('victor'), state())).toBe('No amount yet. Coverage ended. Ask for a new insurance card.');
   });
 });

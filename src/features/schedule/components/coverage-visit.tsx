@@ -9,9 +9,9 @@ import { buttonMd } from '../../referrals/components/referral-control-styles';
 import {
   agentBodySx, agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, fieldsSx, headingSx, historySx, quietSx, resultsSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
-import { CHECKED_ON, clockOf, COVERAGE_DAY, type CoverageVisit, type EstimateLine } from '../data/coverage-run-data';
+import { CHECKED_ON, clockOf, COVERAGE_DAY, type CoverageVisit } from '../data/coverage-run-data';
 import {
-  amountOf, benefitsOf, coverageLock, coverageStatus, FIGURES, money, shareOf, type CoverageRun,
+  amountOf, benefitsOf, coverageLock, coverageStatus, deskLineOf, FIGURES, money, sharesOf, type CoverageRun,
 } from '../hooks/use-coverage-run';
 import { COVERAGE_BADGE } from '../constants/coverage-run';
 import { amountRowSx, amountSx, deskSx, factsSx, noteSx, visitBodySx, visitCardSx, visitHeadSx } from './coverage-run-styles';
@@ -23,14 +23,15 @@ const ESTIMATE_DAY = COVERAGE_DAY.format(DATE_FORMAT);
 function Price({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
   const benefits = benefitsOf(visit, run.state);
   if (!benefits || !visit.lines) return null;
-  const share = (line: EstimateLine) => shareOf(line.price, benefits);
-  const columns: DataTableColumn<EstimateLine>[] = [
-    { id: 'service', label: 'Service', width: '32%', render: (line) => <>{line.name}<Box sx={quietSx}>CPT {line.code}</Box></> },
+  const shares = sharesOf(visit, benefits);
+  const rows = visit.lines.map((line, i) => ({ ...line, share: shares[i] }));
+  const columns: DataTableColumn<(typeof rows)[number]>[] = [
+    { id: 'service', label: 'Service', width: '32%', render: (line) => <>{line.name}<Box sx={quietSx}>{/^\d/.test(line.code) ? 'CPT' : 'HCPCS'} {line.code}</Box></> },
     { id: 'price', label: 'Price used', width: '14%', align: 'right', render: (line) => money(line.price) },
-    { id: 'deductible', label: 'Deductible', width: '14%', align: 'right', render: (line) => money(share(line).deductible) },
-    { id: 'coinsurance', label: 'Coinsurance', width: '14%', align: 'right', render: (line) => money(share(line).coinsurance) },
-    { id: 'copay', label: 'Copay', width: '11%', align: 'right', render: (line) => money(share(line).copay) },
-    { id: 'owes', label: 'Patient owes', width: '15%', align: 'right', render: (line) => <strong>{money(share(line).owes)}</strong> },
+    { id: 'deductible', label: 'Deductible', width: '14%', align: 'right', render: (line) => money(line.share.deductible) },
+    { id: 'coinsurance', label: 'Coinsurance', width: '14%', align: 'right', render: (line) => money(line.share.coinsurance) },
+    { id: 'copay', label: 'Copay', width: '11%', align: 'right', render: (line) => money(line.share.copay) },
+    { id: 'owes', label: 'Patient owes', width: '15%', align: 'right', render: (line) => <strong>{money(line.share.owes)}</strong> },
   ];
   return (
     <>
@@ -40,8 +41,14 @@ function Price({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
           <Box component="span" sx={amountSx}>{amountOf(visit, run.state)}</Box>
         </Box>
         <Typography component="h4" sx={headingSx}>Covered and billed by us</Typography>
-        <DataTable columns={columns} rows={visit.lines} getRowKey={(line) => line.code} minWidth={620} tableLayout="fixed" ariaLabel="Estimate" />
-        {visit.lines.length > 1 ? <Typography sx={quietSx}>Only one of these is billed, not both.</Typography> : null}
+        <DataTable columns={columns} rows={rows} getRowKey={(line) => line.code} minWidth={620} tableLayout="fixed" ariaLabel="Estimate" />
+        {rows.length > 1 ? (
+          <Typography sx={quietSx}>
+            {visit.together
+              ? `Both are billed: ${shares.map(({ owes }) => money(owes)).join(' + ')} = ${amountOf(visit, run.state)}.`
+              : 'Only one of these is billed, not both.'}
+          </Typography>
+        ) : null}
         {benefits.yearlyMax === 0 ? <Typography sx={quietSx}>Coinsurance and copay would apply, but the yearly maximum brings the amount to $0.</Typography> : null}
       </Box>
       {visit.cash ? (
@@ -138,13 +145,17 @@ function Draft({ visit, run, onSend }: { visit: CoverageVisit; run: CoverageRun;
                 onChange={(event) => put('message', visit.id, event.target.value)}
               />
             </Box>
+            <Box sx={deskSx}>
+              <Typography component="h4" sx={headingSx}>What the front desk will see</Typography>
+              {deskLineOf(visit, { ...state, decision: { [visit.id]: 'sent' } })}
+            </Box>
             <Box sx={effectsSx}>
               <Typography component="h4" sx={headingSx}>When you approve</Typography>
               <ul>
                 <li>Sends the estimate to the patient portal</li>
                 <li>Emails the patient that an estimate is ready, with no visit details in the email</li>
                 {visit.askFigures ? <li>Saves the figures you entered, marked as entered by you</li> : null}
-                <li>Saves the estimate on the appointment</li>
+                <li>Saves the estimate on the appointment, where the front desk sees it</li>
               </ul>
             </Box>
           </>
@@ -184,7 +195,7 @@ function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
       </Box>
       <Box sx={deskSx}>
         <Typography component="h4" sx={headingSx}>For the front desk</Typography>
-        Expect {amount} from the patient. {visit.desk}
+        {deskLineOf(visit, run.state)}
       </Box>
       <Box sx={boxSx}>
         <Typography component="h4" sx={headingSx}>History</Typography>

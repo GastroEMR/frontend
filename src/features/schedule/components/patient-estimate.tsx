@@ -3,7 +3,7 @@ import { Box, Typography } from '@mui/material';
 import { CustomButton } from '../../../components/common';
 import { palette } from '../../../theme/palette';
 import { clockOf, COVERAGE_DAY, type CoverageVisit } from '../data/coverage-run-data';
-import { amountOf, benefitsOf, money, shareOf, type CoverageState } from '../hooks/use-coverage-run';
+import { amountOf, benefitsOf, money, sharesOf, type CoverageState } from '../hooks/use-coverage-run';
 
 const rowSx = { display: 'flex', justifyContent: 'space-between', gap: 2, py: 1.25, borderTop: `1px solid ${palette.neutral['10']}`, fontSize: 15 } as const;
 const textSx = { fontSize: 15, lineHeight: 1.5, color: palette.neutral['70'] } as const;
@@ -16,6 +16,7 @@ export default function PatientEstimate({ visit, state }: { visit: CoverageVisit
   const [open, setOpen] = useState(false);
   const benefits = benefitsOf(visit, state);
   if (!benefits || !visit.lines) return null;
+  const shares = sharesOf(visit, benefits);
   const message = (state.message[visit.id] ?? '').trim();
 
   return (
@@ -32,10 +33,10 @@ export default function PatientEstimate({ visit, state }: { visit: CoverageVisit
       <Box component="section" aria-label="Estimate" sx={{ p: 2, border: `1px solid ${palette.neutral['10']}`, borderRadius: 1.5, backgroundColor: palette.solid.white }}>
         <Typography sx={textSx}>You may owe our practice</Typography>
         <Typography sx={{ mb: 1.5, fontSize: 30, fontWeight: 700, lineHeight: 1.2 }}>{amountOf(visit, state)}</Typography>
-        {visit.lines.map((line) => line.plain && (
+        {visit.lines.map((line, i) => line.plain && (
           <Box key={line.code} sx={rowSx}>
             <span>{line.plain}</span>
-            <strong>{money(shareOf(line.price, benefits).owes)}</strong>
+            <strong>{money(shares[i].owes)}</strong>
           </Box>
         ))}
         {visit.cash ? (
@@ -47,8 +48,8 @@ export default function PatientEstimate({ visit, state }: { visit: CoverageVisit
         <CustomButton variant="outline" size="sm" onClick={() => setOpen(!open)}>
           {open ? 'Hide how we worked this out' : 'How we worked this out'}
         </CustomButton>
-        {open ? visit.lines.map((line) => {
-          const share = shareOf(line.price, benefits);
+        {open ? visit.lines.map((line, i) => {
+          const share = shares[i];
           const parts = [
             share.deductible ? `${money(share.deductible)} from your deductible` : '',
             share.coinsurance ? `${money(share.coinsurance)} coinsurance (${benefits.coinsurance}%)` : '',

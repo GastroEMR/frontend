@@ -1,5 +1,5 @@
 import dayjs from '../../lib/dayjs';
-import { COVERAGE_OFFSET, SAMPLE_COVERAGE, type CoverState } from '../../features/schedule/data/coverage-run-data';
+import { COVERAGE_OFFSET, SAMPLE_COVERAGE, type CoverageVisit, type CoverState } from '../../features/schedule/data/coverage-run-data';
 import { find, idOf, remember, type Row } from '../fill';
 import { rowsOf, type DummyArea, type DummyRequest } from '../server';
 import catalog from '../catalog.json';
@@ -34,6 +34,12 @@ const STARTS = ['08:00', '08:30', '09:15', '10:00', '10:45', '11:30', '13:00', '
 
 /** The coverage run's day holds its own visits (`features/schedule/data/coverage-run-data.ts`), so the two tabs agree. */
 const SHIELD: Record<CoverState, string | null> = { active: 'active', ended: 'inactive', failed: 'error', none: 'no_coverage', waiting: null };
+const factOf = ({ facts }: CoverageVisit, label: string) => facts.find(([name]) => name === label)?.[1] ?? '';
+/** What the visit's own screens show of the payer's answer: the same figures as the coverage run. */
+const sampleCopay = ({ payer, cover, benefits }: CoverageVisit) => (cover === 'none' ? null : {
+  payer, plan: '', amount: benefits ? (benefits.yearlyMax === 0 ? 0 : benefits.copay).toFixed(2) : null, source: benefits ? 'eligibility' : '', checked_at: at(-1, '06:00'),
+});
+const sampleNetwork = (visit: CoverageVisit) => ({ value: visit.cover !== 'active' ? '' : factOf(visit, 'Network') === 'Out of network' ? 'out' : 'in', service: '', service_label: '' });
 
 /** Nine visits each weekday, six weeks either side of today. */
 const makeAppointments = (): Row[] => times(85, (d) => d - 42)
@@ -49,12 +55,12 @@ const makeAppointments = (): Row[] => times(85, (d) => d - 42)
       uuid: idOf(`appointment ${offset} ${slot}`), start_datetime, end_datetime: plus(start_datetime, Number(type.default_duration_minutes)), duration_minutes: type.default_duration_minutes,
       timezone: 'America/Chicago', patient: patientRef(sample ? PATIENTS.findIndex((p) => p.mrn === sample.mrn) : i * 5 + 2), provider: providerRef(sample ? PROVIDERS.findIndex((p) => p.name === sample.provider) : slot), appointment_type: type,
       procedure_types: type.care_type === 'procedure' ? [type] : [], location: locationRef(type.care_type === 'procedure' ? 1 : slot % 2 ? 2 : 0), status: statusOf(code),
-      visit_mode: type.care_type === 'clinical' && slot === 7 ? 'telehealth' : 'in_person', care_type: type.care_type, room_number: String((slot % 4) + 1), indications: [icdRef(i)], reason: pick(REASONS, i),
+      visit_mode: type.care_type === 'clinical' && slot === 7 ? 'telehealth' : 'in_person', care_type: type.care_type, room_number: String((slot % 4) + 1), indications: [icdRef(i)], reason: sample?.type ?? pick(REASONS, i),
       cancellation_reason: code === 'cancelled' ? 'Patient request' : '', cancelled_at: code === 'cancelled' ? at(offset - 1, '15:00') : null, cancelled_by: code === 'cancelled' ? ME.full_name : '',
       visit_note_status: type.care_type !== 'procedure' ? (isDone ? 'signed' : code === 'in_progress' ? 'draft' : null) : null,
       encounter_status: type.care_type === 'procedure' ? (isDone ? 'closed' : code === 'in_progress' ? 'open' : null) : null,
       eligibility_status: sample ? SHIELD[sample.cover] : pick(['active', 'active', null, 'inactive'], i), eligibility_checked_at: sample ? at(-1, '06:00') : at(offset - 1, '07:30'), scheduled_by: author(2), created_at: at(offset - 20), updated_at: at(offset - 2),
-      copay: { payer: 'Blue Horizon Health', plan: 'PPO', amount: '30.00', source: 'policy' }, place_of_service: type.care_type === 'procedure' ? '24' : '11', network: { value: 'in', service: '', service_label: '' },
+      copay: sample ? sampleCopay(sample) : { payer: 'Blue Horizon Health', plan: 'PPO', amount: '30.00', source: 'policy' }, place_of_service: type.care_type === 'procedure' ? '24' : '11', network: sample ? sampleNetwork(sample) : { value: 'in', service: '', service_label: '' },
     };
   }));
 
@@ -137,6 +143,23 @@ const slots = ({ params, query }: DummyRequest) => {
 
 const cancellations = () => appointmentRows().filter((row) => ['cancelled', 'no_show'].includes(codeOf(row)));
 
+/** The payer's answers of the coverage run, so Appointment Details reads the same as the agent. */
+const sampleChecks = (): Row[] => SAMPLE_COVERAGE.flatMap((sample, slot) => {
+  const visit = appointmentRows().find((row) => row.uuid === idOf(`appointment ${COVERAGE_OFFSET} ${slot}`));
+  if (!visit || !SHIELD[sample.cover]) return [];
+  const { benefits } = sample;
+  const totalOf = (label: string) => /of \$([\d,]+)/.exec(factOf(sample, label))?.[1].replace(',', '') ?? null;
+  return [{
+    uuid: idOf(`eligibility ${visit.uuid}`), status: SHIELD[sample.cover], source: 'payer', patient: visit.patient, appointment: visit.uuid, service_date: String(visit.start_datetime).slice(0, 10),
+    payer: sample.payer, plan: '', plan_name: factOf(sample, 'Plan') || factOf(sample, 'Plan on file'), member_id: factOf(sample, 'Member ID'), coverage_order: 'PRIMARY', plan_begin: day(-300), checked_at: visit.eligibility_checked_at,
+    error_message: sample.cover === 'failed' ? 'The payer could not find this patient.' : '',
+    summary: {
+      copay: benefits?.copay ?? null, coinsurance_percent: benefits?.coinsurance ?? null, deductible_total: totalOf('Deductible left'), deductible_remaining: benefits?.deductible ?? null,
+      oop_total: totalOf('Yearly maximum left'), oop_remaining: benefits?.yearlyMax ?? null,
+    },
+  }];
+});
+
 export const schedule: DummyArea = {
   lists: {
     [APPOINTMENTS]: { ...APPOINTMENT_LIST, make: (body) => ({ status: statusOf('scheduled'), duration_minutes: dayjs(String(body.end_datetime)).diff(dayjs(String(body.start_datetime)), 'minute'), scheduled_by: ME.full_name }) },
@@ -153,10 +176,10 @@ export const schedule: DummyArea = {
       make: (body) => ({ status: 'waiting', patient: find(body.patient), appointment_type: find(body.appointment_type), provider: find(body.provider) ?? null, location: find(body.location) ?? null }),
     },
     '/api/scheduling/eligibility-check/': {
-      rows: () => appointmentRows().filter((row) => row.eligibility_status).slice(0, 30).map((row) => ({
+      rows: () => [...sampleChecks(), ...appointmentRows().filter((row) => row.eligibility_status).slice(0, 30).map((row) => ({
         uuid: idOf(`eligibility ${row.uuid}`), status: row.eligibility_status, source: 'payer', patient: row.patient, appointment: row.uuid, service_date: String(row.start_datetime).slice(0, 10), payer: 'Blue Horizon Health', plan: 'PPO', plan_name: 'Demo PPO', member_id: 'DEMO200100',
         coverage_order: 'Primary', plan_begin: day(-300), checked_at: row.eligibility_checked_at, summary: { copay: '30.00', coinsurance_percent: '20', deductible_total: '1500.00', deductible_remaining: '640.00', oop_total: '5000.00', oop_remaining: '3900.00' },
-      })),
+      }))],
     },
   },
   handlers: {

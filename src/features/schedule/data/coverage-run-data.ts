@@ -19,7 +19,7 @@ export interface Benefits {
   yearlyMax: number | null;
 }
 
-/** One way the visit can be billed. Two on a visit are alternatives: only one is billed. */
+/** One service. Two on a visit are alternatives, only one of them billed, unless the visit says `together`. */
 export interface EstimateLine {
   name: string;
   code: string;
@@ -54,6 +54,8 @@ export interface CoverageVisit {
   summary?: string;
   notes?: CoverageNote[];
   lines?: EstimateLine[];
+  /** Every line is billed, in this order: the first uses up the deductible and the copay before the next. */
+  together?: boolean;
   /** Missing while the payer has not sent the figures: nothing is priced then. */
   benefits?: Benefits;
   /** The payer left the deductible, coinsurance and copay out; staff can type them in. */
@@ -158,6 +160,7 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       text: 'There is no estimate, because the plan on file will not pay for this visit. Ask the patient for a new insurance card. Only staff can change the policy.',
       action: 'Create task: ask for new insurance', done: 'Task created for the front desk',
     },
+    desk: 'Coverage ended. Ask for a new insurance card.',
   },
   {
     id: 'clara', mrn: '10353', name: 'Clara Johansson', time: '10:30', type: 'Infusion', provider: 'Samuel Ortiz, NP',
@@ -179,6 +182,7 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       text: 'This does not mean the patient is not covered. The agent asks again at noon and prepares the estimate when the reply arrives.',
       action: 'Ask again now', done: 'Asked again. Still waiting for the payer',
     },
+    desk: 'The payer has not answered. This does not mean the patient is not covered.',
   },
   {
     id: 'samuel', mrn: '10374', name: 'Samuel Whitaker', time: '11:30', type: 'Follow-up visit', provider: 'Priya Nair, MD',
@@ -189,6 +193,40 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       text: 'This does not mean the patient is not covered. The name, birth date or member ID may not match the card. Compare them with the card, then check again.',
       action: 'Create task: compare with the card', done: 'Task created for the front desk',
     },
+    desk: 'The payer could not find this patient. Compare the name, birth date and member ID with the card.',
+  },
+  {
+    id: 'hannah', mrn: '10325', name: 'Hannah Fitzgerald', time: '12:00', type: 'Colonoscopy', provider: 'Olivia Bennett, MD',
+    payer: 'Northstar Insurance PPO', cover: 'active', check: 'Authorization missing',
+    summary: 'Coverage is active, but this plan needs an authorization for the procedure and none is on file.',
+    facts: [
+      ['Coverage', 'Active'], ['Plan', 'Northstar Insurance PPO'], ['Member ID', 'NSI6614208'], ['Network', 'In network'], ['Deductible left', '$200 of $1,000'],
+      ['Coinsurance', '10%'], ['Copay', 'None'], ['Yearly maximum left', '$3,100 of $5,000'], ['Primary care referral', 'Not required'], ['Authorization', 'Required, not on file', true],
+    ],
+    notes: [{ title: 'Authorization is missing', text: 'The plan may refuse to pay without it. Get it before the visit. The amount below assumes the plan approves.', task: 'prior authorization' }],
+    benefits: { deductible: 200, coinsurance: 10, copay: 0, yearlyMax: 3100 },
+    lines: [
+      { name: 'Colonoscopy, exam only', code: '45378', price: 420, plain: 'Exam only' },
+      { name: 'Colonoscopy with tissue sample', code: '45380', price: 510, plain: 'If the doctor takes a tissue sample' },
+    ],
+    others: 'The facility and the anesthesia team send their own bills. So does the lab, if a sample is taken.',
+    desk: 'Authorization not on file. Facility, anesthesia and pathology bill separately.',
+  },
+  {
+    id: 'theodore', mrn: '10360', name: 'Theodore Banks', time: '12:30', type: 'Infusion', provider: 'Samuel Ortiz, NP',
+    payer: 'Blue Horizon Health PPO', cover: 'active', check: 'Two services',
+    summary: 'Coverage is active. Two services are billed for this visit. The first uses up the deductible and the copay, so the second has only coinsurance.',
+    facts: [
+      ['Coverage', 'Active'], ['Plan', 'Blue Horizon Health PPO'], ['Member ID', 'BHH4183360'], ['Network', 'In network'], ['Deductible left', '$100 of $1,000'],
+      ['Coinsurance', '20%'], ['Copay', '$30 per visit'], ['Yearly maximum left', '$2,300 of $5,000'], ...NOT_NEEDED,
+    ],
+    benefits: { deductible: 100, coinsurance: 20, copay: 30, yearlyMax: 2300 },
+    together: true,
+    lines: [
+      { name: 'Infusion, first hour', code: '96365', price: 150, plain: 'Giving the infusion' },
+      { name: 'Iron sucrose, 200 mg', code: 'J1756', price: 80, plain: 'The iron medicine' },
+    ],
+    desk: 'Covers the infusion and the medicine.',
   },
   {
     id: 'omar', mrn: '10304', name: 'Omar Haddad', time: '13:00', type: 'Follow-up visit', provider: 'Marcus Reed, MD',
@@ -257,5 +295,6 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       text: 'The agent could not check this visit. It is listed here so nobody misses it. Ask the patient for a card, or confirm that they are paying themselves.',
       action: 'Create task: ask for insurance', done: 'Task created for the front desk',
     },
+    desk: 'No insurance on file. Ask for a card, or confirm that the patient is paying themselves.',
   },
 ];

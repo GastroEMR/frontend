@@ -19,6 +19,7 @@ import PermissionGate from '../../auth/components/permission-gate';
 import { PatientInterviewButton } from '../../patients';
 import { clinicTime } from '../data/clinic-time';
 import CareTypeChip from './care-type-chip';
+import CoverageDeskLine from './coverage-desk-line';
 import { statusStyle } from './schedule-calendar-types';
 import EligibilityPanel from './eligibility-panel';
 import StatusPill from './status-pill';
@@ -221,6 +222,8 @@ export default function AppointmentDetailsDialog({
               <Fact label="Phone" value={detail.patient.phone ? formatPhone(detail.patient.phone) : null} />
             </Box>
           </Card>
+
+          <CoverageDeskLine appointment={detail} onLeave={onClose} />
 
           <Card title="Visit">
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>

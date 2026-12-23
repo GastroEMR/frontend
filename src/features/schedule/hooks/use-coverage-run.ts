@@ -45,6 +45,23 @@ export function shareOf(price: number, benefits: Benefits) {
   return { deductible, coinsurance, copay, owes: benefits.yearlyMax === null ? full : Math.min(full, benefits.yearlyMax) };
 }
 
+/** The share of each line. Services billed together use up the deductible, copay and yearly maximum in order; alternatives each start fresh. */
+export function sharesOf({ lines = [], together }: Pick<CoverageVisit, 'lines' | 'together'>, benefits: Benefits) {
+  let left = benefits;
+  return lines.map(({ price }) => {
+    const share = shareOf(price, left);
+    if (together) {
+      left = {
+        ...left,
+        deductible: left.deductible - share.deductible,
+        copay: left.copay - share.copay,
+        yearlyMax: left.yearlyMax === null ? null : left.yearlyMax - share.owes,
+      };
+    }
+    return share;
+  });
+}
+
 export const money = (value: number) =>
   value.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: Number.isInteger(value) ? 0 : 2 });
 
@@ -52,7 +69,8 @@ export const money = (value: number) =>
 export function amountOf(visit: CoverageVisit, state: CoverageState): string {
   const benefits = benefitsOf(visit, state);
   if (!benefits || !visit.lines) return '';
-  const owed = visit.lines.map(({ price }) => shareOf(price, benefits).owes + (visit.cash?.price ?? 0));
+  const owes = sharesOf(visit, benefits).map((share) => share.owes);
+  const owed = (visit.together ? [owes.reduce((sum, value) => sum + value, 0)] : owes).map((value) => value + (visit.cash?.price ?? 0));
   const [low, high] = [Math.min(...owed), Math.max(...owed)];
   return low === high ? money(low) : `${money(low)} to ${money(high)}`;
 }
@@ -67,6 +85,14 @@ export function coverageStatus(visit: CoverageVisit, state: CoverageState): Cove
   if (visit.approvedBy) return 'sent';
   if (visit.stop) return visit.cover === 'waiting' ? 'waiting' : 'person';
   return state.decision[visit.id] ?? (coverageLock(visit, state) ? 'person' : 'review');
+}
+
+/** The one line the front desk reads. An amount only once a person has approved it. */
+export function deskLineOf(visit: CoverageVisit, state: CoverageState): string {
+  const status = coverageStatus(visit, state);
+  if (status === 'sent') return `Expect ${amountOf(visit, state)} from the patient. ${visit.desk}`;
+  if (visit.stop) return `No amount yet. ${visit.desk}`;
+  return status === 'dismissed' ? 'No amount. The estimate was dismissed.' : 'No amount yet. The estimate is not approved.';
 }
 
 // Kept while the app is open, so visiting a chart and coming back does not undo an approval. A refresh starts over.
