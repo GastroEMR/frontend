@@ -37,8 +37,8 @@ export type AppointmentView = 'list' | 'calendar';
 /** Calendar granularity (react-big-calendar view names). */
 export type AppointmentCalendarView = 'day' | 'week' | 'month';
 
-/** The screen's tabs. `coverage` is a design on the dummy data (`hooks/use-coverage-run.ts`). */
-export type ScheduleTab = 'appointments' | 'encounters' | 'waitlist' | 'coverage';
+/** The screen's tabs. `coverage`, `self-check-in` and `procedures` are designs on the dummy data (`hooks/use-coverage-run.ts`, `use-self-check-in.ts`, `use-procedure-orders.ts`). */
+export type ScheduleTab = 'appointments' | 'encounters' | 'waitlist' | 'coverage' | 'self-check-in' | 'procedures';
 
 /** Selected values in the filter panel — uuids the API filters on; empty = any. */
 /** A rail's From / To pair, `YYYY-MM-DD`; empty = open-ended. */

@@ -176,8 +176,45 @@ export const historySx: SxProps<Theme> = {
   color: palette.neutral['80'],
 };
 
-export const progressSx: SxProps<Theme> = {
+/* --- The agent at work --- */
+
+const STILL = '@media (prefers-reduced-motion: reduce)';
+
+/** `part` is how much is done, 0 to 1. */
+export const progressSx = (part: number): SxProps<Theme> => ({
   height: 8,
   borderRadius: '999px',
-  background: `linear-gradient(to right, ${palette.primary['40']} 50%, ${palette.primary['10']} 50%)`,
+  overflow: 'hidden',
+  backgroundColor: palette.primary['10'],
+  '&::after': {
+    content: '""',
+    display: 'block',
+    height: '100%',
+    borderRadius: 'inherit',
+    backgroundColor: palette.primary['40'],
+    transformOrigin: 'left',
+    transform: `scaleX(${part})`,
+    transition: 'transform 300ms ease-out',
+    [STILL]: { transition: 'none' },
+  },
+});
+
+export const spinnerSx: SxProps<Theme> = {
+  border: `2px solid ${palette.primary['10']}`,
+  borderTopColor: palette.primary.main,
+  borderRadius: '50%',
+  animation: 'agent-spin 900ms linear infinite',
+  '@keyframes agent-spin': { to: { transform: 'rotate(360deg)' } },
+  [STILL]: { animation: 'none' },
+};
+
+export const workStepsSx: SxProps<Theme> = {
+  m: 0,
+  p: 0,
+  listStyle: 'none',
+  fontSize: 14,
+  color: palette.neutral['80'],
+  '& li': { display: 'flex', alignItems: 'center', gap: '10px', p: '8px 0' },
+  '& li[data-pending]': { color: palette.neutral['60'] },
+  '& li > span:first-of-type': { flex: 'none', width: 16, height: 16, boxSizing: 'border-box', color: palette.positive['70'] },
 };

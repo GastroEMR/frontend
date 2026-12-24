@@ -1,5 +1,6 @@
 import dayjs from '../../lib/dayjs';
 import { COVERAGE_OFFSET, SAMPLE_COVERAGE, type CoverageVisit, type CoverState } from '../../features/schedule/data/coverage-run-data';
+import { bookedSlotOf, HOSPITAL_PLACE, PROCEDURES, SAMPLE_ORDERS } from '../../features/schedule/data/procedure-orders-data';
 import { find, idOf, remember, type Row } from '../fill';
 import { rowsOf, type DummyArea, type DummyRequest } from '../server';
 import catalog from '../catalog.json';
@@ -41,6 +42,9 @@ const sampleCopay = ({ payer, cover, benefits }: CoverageVisit) => (cover === 'n
 });
 const sampleNetwork = (visit: CoverageVisit) => ({ value: visit.cover !== 'active' ? '' : factOf(visit, 'Network') === 'Out of network' ? 'out' : 'in', service: '', service_label: '' });
 
+/** Patients still waiting for a procedure time have no visit ahead, so what the scheduling agent offers never clashes. */
+const FREE_AHEAD = PATIENTS.flatMap((p, i) => (SAMPLE_ORDERS.some(({ mrn }) => mrn === p.mrn) ? [] : [i]));
+
 /** Nine visits each weekday, six weeks either side of today. */
 const makeAppointments = (): Row[] => times(85, (d) => d - 42)
   .filter((offset) => offset === 0 || ![0, 6].includes(dayjs().add(offset, 'day').day()))
@@ -53,7 +57,7 @@ const makeAppointments = (): Row[] => times(85, (d) => d - 42)
     const isDone = code === 'completed';
     return {
       uuid: idOf(`appointment ${offset} ${slot}`), start_datetime, end_datetime: plus(start_datetime, Number(type.default_duration_minutes)), duration_minutes: type.default_duration_minutes,
-      timezone: 'America/Chicago', patient: patientRef(sample ? PATIENTS.findIndex((p) => p.mrn === sample.mrn) : i * 5 + 2), provider: providerRef(sample ? PROVIDERS.findIndex((p) => p.name === sample.provider) : slot), appointment_type: type,
+      timezone: 'America/Chicago', patient: patientRef(sample ? PATIENTS.findIndex((p) => p.mrn === sample.mrn) : offset > 0 ? pick(FREE_AHEAD, i * 5 + 2) : i * 5 + 2), provider: providerRef(sample ? PROVIDERS.findIndex((p) => p.name === sample.provider) : slot), appointment_type: type,
       procedure_types: type.care_type === 'procedure' ? [type] : [], location: locationRef(type.care_type === 'procedure' ? 1 : slot % 2 ? 2 : 0), status: statusOf(code),
       visit_mode: type.care_type === 'clinical' && slot === 7 ? 'telehealth' : 'in_person', care_type: type.care_type, room_number: String((slot % 4) + 1), indications: [icdRef(i)], reason: sample?.type ?? pick(REASONS, i),
       cancellation_reason: code === 'cancelled' ? 'Patient request' : '', cancelled_at: code === 'cancelled' ? at(offset - 1, '15:00') : null, cancelled_by: code === 'cancelled' ? ME.full_name : '',
@@ -77,7 +81,20 @@ const matchAppointment = (row: Row, name: string, values: string[]) => {
   return undefined;
 };
 
-const APPOINTMENT_LIST = { rows: makeAppointments, date: 'start_datetime', match: matchAppointment };
+/** A sample order that was booked before the demo started is on the schedule, like a time picked during it. */
+const withBookedOrders = (): Row[] => {
+  const rows = makeAppointments();
+  const like = rows.find((row) => row.care_type === 'procedure' && String(row.start_datetime) > at(1, '00:00')) ?? rows[0];
+  return [...rows, ...SAMPLE_ORDERS.flatMap((order): Row[] => {
+    const slot = bookedSlotOf(order);
+    const { minutes } = PROCEDURES[order.type];
+    return slot ? [{
+      ...like, uuid: idOf(`order ${order.id}`), start_datetime: slot.start, end_datetime: plus(slot.start, minutes), duration_minutes: minutes, status: statusOf('scheduled'), reason: order.reason,
+      ...pickedVisit({ mrn: order.mrn, provider_name: order.provider, type_name: order.type, place_name: slot.place }),
+    }] : [];
+  })];
+};
+const APPOINTMENT_LIST = { rows: withBookedOrders, date: 'start_datetime', match: matchAppointment };
 
 /** The visit as worklists show it. */
 export const visitRef = (row: Row): Row => {
@@ -160,9 +177,21 @@ const sampleChecks = (): Row[] => SAMPLE_COVERAGE.flatMap((sample, slot) => {
   }];
 });
 
+/** The hospital Dr. Bennett also works at: not one of the clinic's own locations, so it is in no location list. */
+const HOSPITAL = remember([{ uuid: idOf(HOSPITAL_PLACE), name: HOSPITAL_PLACE, business_unit: 'ASC' } as Row])[0];
+
+/** A time a patient picked on the procedure scheduling agent's page, which knows names and not uuids (`features/schedule/pages/pick-a-time-page.tsx`). */
+const pickedVisit = (body: Row): Row => {
+  const type = APPOINTMENT_TYPES.find((t) => t.name === body.type_name) ?? APPOINTMENT_TYPES[0];
+  return {
+    patient: patientRef(PATIENTS.findIndex((p) => p.mrn === body.mrn)), provider: providerRef(PROVIDERS.findIndex((p) => p.name === body.provider_name)), appointment_type: type, procedure_types: [type],
+    location: body.place_name === HOSPITAL_PLACE ? HOSPITAL : locationRef(1), timezone: 'America/Chicago', visit_mode: 'in_person', care_type: 'procedure', place_of_service: body.place_name === HOSPITAL_PLACE ? '22' : '24',
+  };
+};
+
 export const schedule: DummyArea = {
   lists: {
-    [APPOINTMENTS]: { ...APPOINTMENT_LIST, make: (body) => ({ status: statusOf('scheduled'), duration_minutes: dayjs(String(body.end_datetime)).diff(dayjs(String(body.start_datetime)), 'minute'), scheduled_by: ME.full_name }) },
+    [APPOINTMENTS]: { ...APPOINTMENT_LIST, make: (body) => ({ status: statusOf('scheduled'), duration_minutes: dayjs(String(body.end_datetime)).diff(dayjs(String(body.start_datetime)), 'minute'), scheduled_by: ME.full_name, ...(body.mrn ? pickedVisit(body) : {}) }) },
     '/api/settings/availability/appointment-types/': { rows: () => APPOINTMENT_TYPES },
     '/api/settings/availability/appointment-statuses/': { rows: () => STATUS_ROWS },
     '/api/scheduling/triage/': { rows: triageRows, date: 'start_datetime', match: matchVisit },

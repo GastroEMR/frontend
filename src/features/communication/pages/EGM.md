@@ -1,10 +1,11 @@
 # communication/pages
 
 ## Overview
-The Chat page wiring conversations to the chat API and live socket.
+The Chat page wiring conversations to the chat API and live socket, and the Voicemail page (sample data).
 
 ## Interface
 - `ChatPage` default export [chat-page.tsx:ChatPage].
+- `VoicemailPage` default export; the open message is in the URL (`message` param) [voicemail-page.tsx:VoicemailPage].
 
 ## Invariants
 - Thread and filters live in the URL (`thread`, `filter` params) [chat-page.tsx:ChatPage].

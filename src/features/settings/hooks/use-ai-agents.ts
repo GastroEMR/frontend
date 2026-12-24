@@ -36,6 +36,14 @@ type Saved = Record<string, AgentChoice & { savedAt: string }>;
 // Kept while the app is open, so leaving Settings and coming back does not undo a change. A refresh starts over.
 let kept: Saved = {};
 
+/** How an agent runs right now, for the screen it works on. `staff` where there is no such agent. */
+export const modeOf = (id: string): AgentMode => kept[id]?.mode ?? AGENTS.find((agent) => agent.id === id)?.mode ?? 'staff';
+
+/** Every change of mode made since the app opened, for the audit log (`dummy-data/data/settings.ts`). */
+export const modeChanges = () => Object.entries(kept).map(([id, { mode, savedAt }]) => ({
+  at: savedAt, text: `${AGENTS.find((agent) => agent.id === id)?.name ?? id} set to ${MODE_LABEL[mode]}`,
+}));
+
 export function useAiAgents() {
   const [saved, setSaved] = useState(kept);
   return {

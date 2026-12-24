@@ -4,6 +4,7 @@
  * on the dummy data (`dummy-data/data/referrals.ts` puts the same eight faxes
  * in the queue) and is dropped from every build that uses the real API.
  */
+import { idOf } from '../../../dummy-data/fill';
 import dayjs from '../../../lib/dayjs';
 
 export const FAX_TYPES = [
@@ -13,6 +14,8 @@ export type FaxType = (typeof FAX_TYPES)[number];
 
 /** The chart choice that means "none of these: make one". */
 export const NEW_CHART = 'new';
+/** The Documents tab of a sample chart, from a chart option's title ("Name, MRN 10290"). The dummy data names its patients the same way. */
+export const chartDocumentsPath = (title: string) => `/patients/${idOf(`patient ${title.split(',')[0]}`)}/documents`;
 
 /** The page as it came over the wire, drawn as text. */
 export interface AgentPage {
@@ -36,7 +39,8 @@ export interface AgentPatient {
   id: string;
   name: string;
   summary: string;
-  fields: { label: string; value: string }[];
+  /** `mark`: how sure the agent is of this one field, when it is less than sure. */
+  fields: { label: string; value: string; mark?: string }[];
   readNote: string;
   /** The one field the agent is unsure of; approval waits until someone confirms it. */
   check?: { field: string; text: string };
@@ -64,7 +68,7 @@ export interface AgentFax {
   /** Someone was told at once, before any approval. */
   alert?: string;
   patients: AgentPatient[];
-  /** Where the agent stopped, when it has no proposal to approve. */
+  /** Where the agent stopped, when it has no proposal to approve; `working` lasts until someone has watched it read. */
   stopped?: 'person' | 'working' | 'filtered';
   person?: { title: string; text: string };
   page?: AgentPage;
@@ -95,7 +99,6 @@ const labs = (id: string, name: string, dob: string, mrn: string, test: string, 
     readNote: 'All fields clear',
     options: [
       { id: mrn, title: `${name}, MRN ${mrn}`, note: 'Name and birth date match' },
-      { id: NEW_CHART, title: 'Create a new chart', note: 'Only if this is a different person' },
     ],
     conflictText: BIRTH_DATES_DIFFER,
     effects: [`Files ${pages} under Labs in the chart`, 'Opens a task for the provider: review results'],
@@ -111,9 +114,29 @@ const labs = (id: string, name: string, dob: string, mrn: string, test: string, 
 
 export const SAMPLE_AGENT_FAXES: AgentFax[] = [
   {
-    id: 'AGENT-READING', subject: 'New fax, being read', type: 'Unknown', from: 'Valley Internal Medicine', number: '(555) 555-0514',
-    received: ago(2), pages: 4, line: '4 pages arrived', patients: [], stopped: 'working',
+    id: 'AGENT-READING', subject: 'New fax, being read', type: 'Patient records', from: 'Valley Internal Medicine', number: '(555) 555-0514',
+    received: ago(2), pages: 4, line: 'Records for an existing patient', stopped: 'working',
     page: { label: 'Page 1 of 4', head: 'VALLEY INTERNAL MEDICINE', sub: 'Fax cover sheet', lines: [['Date', printed()], ['To', 'Gastroenterology'], ['Pages', '4 including cover']], note: 'Records enclosed.' },
+    patients: [{
+      id: 'grace', name: 'Grace Lindqvist',
+      summary: 'Outside records for a patient you already have: a past colonoscopy and its pathology report.',
+      fields: [
+        { label: 'Patient', value: 'Grace Lindqvist' }, { label: 'Date of birth', value: '11-23-1965' }, { label: 'Records', value: 'Colonoscopy' },
+      ],
+      readNote: 'All fields clear',
+      options: [
+        { id: '10255', title: 'Grace Lindqvist, MRN 10255', note: 'Name and birth date match' },
+      ],
+      conflictText: BIRTH_DATES_DIFFER,
+      effects: ['Files 4 pages under Medical records in the chart', 'Opens a task for the provider: review outside records'],
+      results: ['4 pages filed under Medical records', 'Task opened for the provider: review outside records'],
+      page: {
+        label: 'Page 2 of 4', head: 'VALLEY INTERNAL MEDICINE', sub: 'Colonoscopy report, copy',
+        lines: [['Patient', 'Grace Lindqvist'], ['DOB', '11/23/1965'], ['Procedure', 'Colonoscopy'], ['Pathology', 'See pages 3 and 4'], ['Sent by', 'Dr. Ines Caldwell']],
+        note: 'Sent at the request of the patient.',
+      },
+      extracted: { firstName: 'Grace', lastName: 'Lindqvist', dob: '1965-11-23', reason: 'Outside records' },
+    }],
   },
   {
     id: 'AGENT-STAT', subject: 'New patient referral', type: 'New patient referral', from: 'Lakeside Family Medicine', number: '(555) 555-0510',
@@ -124,8 +147,8 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
       summary: 'New patient referral for a diagnostic colonoscopy after a positive FIT test. No chart matches this name and birth date.',
       fields: [
         { label: 'First name', value: 'Nora' }, { label: 'Last name', value: 'Whitfield' }, { label: 'Date of birth', value: '04-18-1968' },
-        { label: 'Mobile phone', value: '(555) 555-0148' }, { label: 'Email', value: '' }, { label: 'Insurance', value: 'Blue Horizon Health' },
-        { label: 'Member ID', value: 'BHH82B4190' },
+        { label: 'Mobile phone', value: '(555) 555-0148', mark: 'Handwritten. Read with 81% confidence' }, { label: 'Email', value: '' }, { label: 'Insurance', value: 'Blue Horizon Health' },
+        { label: 'Member ID', value: 'BHH82B4190', mark: 'Low confidence, 62%' },
       ],
       readNote: '1 to check, 1 missing',
       check: { field: 'Member ID', text: 'The sixth character could be a B or an 8. Compare it with the fax.' },

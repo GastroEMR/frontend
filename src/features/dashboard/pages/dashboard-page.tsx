@@ -12,6 +12,7 @@ import {
   TriageDrawer, useStartVisit, type AppointmentRow,
 } from '../../schedule';
 import type { DashboardBusinessUnit } from '../types';
+import AgentApprovalsCard from '../components/agent-approvals-card';
 import MessagesCard from '../components/messages-card';
 import QuickActionsCard from '../components/quick-actions-card';
 import ScheduleCard from '../components/schedule-card/schedule-card';
@@ -141,6 +142,7 @@ export default function DashboardPage() {
         </Typography>
       </Box>
       {tiles.length > 0 && <StatTiles tiles={tiles} columns={tiles.length} />}
+      <AgentApprovalsCard />
       {nothing && (
         <ListEmptyState icon="home" title="Nothing to show here yet" text="Your role has no dashboard widgets. Ask your practice admin for access." />
       )}

@@ -20,8 +20,8 @@ export const LEAD_STATUS_META: Record<
   rejected: { label: 'Rejected', tone: 'negative', open: false },
 };
 
-/** Where a lead can come from. One channel today; the filter is ready for more. */
-export const LEAD_SOURCES = ['Website'];
+/** Where a lead can come from. The agents' channels are designs on the dummy data. */
+export const LEAD_SOURCES = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? ['Website', 'QR card', 'Referral link', 'Voicemail'] : ['Website'];
 
 /**
  * Chosen, not typed: "why was this person turned away" has to be answerable

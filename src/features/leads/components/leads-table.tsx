@@ -10,7 +10,9 @@ import { CustomButton, DataTable, SortableHeader, type DataTableColumn } from '.
 import { ActionMenu } from '../../../components/common/action-menu';
 import { palette } from '../../../theme/palette';
 import { formatPhone } from '../../../lib/formatters';
-import { fullName } from '../data/leads-mock-data';
+import { AgentPill } from '../../referrals/components/referral-badges';
+import { LEAD_STATUS_META, fullName } from '../data/leads-mock-data';
+import { SCREENING_BADGE, screeningBadge } from '../hooks/use-screening';
 import type { Lead, LeadSortKey, LeadTab, SortDirection } from '../types';
 import { formatDob, formatLeadDate, formatRejection } from './lead-format';
 import { useItemGate, usePermissionCheck } from '../../auth/hooks/use-permissions';
@@ -188,7 +190,16 @@ export default function LeadsTable({
       id: 'name',
       label: sortable('name', 'Lead Name'),
       width: '16%',
-      render: (lead) => <Typography sx={nameSx}>{fullName(lead)}</Typography>,
+      render: (lead) => {
+        const badge = LEAD_STATUS_META[lead.status].open ? screeningBadge(lead.phone) : undefined;
+        return (
+          <>
+            <Typography sx={nameSx}>{fullName(lead)}</Typography>
+            {lead.source !== 'Website' ? <Box sx={{ fontSize: 12, color: 'text.secondary' }}>{lead.source}</Box> : null}
+            {badge && badge !== SCREENING_BADGE.routine ? <AgentPill {...badge} /> : null}
+          </>
+        );
+      },
     },
     {
       id: 'dob',
@@ -207,7 +218,7 @@ export default function LeadsTable({
       label: 'Email',
       // No width: the one auto column soaks up the spare space, so the px Actions column (and its divider) stays tight.
       cellSx: truncateCellSx,
-      render: (lead) => lead.email,
+      render: (lead) => lead.email || '—',
     },
     {
       id: 'submittedAt',

@@ -17,6 +17,7 @@ Route-level screens: the procedure-day encounter (patient card, step rail, step 
 - Pre-op signing is blocked until the checklist is filed [encounter-page.tsx:ProcedureStep].
 - The editor mounts only once the saved note has arrived and keeps its own state on refetch [clinic-visit-page.tsx:ClinicVisitPage].
 - Seeds fill only a new note; a saved draft takes intake only [clinic-visit-page.tsx:VisitNoteEditor].
+- The AI scribe (dummy data only) writes to the note through `addToNoteRef`, one section per click, and only while the note is unsigned [clinic-visit-page.tsx:ClinicVisitPage].
 - Saving is blocked while any date box is invalid [clinic-visit-page.tsx:VisitNoteEditor].
 - Leaving with unsaved changes asks first, except during a save/sign [clinic-visit-page.tsx:VisitNoteEditor].
 - Signer is the encounter provider or a `encounters.sign_encounter` holder [clinic-visit-page.tsx:ClinicVisitPage].

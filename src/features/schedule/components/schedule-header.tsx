@@ -12,7 +12,9 @@ const TABS: readonly PillTabOption<ScheduleTab>[] = [
   { value: 'appointments', label: 'Appointments' },
   { value: 'encounters', label: 'Encounters' },
   { value: 'waitlist', label: 'Wait List' },
+  { value: 'procedures', label: 'To schedule' },
   { value: 'coverage', label: 'Coverage run' },
+  { value: 'self-check-in', label: 'Self check-in' },
 ];
 
 const CALENDAR_VIEWS: readonly PillTabOption<AppointmentCalendarView>[] = [

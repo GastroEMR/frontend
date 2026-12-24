@@ -3,7 +3,7 @@ import { Box, Typography } from '@mui/material';
 import { CustomButton } from '../../../components/common';
 import { palette } from '../../../theme/palette';
 import { clockOf, COVERAGE_DAY, type CoverageVisit } from '../data/coverage-run-data';
-import { amountOf, benefitsOf, money, sharesOf, type CoverageState } from '../hooks/use-coverage-run';
+import { amountOf, benefitsOf, cashOf, money, sharesOf, type CoverageState } from '../hooks/use-coverage-run';
 
 const rowSx = { display: 'flex', justifyContent: 'space-between', gap: 2, py: 1.25, borderTop: `1px solid ${palette.neutral['10']}`, fontSize: 15 } as const;
 const textSx = { fontSize: 15, lineHeight: 1.5, color: palette.neutral['70'] } as const;
@@ -18,6 +18,7 @@ export default function PatientEstimate({ visit, state }: { visit: CoverageVisit
   if (!benefits || !visit.lines) return null;
   const shares = sharesOf(visit, benefits);
   const message = (state.message[visit.id] ?? '').trim();
+  const cash = cashOf(visit);
 
   return (
     <Box sx={{ display: 'grid', gap: 2, color: palette.text.primary }}>
@@ -33,16 +34,16 @@ export default function PatientEstimate({ visit, state }: { visit: CoverageVisit
       <Box component="section" aria-label="Estimate" sx={{ p: 2, border: `1px solid ${palette.neutral['10']}`, borderRadius: 1.5, backgroundColor: palette.solid.white }}>
         <Typography sx={textSx}>You may owe our practice</Typography>
         <Typography sx={{ mb: 1.5, fontSize: 30, fontWeight: 700, lineHeight: 1.2 }}>{amountOf(visit, state)}</Typography>
-        {visit.lines.map((line, i) => line.plain && (
+        {visit.lines.map((line, i) => (line.plain || shares[i].owes > 0) && (
           <Box key={line.code} sx={rowSx}>
-            <span>{line.plain}</span>
+            <span>{line.plain ?? line.name}</span>
             <strong>{money(shares[i].owes)}</strong>
           </Box>
         ))}
-        {visit.cash ? (
+        {cash ? (
           <Box sx={rowSx}>
-            <span>{visit.cash.name}, not covered by your plan</span>
-            <strong>{money(visit.cash.price)}</strong>
+            <span>{cash.name}, not covered by your plan</span>
+            <strong>{money(cash.price)}</strong>
           </Box>
         ) : null}
         <CustomButton variant="outline" size="sm" onClick={() => setOpen(!open)}>

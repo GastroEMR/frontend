@@ -13,6 +13,9 @@ const MODES: { mode: AgentMode; text: string }[] = [
   { mode: 'autonomous', text: 'Nobody approves. The agent finishes what passes its checks and sends the rest to a person.' },
 ];
 
+/** The simulated wait for a save. */
+const SAVE_MS = 700;
+
 const headingSx = { fontSize: 14, fontWeight: 600, color: palette.neutral['80'] };
 const textSx = { fontSize: 14, color: palette.neutral['80'] };
 const quietSx = { fontSize: 13, color: palette.neutral['60'] };
@@ -61,6 +64,7 @@ export default function AiAgentDrawer({
 }) {
   const [mode, setMode] = useState(agent.mode);
   const [unfinishedTo, setUnfinishedTo] = useState(agent.unfinishedTo);
+  const [saving, setSaving] = useState(false);
   const [waitLimit, setWaitLimit] = useState(agent.waitLimit);
   const turningOn = mode === 'autonomous' && agent.mode !== 'autonomous';
   const advice = readiness(agent);
@@ -72,7 +76,9 @@ export default function AiAgentDrawer({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ mode, unfinishedTo, waitLimit });
+    if (saving) return;
+    setSaving(true);
+    setTimeout(() => onSave({ mode, unfinishedTo, waitLimit }), SAVE_MS);
   };
 
   return (
@@ -182,7 +188,7 @@ export default function AiAgentDrawer({
 
         <DrawerFormFooter
           error={null}
-          isSaving={false}
+          isSaving={saving}
           saveLabel={turningOn ? 'Turn on fully autonomous' : 'Save'}
           saveDisabled={unchanged}
           onCancel={onClose}

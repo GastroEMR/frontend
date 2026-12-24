@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import dayjs from '../../../lib/dayjs';
+import { TIME_FORMAT } from '../../../lib/formatters';
+import type { AgentPill } from '../../referrals/components/referral-badges';
+import { SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
+
+/** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
+export const CHECK_INS: CheckInVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_CHECK_INS : [];
+
+export const HAS_SELF_CHECK_IN = CHECK_INS.length > 0;
+
+export type SelfCheckInStatus = 'help' | 'approve' | 'arrived' | 'ready' | 'waiting' | 'done';
+
+export const SELF_CHECK_IN_BADGE: Record<SelfCheckInStatus, Parameters<typeof AgentPill>[0]> = {
+  help: { label: 'Needs front desk', tone: 'critical' },
+  approve: { label: 'New card to approve', tone: 'warning' },
+  arrived: { label: 'Arrived, nurse check needed', tone: 'success' },
+  ready: { label: 'Done at home', tone: 'info' },
+  waiting: { label: 'Link sent', tone: 'neutral' },
+  done: { label: 'With the care team', tone: 'neutral' },
+};
+
+/** What the patient did on the page, then what staff did about it. */
+export type Progress = CheckIn & { helped?: boolean; cardDecision?: 'replaced' | 'kept' };
+
+interface SelfCheckInState {
+  progress: Record<string, Progress | undefined>;
+  log: Record<string, [when: string, text: string][] | undefined>;
+  /** Items opened before, so what the agent prepared loads once. The list itself is `LIST`. */
+  opened: Record<string, boolean | undefined>;
+  /** Someone the tablet could not match. Nobody knows who, so it hangs on no visit. */
+  stranger?: string;
+}
+
+export const LIST = 'list';
+
+/** How many wrong tries before the tablet sends the person to the desk. */
+export const MAX_TRIES = 3;
+
+export function statusOf(visit: CheckInVisit, progress: Progress = visit.checkIn): SelfCheckInStatus {
+  if (visit.past) return 'done';
+  if (progress.help && !progress.helped) return 'help';
+  if (progress.card === 'new' && progress.finished && !progress.cardDecision) return 'approve';
+  if (progress.arrived) return 'arrived';
+  return progress.finished ? 'ready' : 'waiting';
+}
+
+export interface Identity { last: string; dob: string; phone4: string }
+
+/**
+ * Exactly one of today's open visits has all three details, or nobody. Who or why never leaves this function: the page
+ * gives every failure the same answer. The tablet looks at its own place only; the link works for any.
+ */
+export function findVisit({ last, dob, phone4 }: Identity, from: 'link' | 'tablet', visits: CheckInVisit[] = CHECK_INS): CheckInVisit | undefined {
+  const found = visits.filter((visit) => !visit.past
+    && (from === 'link' || visit.location === TABLET_AT)
+    && visit.last.toLowerCase() === last.trim().toLowerCase()
+    && visit.dob === dob
+    && visit.phone.endsWith(phone4));
+  return phone4.length === 4 && found.length === 1 ? found[0] : undefined;
+}
+
+// Kept while the app is open, so a check-in on the patient page is on the staff list afterwards. A refresh starts over.
+let kept: SelfCheckInState = { progress: {}, log: {}, opened: {} };
+
+export function useSelfCheckIn() {
+  const [state, setState] = useState(kept);
+  const set = (change: Partial<SelfCheckInState>) => {
+    kept = { ...kept, ...change };
+    setState(kept);
+  };
+  return {
+    state,
+    progressOf: (visit: CheckInVisit): Progress => state.progress[visit.id] ?? visit.checkIn,
+    /** Records what changed on a visit and the line its history shows for it. */
+    record: (visit: CheckInVisit, change: Progress, text: string) => set({
+      progress: { ...kept.progress, [visit.id]: { ...visit.checkIn, ...kept.progress[visit.id], ...change } },
+      log: { ...kept.log, [visit.id]: [...(kept.log[visit.id] ?? []), [dayjs().format(TIME_FORMAT), text]] },
+    }),
+    open: (id: string) => set({ opened: { ...kept.opened, [id]: true } }),
+    setStranger: (helped?: boolean) => set({ stranger: helped ? undefined : dayjs().format(TIME_FORMAT) }),
+  };
+}
+
+export type SelfCheckInRun = ReturnType<typeof useSelfCheckIn>;

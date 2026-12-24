@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_COVERAGE } from '../data/coverage-run-data';
-import { amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, HAS_COVERAGE_RUN, shareOf, sharesOf, type CoverageState } from './use-coverage-run';
+import { amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, HAS_COVERAGE_RUN, lastCheck, shareOf, sharesOf, type CoverageState } from './use-coverage-run';
 
 const visit = (id: string) => SAMPLE_COVERAGE.find((row) => row.id === id)!;
 const state = (part: Partial<CoverageState> = {}): CoverageState => ({ ...EMPTY_COVERAGE_STATE, ...part });
@@ -61,10 +61,28 @@ describe('insurance and estimate agent design', () => {
     expect(sharesOf(visit('theodore'), benefits).map(({ owes }) => owes)).toEqual([75, 15]);
   });
 
+  it('says when the payers were last asked', () => {
+    expect(lastCheck(state())).toContain('06:00 AM');
+    expect(lastCheck(state({ checkedAt: '2026-01-05T15:30:00' }))).toContain('03:30 PM');
+  });
+
   it('gives the front desk an amount only after approval', () => {
     const hannah = visit('hannah');
     expect(deskLineOf(hannah, state())).toBe('No amount yet. The estimate is not approved.');
     expect(deskLineOf(hannah, state({ decision: { hannah: 'sent' } }))).toContain('Expect $222 to $231 from the patient. Authorization not on file.');
     expect(deskLineOf(visit('victor'), state())).toBe('No amount yet. Coverage ended. Ask for a new insurance card.');
+  });
+
+  it('marks a sent estimate as changed when the plan answers differently, and withdraws nothing', () => {
+    const eleanor = visit('eleanor');
+    const before = amountOf(eleanor, state());
+    expect(coverageStatus(eleanor, state())).toBe('sent');
+    const again = state({ checkedAt: '2026-01-05T12:00:00Z' });
+    expect(coverageStatus(eleanor, again)).toBe('changed');
+    expect(amountOf(eleanor, again)).not.toBe(before);
+    expect(deskLineOf(eleanor, again)).toContain(`Expect ${before} from the patient, as sent.`);
+    expect(coverageStatus(eleanor, { ...again, decision: { eleanor: 'sent' } })).toBe('sent');
+    // A visit whose answer did not change stays where it was.
+    expect(coverageStatus(visit('hannah'), again)).toBe(coverageStatus(visit('hannah'), state()));
   });
 });

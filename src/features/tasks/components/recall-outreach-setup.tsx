@@ -1,3 +1,4 @@
+import { TonePill } from '../../referrals/components/referral-badges';
 import { useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import {
@@ -10,7 +11,7 @@ import {
 import { noteSx, visitCardSx, visitHeadSx } from '../../schedule/components/coverage-run-styles';
 import { SETUP_STEPS, type SetupStep } from '../constants/recall-outreach';
 import {
-  CALL_DAY, CLINIC_EMAILS, FIRST_NAME, LEAVE_OUT_RULES, SECOND_EMAIL_DAY, shownDay, type EmailKey, type OutreachPatient,
+  CALL_DAY, CLINIC_EMAILS, CLINIC_TEXT, FIRST_NAME, LEAVE_OUT_RULES, SECOND_EMAIL_DAY, shownDay, type EmailKey, type OutreachPatient,
 } from '../data/recall-outreach-data';
 import { emailLock, privateWord, type RecallOutreachRun } from '../hooks/use-recall-outreach';
 import Figures from './recall-outreach-figures';
@@ -105,6 +106,7 @@ function Message({ run, onNext }: { run: RecallOutreachRun; onNext: () => void }
               />
             </div>
             <Typography sx={quietSx}>{key === 'first' ? 'Goes out when you approve.' : `Goes out on ${shownDay(SECOND_EMAIL_DAY)}, only to patients who have not booked.`}</Typography>
+            {key === 'second' ? <Typography sx={quietSx}>Patients who agreed to texts also get this text that day: “{CLINIC_TEXT}”</Typography> : null}
             <div>
               <CustomLabel label="Subject" />
               <CustomInput name="outreach-subject" ariaLabel="Subject" placeholder="Subject" value={email.subject} onChange={(event) => put({ subject: event.target.value })} />
@@ -161,6 +163,7 @@ function Approve({ run, onApprove }: { run: RecallOutreachRun; onApprove: () => 
     ...(called.length ? [{ day: 0, what: 'Call task for the front desk', who: `${plural(called.length, 'patient')} with no email` }] : []),
     ...(emailed.length ? [
       { day: SECOND_EMAIL_DAY, what: 'Second email', who: 'Only patients who have not booked' },
+      { day: SECOND_EMAIL_DAY, what: 'Text message', who: `Of those, only patients who agreed to texts (${emailed.filter(({ texts }) => texts).length} in this batch)` },
       { day: CALL_DAY, what: 'Call task for the front desk', who: 'Only patients who still have not booked' },
     ] : []),
   ];
@@ -223,6 +226,7 @@ export default function RecallOutreachSetup({
         <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to recalls</CustomButton>
         <Typography component="h2" sx={titleSx}>New outreach</Typography>
         <Box component="span" sx={{ ...quietSx, flex: 1 } as never}>{plural(run.batch.recallCount, 'recall')}, {plural(run.batch.people.length, 'patient')}</Box>
+        <Box sx={{ flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
         <PillTabs value={step} options={SETUP_STEPS} onChange={onStep} ariaLabel="Outreach steps" />
       </Box>
       {step === 'patients' ? <Patients run={run} onNext={() => onStep('message')} /> : null}

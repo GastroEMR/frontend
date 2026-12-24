@@ -15,6 +15,7 @@ import {
 import { formatPhone } from '../../../lib/formatters';
 import { fullName, missingFields } from '../data/leads-mock-data';
 import type { Lead } from '../types';
+import LeadScreening from './lead-screening';
 import LeadStatusChip from './lead-status-chip';
 import { formatDob, formatLeadDate, formatLeadStamp, formatRejection, relativeDays } from './lead-format';
 import PermissionGate from '../../auth/components/permission-gate';
@@ -47,6 +48,7 @@ interface LeadDetailsDialogProps {
   onConvert: (lead: Lead) => void;
   /** Converted leads: open the patient the lead became. */
   onViewPatientChart: (lead: Lead) => void;
+  onSuccess: (message: string) => void;
 }
 
 /** Grey label over its value, the way every card in this dialog reads. */
@@ -75,6 +77,7 @@ export default function LeadDetailsDialog({
   onReopen,
   onConvert,
   onViewPatientChart,
+  onSuccess,
 }: LeadDetailsDialogProps) {
   const missing = missingFields(lead);
   const age = dayjs().diff(dayjs(lead.dob), 'year');
@@ -163,6 +166,8 @@ export default function LeadDetailsDialog({
             </Box>
           </Box>
         )}
+
+        <LeadScreening key={lead.id} lead={lead} onSuccess={onSuccess} />
 
         <Box>
           <Typography sx={sectionTitleSx}>Contact</Typography>

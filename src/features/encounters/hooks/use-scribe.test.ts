@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { appointmentRows, schedule } from '../../../dummy-data/data/schedule';
+import { templateSections } from '../../../dummy-data/data/settings';
+import { register } from '../../../dummy-data/server';
+import dayjs from '../../../lib/dayjs';
+import { SAMPLE_SCRIBE_VISITS } from '../data/scribe-data';
+import { draftOf, linesToCopy, SCRIBE_VISITS } from './use-scribe';
+
+const [visit] = SAMPLE_SCRIBE_VISITS;
+const all = visit.lines.length;
+const section = (field: string, heard = all) => draftOf(visit, heard).find((row) => row.field === field);
+
+describe('AI scribe design', () => {
+  it('is not there without the dummy data', () => {
+    expect(SCRIBE_VISITS).toEqual([]);
+  });
+
+  it("belongs to a clinic visit that is ready to start on today's dummy schedule", () => {
+    register(schedule);
+    const row = appointmentRows().find((booked) => (booked.patient as { mrn: string }).mrn === visit.mrn && dayjs(String(booked.start_datetime)).isSame(dayjs(), 'day'));
+    expect(row).toMatchObject({ patient: { name: visit.patient }, care_type: 'clinical', status: { system_code: 'ready_encounter' } });
+  });
+
+  it('drafts only for sections the note has, and names the ones it leaves blank', () => {
+    const drafted = visit.sections.map(({ title }) => title);
+    expect([...drafted, ...visit.blank].sort()).toEqual(templateSections.map(({ title }) => title).sort());
+    visit.sections.forEach(({ field, title }) => expect(templateSections).toContainEqual(expect.objectContaining({ field, title })));
+  });
+
+  it('ties every sentence to something that was said, never to a gap', () => {
+    [...visit.sections.flatMap(({ sentences }) => sentences), ...visit.toDo].forEach(({ from }) => {
+      expect(from.length).toBeGreaterThan(0);
+      from.forEach((line) => expect(['clinician', 'patient']).toContain(visit.lines[line]?.who));
+    });
+  });
+
+  it('drafts nothing from what came after the stop', () => {
+    expect(draftOf(visit, 0)).toEqual([]);
+    expect(section('chief-complaint', 4)).toBeDefined();
+    expect(section('history-of-present-illness', 4)?.sentences.map(({ id }) => id)).toEqual(['followup', 'blood']);
+    expect(section('physical-exam', 4)).toBeUndefined();
+  });
+
+  it('holds a section back until the clinician settles what was not clear', () => {
+    const exam = section('physical-exam')!;
+    expect(linesToCopy(exam, {})).toBeUndefined();
+    expect(linesToCopy(exam, { tender: 'right' })).toHaveLength(2);
+    expect(linesToCopy(exam, { tender: 'out' })).toEqual(['No masses and no guarding.']);
+    expect(linesToCopy(section('review-of-systems')!, {})).toHaveLength(1);
+  });
+});

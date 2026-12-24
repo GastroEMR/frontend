@@ -1,10 +1,11 @@
 # communication/components
 
 ## Overview
-Presentational chat UI: list, header, thread, bubbles, composer, new chat/group popovers, group members drawer.
+Presentational chat UI: list, header, thread, bubbles, composer, new chat/group popovers, group members drawer. Also the voicemail list, message and agent panel.
 
 ## Interface
 Default exports: `ChatList`, `ChatHeader`, `ChatConversation`, `ChatBubble`, `ChatComposer({onSend(text, urgent)})`, `ContactAvatar`, `ConversationInfoCards`, `RoleChip`, `GroupMembersDrawer`, `NewChatPopover` (plus `NewChatContact`), `NewGroupPopover` (plus `NewGroupContact`) [same-named files].
+`CommunicationSections` (Chat | Voicemail switch, or the plain title without voicemail), `VoicemailList`, `VoicemailMessage`, `VoicemailAgent` [same-named files].
 
 ## Invariants
 - Send requires `communications.send_message`; urgent flag requires `communications.mark_urgent` [chat-composer.tsx:ChatComposer].

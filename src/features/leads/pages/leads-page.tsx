@@ -21,6 +21,8 @@ import LeadExistingPatientDialog from '../components/lead-existing-patient-dialo
 import LeadFiltersPanel from '../components/lead-filters-panel';
 import LeadRejectDialog from '../components/lead-reject-dialog';
 import LeadsTable from '../components/leads-table';
+import QrCardDialog from '../components/qr-card-dialog';
+import { HAS_SCREENING } from '../hooks/use-screening';
 import {
   PATIENT_DIRECTORY,
   findDuplicates,
@@ -60,6 +62,7 @@ export default function LeadsPage() {
   );
 
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null);
+  const [showCard, setShowCard] = useState(false);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [reopeningId, setReopeningId] = useState<string | null>(null);
@@ -181,6 +184,8 @@ export default function LeadsPage() {
             </PermissionGate>
           </Badge>
 
+          {HAS_SCREENING ? <CustomButton variant="outline" onClick={() => setShowCard(true)}>QR card</CustomButton> : null}
+
           {/* Last in the row: the only control here that doesn't narrow the list.
               The server builds the whole filtered list and audits the export. */}
           <PermissionGate permission="leads.export_leads">
@@ -239,8 +244,11 @@ export default function LeadsPage() {
           onReopen={(lead) => setReopeningId(lead.id)}
           onConvert={startConversion}
           onViewPatientChart={openChart}
+          onSuccess={showSuccess}
         />
       )}
+
+      {showCard ? <QrCardDialog onClose={() => setShowCard(false)} /> : null}
 
       {rejectingLead && (
         <LeadRejectDialog

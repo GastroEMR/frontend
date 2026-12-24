@@ -1,19 +1,25 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Box, Typography } from '@mui/material';
 import { CustomButton, CustomInput, CustomLabel, CustomRadio, CustomSelect, MaterialSymbol, PillTabs } from '../../../components/common';
 import dayjs from '../../../lib/dayjs';
-import { FAX_TYPES, NEW_CHART, type AgentFax, type AgentPage, type AgentPatient, type FaxType } from '../data/fax-agent-data';
+import { palette } from '../../../theme/palette';
+import { chartDocumentsPath, FAX_TYPES, NEW_CHART, type AgentFax, type AgentPage, type AgentPatient, type FaxType } from '../data/fax-agent-data';
 import {
   AGENT_BADGE,
   agentEmail,
   editKey,
   effectsOf,
+  filingSteps,
   lockReason,
   patientStatus,
+  readingSteps,
+  filedTo,
   resultsOf,
   type AgentStatus,
   type FaxAgent,
 } from '../hooks/use-fax-agent';
+import AgentWorking from './agent-working';
 import { AgentPill, TonePill } from './referral-badges';
 import { bannerSx } from './referral-fax-styles';
 import {
@@ -35,7 +41,6 @@ import {
   paperRuleSx,
   paperSx,
   paperWrapSx,
-  progressSx,
   quietSx,
   resultsSx,
   sectionHeadSx,
@@ -43,6 +48,7 @@ import {
   titleSx,
 } from './referral-fax-agent-styles';
 import { buttonMd } from './referral-control-styles';
+import AgentModeNote from '../../settings/components/agent-mode-note';
 
 const time = (iso: string | undefined) => (iso ? dayjs(iso).format('hh:mm A') : '');
 
@@ -90,7 +96,7 @@ function Proposal({ patient, agent, onApprove }: { patient: AgentPatient; agent:
             <Box component="span" sx={quietSx}>{patient.readNote}</Box>
           </Box>
           <Box sx={fieldsSx}>
-            {patient.fields.map(({ label, value }) => (
+            {patient.fields.map(({ label, value, mark }) => (
               <Box key={label}>
                 <CustomLabel label={label} />
                 <CustomInput
@@ -100,6 +106,7 @@ function Proposal({ patient, agent, onApprove }: { patient: AgentPatient; agent:
                   value={state.edits[editKey(patient, label)] ?? value}
                   onChange={(event) => put('edits', editKey(patient, label), event.target.value)}
                 />
+                {mark && state.edits[editKey(patient, label)] === undefined ? <Typography sx={{ mt: 0.5, fontSize: 12, color: palette.warning['70'] }}>{mark}</Typography> : null}
               </Box>
             ))}
           </Box>
@@ -167,11 +174,13 @@ function Proposal({ patient, agent, onApprove }: { patient: AgentPatient; agent:
 /** After approval: what was done, who did it, and the way back. */
 function Filed({ fax, patient, agent }: { fax: AgentFax; patient: AgentPatient; agent: FaxAgent }) {
   const received = dayjs(fax.received);
+  const mrn = filedTo(fax, patient, agent.state);
+  const chart = patient.options.find(({ id }) => id === mrn);
   return (
     <Box sx={agentScrollSx}>
       <div>
         <Typography component="h4" sx={titleSx}>{patient.name} is filed</Typography>
-        <Typography sx={quietSx}>{fax.approvedBy ? `Approved by ${fax.approvedBy}.` : 'You approved this. The agent did the rest.'}</Typography>
+        <Typography sx={quietSx}>{fax.approvedBy ? `Approved by ${fax.approvedBy}.` : agent.state.alone[patient.id] ? 'Nobody approved this. The agent runs fully autonomous, and the name and birth date matched exactly one chart.' : 'You approved this. The agent did the rest.'}</Typography>
       </div>
       <Box component="ul" sx={resultsSx}>
         {resultsOf(patient, agent.state).map((result) => (
@@ -181,13 +190,14 @@ function Filed({ fax, patient, agent }: { fax: AgentFax; patient: AgentPatient; 
           </li>
         ))}
       </Box>
+      {chart ? <Typography sx={quietSx}><Box component={Link} to={chartDocumentsPath(chart.title)} sx={{ fontWeight: 600, color: palette.primary.main }}>See the pages in the chart</Box> (Documents)</Typography> : null}
       <Box sx={boxSx}>
         <Typography component="h4" sx={headingSx}>History</Typography>
         <Box sx={historySx}>
-          <span>{received.add(1, 'minute').format('hh:mm A')}</span>
+          <span>{time(agent.state.read[fax.id]) || received.add(1, 'minute').format('hh:mm A')}</span>
           <span>Fax agent read the fax and proposed filing</span>
           <span>{fax.approvedBy ? received.add(14, 'minute').format('hh:mm A') : time(agent.state.decidedAt[patient.id])}</span>
-          <span>{fax.approvedBy ?? 'You'} approved</span>
+          <span>{agent.state.alone[patient.id] ? 'Fax agent filed it on its own' : `${fax.approvedBy ?? 'You'} approved`}</span>
         </Box>
       </Box>
       {fax.approvedBy ? null : (
@@ -197,30 +207,52 @@ function Filed({ fax, patient, agent }: { fax: AgentFax; patient: AgentPatient; 
               Undo filing
             </CustomButton>
           </div>
-          <Typography sx={quietSx}>Takes the pages back out and returns this to Needs approval.</Typography>
+          <Typography sx={quietSx}>Takes the pages back out, closes the task and returns this to Needs approval. A portal invite that already went out cannot be taken back.</Typography>
         </Box>
       )}
     </Box>
   );
 }
 
-/** The agent has nothing to approve: still reading, stopped for a person, or set aside as advertising. */
+/** The agent has nothing to approve: still reading, read again as the wrong type, stopped for a person, or set aside as advertising. */
 function Stopped({ fax, status, agent }: { fax: AgentFax; status: AgentStatus; agent: FaxAgent }) {
   const { state, put } = agent;
+  const again = state.retyped[fax.id];
+  const goBack = again ? (
+    <div>
+      <CustomButton
+        variant="outline"
+        sx={buttonMd}
+        onClick={() => {
+          put('read', fax.id, dayjs().toISOString());
+          put('retyped', fax.id, undefined);
+        }}
+      >
+        Go back to the first type
+      </CustomButton>
+    </div>
+  ) : null;
   if (status === 'working') {
-    const again = state.retyped[fax.id];
     return (
       <Box sx={agentScrollSx}>
-        <Typography component="h4" sx={titleSx}>{again ? `Reading again as: ${again}` : `Reading page 2 of ${fax.pages}`}</Typography>
-        <Box sx={progressSx} aria-hidden />
-        <Typography sx={textSx}>The draft appears here once the agent has read every page.</Typography>
-        {again ? (
-          <div>
-            <CustomButton variant="outline" sx={buttonMd} onClick={() => put('retyped', fax.id, undefined)}>
-              Go back to the first type
-            </CustomButton>
-          </div>
-        ) : null}
+        <AgentWorking
+          title={again ? `Reading again as: ${again}` : 'Reading this fax'}
+          steps={readingSteps(fax, again)}
+          onDone={() => {
+            put('read', fax.id, dayjs().toISOString());
+            put('opened', fax.id, true);
+          }}
+        />
+        {goBack}
+      </Box>
+    );
+  }
+  if (again) {
+    return (
+      <Box sx={agentScrollSx}>
+        <Typography component="h4" sx={titleSx}>This does not read as: {again}.</Typography>
+        <Typography sx={textSx}>The agent could not find what that type needs, so it drafted nothing. Go back to the first type, or use Process document to finish this fax by hand.</Typography>
+        {goBack}
       </Box>
     );
   }
@@ -245,7 +277,7 @@ function Stopped({ fax, status, agent }: { fax: AgentFax; status: AgentStatus; a
       {taken ? (
         <Box sx={checkedSx}>
           <MaterialSymbol name="check_circle" size={16} />
-          Assigned to you at {time(taken)}
+          Assigned to you at {time(taken)}. Finish it with Process document, or reject it from the menu.
         </Box>
       ) : (
         <div>
@@ -274,14 +306,20 @@ export default function ReferralFaxAgent({
   onSuccess: (message: string) => void;
 }) {
   const [open, setOpen] = useState(fax.patients[0]?.id ?? '');
+  // The patient whose approval the agent is carrying out.
+  const [filing, setFiling] = useState('');
   const patient = fax.patients.find(({ id }) => id === open);
-  const own = patient && status !== 'working' ? patientStatus(fax, patient, agent.state) : undefined;
-  const page = patient?.page ?? fax.page;
+  const reading = status === 'working';
+  const retyped = agent.state.retyped[fax.id];
+  const own = patient && !reading && (!retyped || retyped === fax.type) ? patientStatus(fax, patient, agent.state) : undefined;
+  const page = (reading ? fax.page : undefined) ?? patient?.page ?? fax.page;
+  const opening = !reading && !agent.state.opened[fax.id];
+  const isFiling = Boolean(patient) && filing === open;
   const unchecked = patient?.check && own === 'review' && !agent.state.confirmed[patient.id] ? patient.check.field : undefined;
 
   const approve = (approved: AgentPatient) => {
     agent.decide(approved, 'done');
-    onSuccess(`${approved.name} approved and filed.`);
+    setFiling(approved.id);
   };
 
   return (
@@ -297,12 +335,13 @@ export default function ReferralFaxAgent({
         <Box component="section" aria-label="Fax agent" sx={agentPanelSx}>
           <Box sx={agentHeadSx}>
             <Typography component="h3" sx={headingSx}>Fax agent</Typography>
-            <AgentPill {...AGENT_BADGE[own ?? status]} />
+            {isFiling ? <AgentPill tone="info" label="Filing" /> : <AgentPill {...AGENT_BADGE[own ?? status]} />}
             <Box sx={{ ml: 'auto' }}>
               <TonePill tone="neutral" label="Simulated" />
             </Box>
+            <AgentModeNote agent="fax" name="The fax agent" alone="It files a fax with no approval when every patient on it matches exactly one chart. A new chart, a second possible chart or an unsure field still comes to a person." />
           </Box>
-          {own === 'review' ? (
+          {own === 'review' && !opening ? (
             <Box sx={agentHeadSx}>
               <Box component="span" sx={quietSx}>Type</Box>
               <Box sx={{ flex: '0 1 230px' }}>
@@ -316,14 +355,16 @@ export default function ReferralFaxAgent({
                   searchable={false}
                   fontSize="14px"
                   onChange={(event) => {
-                    if (event.target.value !== fax.type) agent.put('retyped', fax.id, event.target.value as FaxType);
+                    if (event.target.value === fax.type) return;
+                    agent.put('read', fax.id, '');
+                    agent.put('retyped', fax.id, event.target.value as FaxType);
                   }}
                 />
               </Box>
-              <Box component="span" sx={quietSx}>Wrong? Change it and the agent reads the fax again.</Box>
+              <Box component="span" sx={quietSx}>{retyped && retyped === fax.type ? 'Corrected by you. The agent read the fax again.' : 'Wrong? Change it and the agent reads the fax again.'}</Box>
             </Box>
           ) : null}
-          {fax.patients.length > 1 && status !== 'working' ? (
+          {fax.patients.length > 1 && own && !opening ? (
             <Box sx={agentHeadSx}>
               <Box component="span" sx={quietSx}>{fax.patients.length} patients in this fax. Approve each one separately.</Box>
               <PillTabs
@@ -335,19 +376,46 @@ export default function ReferralFaxAgent({
             </Box>
           ) : null}
 
-          {patient && own === 'review' ? <Proposal key={patient.id} patient={patient} agent={agent} onApprove={() => approve(patient)} /> : null}
-          {patient && own === 'done' ? <Filed fax={fax} patient={patient} agent={agent} /> : null}
-          {patient && own === 'dismissed' ? (
+          {opening ? (
             <Box sx={agentScrollSx}>
-              <Typography sx={textSx}>You dismissed the agent's draft. Nothing was filed. Use Process document to finish this fax by hand.</Typography>
-              <div>
-                <CustomButton variant="outline" sx={buttonMd} onClick={() => agent.decide(patient, undefined)}>
-                  Bring the draft back
-                </CustomButton>
-              </div>
+              <AgentWorking
+                title="Opening this fax"
+                steps={['Loading what the agent read', ...(fax.patients.length ? ['Loading the matching charts'] : [])]}
+                pace={500}
+                onDone={() => agent.put('opened', fax.id, true)}
+              />
             </Box>
-          ) : null}
-          {own ? null : <Stopped fax={fax} status={status} agent={agent} />}
+          ) : (
+            <>
+              {patient && own === 'review' ? <Proposal key={patient.id} patient={patient} agent={agent} onApprove={() => approve(patient)} /> : null}
+              {patient && own === 'done' && !isFiling ? <Filed fax={fax} patient={patient} agent={agent} /> : null}
+              {patient && own === 'dismissed' ? (
+                <Box sx={agentScrollSx}>
+                  <Typography sx={textSx}>You dismissed the agent's draft. Nothing was filed. Use Process document to finish this fax by hand.</Typography>
+                  <div>
+                    <CustomButton variant="outline" sx={buttonMd} onClick={() => agent.decide(patient, undefined)}>
+                      Bring the draft back
+                    </CustomButton>
+                  </div>
+                </Box>
+              ) : null}
+              {own ? null : <Stopped fax={fax} status={status} agent={agent} />}
+              {patient && isFiling ? (
+                <Box sx={agentScrollSx}>
+                  <AgentWorking
+                    key={patient.id}
+                    title={`Filing ${patient.name}`}
+                    steps={filingSteps(patient, agent.state)}
+                    pace={900}
+                    onDone={() => {
+                      setFiling('');
+                      onSuccess(`${patient.name} approved and filed.`);
+                    }}
+                  />
+                </Box>
+              ) : null}
+            </>
+          )}
         </Box>
       </Box>
     </>

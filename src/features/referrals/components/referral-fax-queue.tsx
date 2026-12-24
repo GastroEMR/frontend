@@ -21,7 +21,9 @@ function FaxCard({ fax, agent, selected, today, onSelect }: { fax: IncomingFax; 
   const agentState = agent.status(fax);
   const unread = !fax.is_read;
   const problem = fax.status === 'FAILED' || fax.status === 'REJECTED';
-  const names = faxPatientNames(fax);
+  // Nobody has a name until the agent has read the fax.
+  const reading = agentState === 'working';
+  const names = reading ? [] : faxPatientNames(fax);
   const urgent = Boolean(agentFax?.alert) || fax.patients.some((entry) => faxExtract(entry).urgent);
 
   return (
@@ -45,7 +47,7 @@ function FaxCard({ fax, agent, selected, today, onSelect }: { fax: IncomingFax; 
           {names.length ? names.join(', ') : fax.subject || 'Referral from referring provider'}
         </Box>
         <Box sx={cardFootSx}>
-          {agentFax ? agentFax.line : names.length > 1 ? `${names.length} patients` : null}
+          {reading ? 'The agent is reading it' : agentFax ? agentFax.line : names.length > 1 ? `${names.length} patients` : null}
           {(agentFax || names.length > 1) && fax.page_count ? ' · ' : null}
           {fax.page_count ? `${fax.page_count} document${fax.page_count === 1 ? '' : 's'}` : null}
         </Box>

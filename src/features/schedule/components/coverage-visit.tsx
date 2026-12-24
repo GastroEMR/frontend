@@ -4,14 +4,15 @@ import {
   CustomButton, CustomDialog, CustomInput, CustomLabel, DataTable, MaterialSymbol, type DataTableColumn,
 } from '../../../components/common';
 import { DATE_FORMAT, formatDateTime } from '../../../lib/formatters';
-import { AgentPill } from '../../referrals/components/referral-badges';
+import AgentWorking from '../../referrals/components/agent-working';
+import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import {
   agentBodySx, agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, fieldsSx, headingSx, historySx, quietSx, resultsSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CHECKED_ON, clockOf, COVERAGE_DAY, type CoverageVisit } from '../data/coverage-run-data';
 import {
-  amountOf, benefitsOf, coverageLock, coverageStatus, deskLineOf, FIGURES, money, sharesOf, type CoverageRun,
+  amountOf, benefitsOf, cashOf, coverageLock, coverageStatus, deskLineOf, factsOf, FIGURES, lastCheck, money, sharesOf, type CoverageRun,
 } from '../hooks/use-coverage-run';
 import { COVERAGE_BADGE } from '../constants/coverage-run';
 import { amountRowSx, amountSx, deskSx, factsSx, noteSx, visitBodySx, visitCardSx, visitHeadSx } from './coverage-run-styles';
@@ -19,11 +20,20 @@ import PatientEstimate from './patient-estimate';
 
 const ESTIMATE_DAY = COVERAGE_DAY.format(DATE_FORMAT);
 
+/** What approving does: said before it is done, then ticked off as the agent does it. */
+const effectsOf = (visit: CoverageVisit) => [
+  'Sends the estimate to the patient portal',
+  'Emails the patient that an estimate is ready, with no visit details in the email',
+  ...(visit.askFigures ? ['Saves the figures you entered, marked as entered by you'] : []),
+  'Saves the estimate on the appointment, where the front desk sees it',
+];
+
 /** The price of the visit line by line, so staff can add it up by hand, and who else bills. */
 function Price({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
   const benefits = benefitsOf(visit, run.state);
   if (!benefits || !visit.lines) return null;
   const shares = sharesOf(visit, benefits);
+  const cash = cashOf(visit);
   const rows = visit.lines.map((line, i) => ({ ...line, share: shares[i] }));
   const columns: DataTableColumn<(typeof rows)[number]>[] = [
     { id: 'service', label: 'Service', width: '32%', render: (line) => <>{line.name}<Box sx={quietSx}>{/^\d/.test(line.code) ? 'CPT' : 'HCPCS'} {line.code}</Box></> },
@@ -51,12 +61,12 @@ function Price({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
         ) : null}
         {benefits.yearlyMax === 0 ? <Typography sx={quietSx}>Coinsurance and copay would apply, but the yearly maximum brings the amount to $0.</Typography> : null}
       </Box>
-      {visit.cash ? (
+      {cash ? (
         <Box sx={boxSx}>
           <Typography component="h4" sx={headingSx}>Not covered. The patient pays us directly.</Typography>
           <Box sx={amountRowSx}>
-            <Box component="span" sx={textSx}>{visit.cash.name}, flat price</Box>
-            <strong>{money(visit.cash.price)}</strong>
+            <Box component="span" sx={textSx}>{cash.name}, flat price</Box>
+            <strong>{money(cash.price)}</strong>
           </Box>
           <Typography sx={quietSx}>Included in the amount above. The deductible and yearly maximum do not apply to it.</Typography>
         </Box>
@@ -152,10 +162,7 @@ function Draft({ visit, run, onSend }: { visit: CoverageVisit; run: CoverageRun;
             <Box sx={effectsSx}>
               <Typography component="h4" sx={headingSx}>When you approve</Typography>
               <ul>
-                <li>Sends the estimate to the patient portal</li>
-                <li>Emails the patient that an estimate is ready, with no visit details in the email</li>
-                {visit.askFigures ? <li>Saves the figures you entered, marked as entered by you</li> : null}
-                <li>Saves the estimate on the appointment, where the front desk sees it</li>
+                {effectsOf(visit).map((effect) => <li key={effect}>{effect}</li>)}
               </ul>
             </Box>
           </>
@@ -174,11 +181,13 @@ function Draft({ visit, run, onSend }: { visit: CoverageVisit; run: CoverageRun;
 function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
   const [preview, setPreview] = useState(false);
   const amount = amountOf(visit, run.state);
+  // Sent before the demo started, and not decided again since.
+  const seeded = visit.approvedBy && !run.state.decision[visit.id];
   return (
     <Box sx={agentScrollSx}>
       <div>
         <Typography component="h4" sx={titleSx}>Estimate sent to {visit.name}</Typography>
-        <Typography sx={quietSx}>{visit.approvedBy ? `Approved by ${visit.approvedBy}.` : 'You approved this. The agent sent it.'}</Typography>
+        <Typography sx={quietSx}>{seeded ? `Approved by ${visit.approvedBy}.` : run.state.alone[visit.id] ? 'Nobody approved this. The agent runs fully autonomous: the plan answered and every amount is known.' : 'You approved this. The agent sent it.'}</Typography>
       </div>
       <Box component="ul" sx={resultsSx}>
         {[
@@ -202,18 +211,18 @@ function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
         <Box sx={{ ...historySx, gridTemplateColumns: '150px minmax(0, 1fr)' } as never}>
           <span>{CHECKED_ON} 06:00 AM</span>
           <span>Insurance agent checked coverage and prepared the estimate</span>
-          <span>{visit.approvedBy ? `${CHECKED_ON} 08:41 AM` : formatDateTime(run.state.decidedAt[visit.id])}</span>
-          <span>{visit.approvedBy ?? 'You'} approved</span>
+          <span>{seeded ? `${CHECKED_ON} 08:41 AM` : formatDateTime(run.state.decidedAt[visit.id])}</span>
+          <span>{seeded ? `${visit.approvedBy} approved` : run.state.alone[visit.id] ? 'Insurance agent sent it on its own' : 'You approved'}</span>
         </Box>
       </Box>
       <Box sx={boxSx}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <CustomButton sx={buttonMd} onClick={() => setPreview(true)}>See what the patient gets</CustomButton>
-          {visit.approvedBy ? null : (
-            <CustomButton variant="outline" sx={buttonMd} onClick={() => run.decide(visit, undefined)}>Withdraw estimate</CustomButton>
+          {seeded ? null : (
+            <CustomButton variant="outline" sx={buttonMd} onClick={() => run.decide(visit, 'withdrawn')}>Withdraw estimate</CustomButton>
           )}
         </Box>
-        {visit.approvedBy ? null : (
+        {seeded ? null : (
           <Typography sx={quietSx}>Withdrawing marks the estimate as withdrawn in the portal. The email that went out cannot be taken back.</Typography>
         )}
       </Box>
@@ -236,6 +245,9 @@ export default function CoverageVisitDetail({
   const status = coverageStatus(visit, run.state);
   const { stop } = visit;
   const stopped = run.state.tasks[visit.id];
+  // The agent carrying out what staff just clicked.
+  const [working, setWorking] = useState<'sending' | 'asking'>();
+  const opened = run.state.opened[visit.id];
   return (
     <Box sx={visitCardSx}>
       <Box sx={visitHeadSx}>
@@ -244,59 +256,112 @@ export default function CoverageVisitDetail({
         <Box component="span" sx={quietSx}>
           MRN {visit.mrn} · {visit.type} · {ESTIMATE_DAY} {clockOf(visit)} · {visit.provider}
         </Box>
+        <Box sx={{ ml: 'auto', flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
       </Box>
-      <Box sx={[agentBodySx, visitBodySx] as never}>
-        <Box component="section" aria-label="What the payer said" sx={agentPanelSx}>
-          <Box sx={agentScrollSx}>
-            <div>
-              <Typography component="h3" sx={headingSx}>What the payer said</Typography>
-              <Typography sx={quietSx}>{visit.cover === 'none' ? 'Not asked' : `Asked ${CHECKED_ON} at 06:00 AM`}</Typography>
-            </div>
-            <Box component="dl" sx={factsSx}>
-              {visit.facts.map(([label, value, flagged]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd data-flagged={flagged || undefined}>{value}</dd>
-                </div>
-              ))}
+      {opened ? (
+        <Box sx={[agentBodySx, visitBodySx] as never}>
+          <Box component="section" aria-label="What the payer said" sx={agentPanelSx}>
+            <Box sx={agentScrollSx}>
+              <div>
+                <Typography component="h3" sx={headingSx}>What the payer said</Typography>
+                <Typography sx={quietSx}>{visit.cover === 'none' ? 'Not asked' : `Asked ${lastCheck(run.state)}`}</Typography>
+              </div>
+              <Box component="dl" sx={factsSx}>
+                {factsOf(visit, run.state).map(([label, value, flagged]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd data-flagged={flagged || undefined}>{value}</dd>
+                  </div>
+                ))}
+              </Box>
             </Box>
           </Box>
-        </Box>
-        <Box component="section" aria-label="Insurance agent" sx={agentPanelSx}>
-          <Box sx={agentHeadSx}>
-            <Typography component="h3" sx={headingSx}>Insurance agent</Typography>
-            <AgentPill {...COVERAGE_BADGE[status]} />
+          <Box component="section" aria-label="Insurance agent" sx={agentPanelSx}>
+            <Box sx={agentHeadSx}>
+              <Typography component="h3" sx={headingSx}>Insurance agent</Typography>
+              {working ? <AgentPill tone="info" label={working === 'sending' ? 'Sending' : 'Asking'} /> : <AgentPill {...COVERAGE_BADGE[status]} />}
+            </Box>
+            {working === 'asking' ? (
+              <Box sx={agentScrollSx}>
+                <AgentWorking
+                  title="Asking the payer again"
+                  steps={[`Sending the question to ${visit.payer}`, 'Waiting for an answer']}
+                  pace={1500}
+                  onDone={() => {
+                    setWorking(undefined);
+                    run.put('tasks', visit.id, true);
+                  }}
+                />
+              </Box>
+            ) : null}
+            {stop && !working ? (
+              <Box sx={agentScrollSx}>
+                <Typography component="h4" sx={titleSx}>{stop.title}</Typography>
+                <Typography sx={textSx}>{stop.text}</Typography>
+                {/* The task is the agent's own step; only asking the payer again is a click. */}
+                {stopped || visit.cover !== 'waiting' ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />{stop.done}</Box> : null}
+                {visit.cover === 'waiting' ? <div><CustomButton sx={buttonMd} onClick={() => setWorking('asking')}>{stop.action}</CustomButton></div> : null}
+              </Box>
+            ) : null}
+            {working === 'sending' ? (
+              <Box sx={agentScrollSx}>
+                <AgentWorking
+                  title={`Sending the estimate to ${visit.name}`}
+                  steps={effectsOf(visit)}
+                  pace={900}
+                  onDone={() => {
+                    setWorking(undefined);
+                    onSuccess(`Estimate for ${visit.name} approved and sent.`);
+                  }}
+                />
+              </Box>
+            ) : null}
+            {status === 'sent' && !working ? <Sent visit={visit} run={run} /> : null}
+            {status === 'withdrawn' ? (
+              <Box sx={agentScrollSx}>
+                <Typography component="h4" sx={titleSx}>You withdrew this estimate</Typography>
+                <Typography sx={textSx}>The portal now shows it as withdrawn, at {formatDateTime(run.state.decidedAt[visit.id])}. The email that went out cannot be taken back, so tell the patient if the amount was wrong.</Typography>
+                <div><CustomButton variant="outline" sx={buttonMd} onClick={() => run.decide(visit, undefined)}>Prepare it again</CustomButton></div>
+              </Box>
+            ) : null}
+            {status === 'dismissed' ? (
+              <Box sx={agentScrollSx}>
+                <Typography sx={textSx}>You dismissed the draft. Nothing was sent. You can still build the estimate by hand in gEstimator.</Typography>
+                <div><CustomButton variant="outline" sx={buttonMd} onClick={() => run.decide(visit, undefined)}>Bring the draft back</CustomButton></div>
+              </Box>
+            ) : null}
+            {status === 'changed' ? (
+              <Box sx={noteSx()} role="status">
+                <MaterialSymbol name="warning" size={18} />
+                <div><strong>The amount changed after it was sent</strong>The patient has {amountOf(visit, { ...run.state, checkedAt: '' })}. The check on {lastCheck(run.state)} gives {amountOf(visit, run.state)}. Nothing was withdrawn: the patient keeps the first estimate until you approve this one.</div>
+              </Box>
+            ) : null}
+            {!stop && (status === 'review' || status === 'changed' || status === 'person') ? (
+              <Draft
+                visit={visit}
+                run={run}
+                onSend={() => {
+                  run.decide(visit, 'sent');
+                  setWorking('sending');
+                }}
+              />
+            ) : null}
           </Box>
-          {stop ? (
-            <Box sx={agentScrollSx}>
-              <Typography component="h4" sx={titleSx}>{stop.title}</Typography>
-              <Typography sx={textSx}>{stop.text}</Typography>
-              {stopped ? (
-                <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />{stop.done}</Box>
-              ) : (
-                <div><CustomButton sx={buttonMd} onClick={() => run.put('tasks', visit.id, true)}>{stop.action}</CustomButton></div>
-              )}
-            </Box>
-          ) : null}
-          {status === 'sent' ? <Sent visit={visit} run={run} /> : null}
-          {status === 'dismissed' ? (
-            <Box sx={agentScrollSx}>
-              <Typography sx={textSx}>You dismissed the draft. Nothing was sent. You can still build the estimate by hand in gEstimator.</Typography>
-              <div><CustomButton variant="outline" sx={buttonMd} onClick={() => run.decide(visit, undefined)}>Bring the draft back</CustomButton></div>
-            </Box>
-          ) : null}
-          {!stop && (status === 'review' || status === 'person') ? (
-            <Draft
-              visit={visit}
-              run={run}
-              onSend={() => {
-                run.decide(visit, 'sent');
-                onSuccess(`Estimate for ${visit.name} approved and sent.`);
-              }}
-            />
-          ) : null}
         </Box>
-      </Box>
+      ) : (
+        <Box sx={agentScrollSx}>
+          <AgentWorking
+            title="Opening this visit"
+            steps={[
+              ...(visit.cover === 'none' ? ['Loading the appointment'] : ['Loading what the payer said']),
+              ...(visit.lines ? ['Loading the prices'] : []),
+              'Loading what the agent prepared',
+            ]}
+            pace={450}
+            onDone={() => run.put('opened', visit.id, true)}
+          />
+        </Box>
+      )}
     </Box>
   );
 }

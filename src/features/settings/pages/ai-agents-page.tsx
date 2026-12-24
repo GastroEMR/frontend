@@ -10,6 +10,14 @@ import { buttonMd } from '../../referrals/components/referral-control-styles';
 import AiAgentDrawer from '../components/ai-agent-drawer';
 import type { AgentMode, AiAgent } from '../data/ai-agents';
 import { MODE_LABEL, useAiAgents, waitingSteps } from '../hooks/use-ai-agents';
+import { fileAlone } from '../../referrals/hooks/use-fax-agent';
+import { sendAlone } from '../../schedule/hooks/use-coverage-run';
+
+/** What an agent finishes the moment the approvals are taken away: everything waiting that passes its rule. */
+const ALONE: Record<string, () => string> = {
+  fax: () => { const count = fileAlone(); return count ? ` It filed ${count} waiting ${count === 1 ? 'fax' : 'faxes'} that matched one chart.` : ''; },
+  insurance: () => { const count = sendAlone(); return count ? ` It sent ${count} waiting ${count === 1 ? 'estimate' : 'estimates'} with every amount known.` : ''; },
+};
 
 function ModePill({ mode }: { mode: AgentMode }) {
   if (mode === 'autonomous') return <AgentPill tone="info" label={MODE_LABEL.autonomous} />;
@@ -29,7 +37,7 @@ const columns = (onManage: (agent: AiAgent) => void): DataTableColumn<AiAgent>[]
     width: '27%',
     render: (agent) => (
       <>
-        <Box sx={{ fontWeight: 600 }}>{agent.name}</Box>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, fontWeight: 600 }}>{agent.name}{agent.nextPhase ? <TonePill tone="neutral" label="Next phase" /> : null}</Box>
         <Box sx={{ fontSize: 13, color: palette.neutral['60'], ...wrapSx }}>{agent.summary}</Box>
         <Box sx={{ display: { sm: 'none' }, mt: 0.5 }}><ModePill mode={agent.mode} /></Box>
       </>
@@ -62,7 +70,8 @@ const columns = (onManage: (agent: AiAgent) => void): DataTableColumn<AiAgent>[]
 
 /**
  * Settings → AI Agents: every agent, and whether it runs with staff approval or on its own. A design on sample data
- * (`data/ai-agents.ts`): a change here changes this screen only.
+ * (`data/ai-agents.ts`). The agent's own screen shows the mode (`components/agent-mode-note.tsx`), and the fax and
+ * insurance agents act on it: fully autonomous finishes what passes their rule.
  */
 export default function AiAgentsPage() {
   const navigate = useNavigate();
@@ -104,7 +113,8 @@ export default function AiAgentsPage() {
           onSave={(choice) => {
             save(open.id, choice);
             setOpenId('');
-            showSuccess(`${open.name} is now set to: ${MODE_LABEL[choice.mode]}.`);
+            const did = choice.mode === 'autonomous' && open.mode !== 'autonomous' ? ALONE[open.id]?.() ?? '' : '';
+            showSuccess(`${open.name} is now set to: ${MODE_LABEL[choice.mode]}.${did}`);
           }}
         />
       ) : null}

@@ -1,12 +1,17 @@
-import type { ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
+import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { CustomButton, CustomSelect } from '../../../components/common';
+import dayjs from '../../../lib/dayjs';
 import { formatDateTime } from '../../../lib/formatters';
+import { getTasksRecallsListQueryKey, tasksRecallsList, tasksRecallsPartialUpdate } from '../../../sdk/tasks';
 import PermissionGate from '../../auth/components/permission-gate';
+import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
-import { headingSx, quietSx } from '../../referrals/components/referral-fax-agent-styles';
+import { agentScrollSx, headingSx, quietSx, titleSx } from '../../referrals/components/referral-fax-agent-styles';
+import { visitCardSx, visitHeadSx } from '../../schedule/components/coverage-run-styles';
 import { isSetupStep } from '../constants/recall-outreach';
 import { LIST_BUILT } from '../data/recall-outreach-data';
 import { OUTREACH_PATIENTS, useRecallOutreach } from '../hooks/use-recall-outreach';
@@ -14,12 +19,35 @@ import RecallOutreachBatch from './recall-outreach-batch';
 import RecallOutreachPatient from './recall-outreach-patient';
 import RecallOutreachSetup from './recall-outreach-setup';
 import { barSx, barTextSx, outreachSx, outreachTableSx, typeSelectSx } from './recall-outreach-styles';
+import AgentModeNote from '../../settings/components/agent-mode-note';
 
 /** The open outreach screen, in the URL so Back returns to the one before: a setup step, `batch`, or a patient's id. */
 export const OUTREACH_PARAM = 'outreach';
 
 const ALL_TYPES = 'all';
 const TYPES = [...new Set(OUTREACH_PATIENTS.flatMap(({ recalls }) => recalls.map(({ type }) => type)))].sort();
+
+const PREPARE_STEPS = [
+  'Finding overdue recalls',
+  'Checking who already has a visit booked',
+  'Checking opt-outs and provider notes',
+  'Checking the message limit for each patient',
+  'Preparing the two emails',
+];
+
+/** The agent at work, where its result will be. */
+function Working({ name, onBack, ...work }: { name: string; onBack: () => void } & ComponentProps<typeof AgentWorking>) {
+  return (
+    <Box sx={{ ...visitCardSx, height: '100%' } as never}>
+      <Box sx={visitHeadSx}>
+        <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to recalls</CustomButton>
+        <Typography component="h2" sx={titleSx}>{name}</Typography>
+        <Box sx={{ ml: 'auto', flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
+      </Box>
+      <Box sx={agentScrollSx}><AgentWorking {...work} /></Box>
+    </Box>
+  );
+}
 
 /**
  * Recall outreach: the agent's overdue list above the recalls (`children`), the setup of a batch, and its progress.
@@ -30,11 +58,25 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
   const { state, set, batch } = run;
   const [params, setParams] = useSearchParams();
   const view = params.get(OUTREACH_PARAM);
+  // The batch is approved and the agent is sending it.
+  const [sending, setSending] = useState(false);
+  const queryClient = useQueryClient();
+  /** On the sample data the recalls table shows the emails that just went out, as the real sends would stamp them on the server. */
+  const stampEmailed = async () => {
+    const refs = batch.emailed.flatMap(({ recalls }) => recalls.map(({ ref }) => ref));
+    const { data } = await tasksRecallsList({ page_size: 100 });
+    const stamp = { last_contacted_at: dayjs().toISOString(), last_contacted_via: 'email' };
+    await Promise.all(data.results.filter(({ reference }) => refs.includes(reference)).map(({ uuid }) => tasksRecallsPartialUpdate(uuid, stamp as never)));
+    await queryClient.invalidateQueries({ queryKey: getTasksRecallsListQueryKey() });
+  };
   const show = (next?: string, replace = false) => setParams({ tab: 'recalls', ...(next ? { [OUTREACH_PARAM]: next } : {}) }, { replace });
 
   if (view) {
     const setup = isSetupStep(view);
     const patient = batch.contacted.find(({ id }) => id === view);
+    if (setup && !state.approvedAt && !state.prepared) {
+      return <Working name="New outreach" onBack={() => show()} title="Preparing the list" steps={PREPARE_STEPS} onDone={() => set({ prepared: true })} />;
+    }
     if (setup && !state.approvedAt) {
       return (
         <RecallOutreachSetup
@@ -44,13 +86,32 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
           onBack={() => show()}
           onApprove={() => {
             run.approve();
+            void stampEmailed().catch(() => undefined);
+            setSending(true);
             show('batch', true);
-            onSuccess('Outreach batch approved.');
           }}
         />
       );
     }
     if (state.approvedAt && patient) return <RecallOutreachPatient patient={patient} run={run} onBack={() => show('batch')} />;
+    if (state.approvedAt && view === 'batch' && sending) {
+      return (
+        <Working
+          name="Outreach batch"
+          onBack={() => show()}
+          title="Starting the outreach"
+          steps={[
+            ...batch.emailed.map(({ name }) => `Emailing ${name}`),
+            ...batch.called.map(({ name }) => `Creating a call task for ${name}`),
+          ]}
+          pace={500}
+          onDone={() => {
+            setSending(false);
+            onSuccess('Outreach batch approved and started.');
+          }}
+        />
+      );
+    }
     if (state.approvedAt && view === 'batch') return <RecallOutreachBatch run={run} onOpen={show} onBack={() => show()} />;
     // A refresh starts the sample over, so an old link has no batch to open.
     return <Navigate to={state.approvedAt ? `?tab=recalls&${OUTREACH_PARAM}=batch` : '?tab=recalls'} replace />;
@@ -60,14 +121,15 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
     <Box sx={outreachSx}>
       <Box component="section" aria-label="Recall outreach agent" sx={barSx}>
         <Box sx={barTextSx}>
-          <Typography component="h2" sx={headingSx}>{state.approvedAt ? 'Recall outreach is running' : 'Overdue recalls, ready to review'}</Typography>
+          <Typography component="h2" sx={headingSx}>{state.approvedAt ? 'Recall outreach batch' : 'Overdue recalls, ready to review'}</Typography>
           <Typography sx={quietSx}>
             {state.approvedAt
               ? `You approved a batch for ${batch.contacted.length} patients on ${formatDateTime(state.approvedAt)}.`
-              : `The agent built this list on ${LIST_BUILT} at 06:00 AM and builds a new one every week. Nothing is sent until you approve.`}
+              : `The agent built this list on ${LIST_BUILT} at 06:00 AM and builds a new one every week. Nothing is sent until you approve. The batch is every overdue recall of the type chosen here: the table's filters only change what you see.`}
           </Typography>
         </Box>
         <TonePill tone="neutral" label="Simulated" />
+        <AgentModeNote agent="recall" name="The recall agent" alone="It starts each weekly batch itself, for patients the contact rules do not leave out, up to the daily limit." still="This demo screen still shows the approval step." />
         {state.approvedAt ? (
           <CustomButton sx={buttonMd} onClick={() => show('batch')}>Open the batch</CustomButton>
         ) : (
@@ -83,7 +145,7 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
                 searchable={false}
                 value={state.type || ALL_TYPES}
                 items={[{ value: ALL_TYPES, label: 'All recall types' }, ...TYPES.map((type) => ({ value: type, label: type }))]}
-                onChange={({ target }) => set({ type: target.value === ALL_TYPES ? '' : target.value, off: {} })}
+                onChange={({ target }) => set({ type: target.value === ALL_TYPES ? '' : target.value, off: {}, prepared: false })}
               />
             </Box>
             <PermissionGate permission="tasks.generate_recall_letters">

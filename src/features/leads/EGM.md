@@ -6,6 +6,8 @@ Leads inbox (Active / Rejected tabs in the URL), lead details, reject and existi
 ## Interface
 - `leadsRoutes` [routes.tsx]: `/leads` -> `/leads/active`; `/leads/:tab` -> `LeadsPage` (authenticated, inside AppLayout).
 - `leadsPublicRoutes` [routes.tsx]: `/register-lead` -> `LeadRegisterPage` (must be spread outside ProtectedRoute).
+- `/request-visit` -> `RequestVisitPage`, public, only when `HAS_SCREENING` (the referral screening agent's design, dummy data) [routes.tsx, hooks/use-screening.ts].
+- `useScreening`, `resultOf`, `screeningFor`, `screeningBadge`, `leadSource`, `needsReferralCheck` [hooks/use-screening.ts]; `LeadScreening`, `QrCardDialog` [components/]; `SAMPLE_SCREENINGS` [data/screening-data.ts].
 - Exports [index.ts]: `leadsRoutes`, `leadsPublicRoutes`, type `Lead`.
 - Types [types.ts]: `LeadStatus`, `LeadTab`, `LeadFilters`, `LeadSortState`, `DirectoryPatient`.
 - Hook `useLeadsTable`; mock helpers `fullName`, `missingFields`, `findDuplicates`, `LEAD_SOURCES`, `REJECTION_REASONS`, `PATIENT_DIRECTORY`.
@@ -13,6 +15,8 @@ Leads inbox (Active / Rejected tabs in the URL), lead details, reject and existi
 ## Invariants
 - Tab lives in the URL (`/leads/:tab`), values `active` | `rejected`.
 - Pages are lazy-loaded chunks.
+- An emergency answer wins, and a half-filled request never reads as routine [hooks/use-screening.ts:resultOf].
+- A lead and its screening are matched on phone digits; what staff do is kept in memory only.
 
 ## Side Effects
 - None network-wise (mock data); state is local.

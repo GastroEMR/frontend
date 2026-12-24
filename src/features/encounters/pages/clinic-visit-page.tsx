@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, IconButton, Typography } from '@mui/material';
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { CardSkeleton, ConfirmationPopUp, MaterialSymbol } from '../../../components/common';
+import { CardSkeleton, ConfirmationPopUp, CustomButton, MaterialSymbol } from '../../../components/common';
 import { useSnackbar } from '../../../hooks/use-snackbar';
 import { apiErrorCode, describeApiError } from '../../../lib/api-error';
 import { msg } from '../../../lib/field-schemas';
 import { useGoBack } from '../hooks/use-go-back';
+import { SCRIBE_VISITS, useScribe } from '../hooks/use-scribe';
 import { useVisitCoding } from '../hooks/use-visit-coding';
 import { useVisitNote } from '../hooks/use-visit-note';
 import { usePatientsRetrieve, usePatientsVitalsList } from '../../../sdk/patients';
@@ -17,6 +18,7 @@ import { clinicTime } from '../../schedule/data/clinic-time';
 import ClinicalRail from '../components/clinical-rail';
 import JoinCallControl from '../components/join-call-control';
 import PatientCard from '../components/patient-card';
+import ScribePanel from '../components/scribe-panel';
 import VisitVitalsPanel from '../components/visit-vitals-panel';
 import SignAndLockDialog from '../components/visit-note/sign-and-lock-dialog';
 import VisitCodingCard from '../components/visit-note/visit-coding-card';
@@ -34,6 +36,7 @@ import { getSession } from '../../auth/auth-storage';
 import { useCan } from '../../auth/hooks/use-permissions';
 import { visitFacts, visitSeeds } from '../data/visit-facts';
 import AccessDenied from '../../auth/components/access-denied';
+import dayjs from '../../../lib/dayjs';
 import { DATE_FORMAT } from '../../../lib/formatters';
 
 const LEFT_WIDTH = 300;
@@ -74,6 +77,10 @@ export default function ClinicVisitPage() {
   const canWrite = useCan('encounters.create_visit_note');
   // Same cache as the Coding card: its autosave keeps `missing` current, so Save & Sign can stop short of the dialog.
   const coding = useVisitCoding(uuid);
+  // The AI scribe: a design with one sample visit today, so there is none on the real API.
+  const scribeVisit = SCRIBE_VISITS.find(({ mrn }) => mrn === appointment?.patient.mrn && dayjs(appointment.start_datetime).isSame(dayjs(), 'day'));
+  const scribe = useScribe(scribeVisit);
+  const [scribeOpen, setScribeOpen] = useState(false);
 
   if (appointmentQuery.isPending || note.isLoading || triage.isPending) {
     return <Box sx={{ p: 3 }}><CardSkeleton fields={8} /></Box>;
@@ -87,6 +94,9 @@ export default function ClinicVisitPage() {
 
   // Telehealth only. Join Call opens the meeting link in a new tab; the note stays open here.
   const isTelehealth = appointment.visit_mode === 'telehealth';
+  // The draft goes into the note on the clinician's word: the same people who may sign it.
+  const canScribe = Boolean(scribeVisit && note.template && !note.signed && canWrite && canLock && (signsAnyEncounter || appointment.provider.user === getSession()?.uuid));
+  const showsScribe = canScribe && scribeOpen;
 
   return (
     <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -103,9 +113,14 @@ export default function ClinicVisitPage() {
         {isTelehealth && (
           <JoinCallControl link={appointment.meeting_link} />
         )}
+        {canScribe && !scribeOpen && (
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="mic" size={18} />} onClick={() => setScribeOpen(true)}>
+            {scribe.listening ? 'AI scribe: recording' : 'AI scribe'}
+          </CustomButton>
+        )}
       </Box>
 
-      <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: `${LEFT_WIDTH}px minmax(0, 1fr) ${railOpen ? '336px' : '40px'}` }, gridTemplateRows: { xs: 'auto minmax(max(480px, calc(100dvh - 120px)), 1fr) auto', md: 'minmax(0, 1fr)' }, overflowY: { xs: 'auto', md: 'visible' } }}>
+      <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: `${LEFT_WIDTH}px minmax(0, 1fr) ${showsScribe ? '420px' : railOpen ? '336px' : '40px'}` }, gridTemplateRows: { xs: 'auto minmax(max(480px, calc(100dvh - 120px)), 1fr) auto', md: 'minmax(0, 1fr)' }, overflowY: { xs: 'auto', md: 'visible' } }}>
         {/* Below md the page scrolls, so the patient panel takes its full height rather than a clipped inner scroll. */}
         <Box sx={{ p: 1.5, overflowY: { md: 'auto' }, minHeight: { md: 0 }, backgroundColor: palette.solid.white, borderRight: { md: `1px solid ${palette.neutral['10']}` }, ...hiddenScrollbarSx }}>
           {patientQuery.isLoading ? <CardSkeleton fields={5} /> : <PatientCard patient={patient} providerName={appointment.provider.name} />}
@@ -191,6 +206,16 @@ export default function ClinicVisitPage() {
           )}
         </Box>
 
+        {showsScribe && scribeVisit ? (
+          <ScribePanel
+            visit={scribeVisit}
+            run={scribe}
+            onCopy={(field, insert) => addToNoteRef.current?.(field, insert) ?? false}
+            onClose={() => setScribeOpen(false)}
+            onSuccess={showSuccess}
+            onError={showError}
+          />
+        ) : (
         <ClinicalRail
           patientUuid={appointment.patient.uuid}
           appointmentUuid={appointment.uuid}
@@ -202,6 +227,7 @@ export default function ClinicVisitPage() {
           onSuccess={showSuccess}
           onWarning={showWarning}
         />
+        )}
       </Box>
       {snackbar}
     </Box>

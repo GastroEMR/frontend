@@ -1,4 +1,4 @@
-export { scheduleRoutes } from './routes';
+export { schedulePublicRoutes, scheduleRoutes } from './routes';
 /** The appointment-type master as picker options — also what the Settings
  *  availability screen narrows a block of hours with. */
 export { useAppointmentTypeOptions } from './data/use-schedule-options';

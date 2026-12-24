@@ -18,6 +18,8 @@ export interface OutreachState {
   /** Patients staff unticked. */
   off: Record<string, boolean>;
   emails: Record<EmailKey, Email>;
+  /** The agent has gone over the list since staff started this outreach. */
+  prepared: boolean;
   /** Empty until a person approves the batch. */
   approvedAt: string;
   /** The day the demo shows, as days after the approval. */
@@ -32,7 +34,7 @@ export interface OutreachState {
 }
 
 export const EMPTY_OUTREACH_STATE: OutreachState = {
-  type: '', off: {}, emails: CLINIC_EMAILS, approvedAt: '', day: 0, halted: false, calls: {}, closed: {}, taken: false,
+  type: '', off: {}, emails: CLINIC_EMAILS, prepared: false, approvedAt: '', day: 0, halted: false, calls: {}, closed: {}, taken: false,
 };
 
 /** The batch: whoever has a recall of the chosen type, with those recalls only. A patient with two recalls is one row, so gets one message. */

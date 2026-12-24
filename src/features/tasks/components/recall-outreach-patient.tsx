@@ -1,6 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import { CustomButton, MaterialSymbol } from '../../../components/common';
-import { AgentPill } from '../../referrals/components/referral-badges';
+import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import {
   agentBodySx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, headingSx, historySx, quietSx, textSx, titleSx,
@@ -16,7 +16,7 @@ export default function RecallOutreachPatient({ patient, run, onBack }: { patien
   const { state, set } = run;
   const now = progressOf(patient, state);
   const emails = now.events.filter(({ step }) => step === 'First email' || step === 'Second email').length;
-  const contactBy = patient.noEmail ? 'Phone. No email on file' : patient.bounced ? 'Phone. Email bounced' : 'Email';
+  const contactBy = patient.noEmail ? 'Phone. No email on file' : patient.bounced ? 'Phone. Email bounced' : patient.texts ? 'Email and text. Agreed to texts' : 'Email. Has not agreed to texts';
   const facts: [string, string][] = [
     ...patient.recalls.flatMap(({ ref, type, overdue }): [string, string][] => [[`Recall ${ref}`, type], ['Was due', shownDay(-overdue)]]),
     ['Provider', patient.recalls[0].provider],
@@ -31,6 +31,7 @@ export default function RecallOutreachPatient({ patient, run, onBack }: { patien
         <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to batch</CustomButton>
         <Typography component="h2" sx={titleSx}>{patient.name}</Typography>
         <Box component="span" sx={quietSx}>MRN {patient.mrn}</Box>
+        <Box sx={{ ml: 'auto', flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
       </Box>
       <Box sx={[agentBodySx, visitBodySx] as never}>
         <Box component="section" aria-label="Recall" sx={agentPanelSx}>
@@ -59,7 +60,7 @@ export default function RecallOutreachPatient({ patient, run, onBack }: { patien
                   : <div><CustomButton sx={buttonMd} onClick={() => set({ taken: true })}>Take the nurse task</CustomButton></div>}
               </>
             ) : null}
-            {now.status === 'call' || now.status === 'noanswer' ? (
+            {now.status === 'call' || now.status === 'noanswer' || (now.status === 'person' && state.taken) ? (
               <Box sx={boxSx}>
                 <Typography component="h4" sx={headingSx}>Log the call</Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>

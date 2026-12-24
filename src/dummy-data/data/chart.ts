@@ -1,5 +1,6 @@
 import { idOf, type Row } from '../fill';
 import { rowsOf, type DummyArea } from '../server';
+import { filedFaxes } from '../../features/referrals/hooks/use-fax-agent';
 import { at, author, day, icdRef, PATIENTS, pick, PROVIDERS, times } from './people';
 
 /** Every patient gets the same kinds of record, varied by who they are. */
@@ -25,6 +26,13 @@ const document = (i: number, who: number): Row => {
   const [name, document_type] = pick(DOCUMENTS, i + who);
   return { name, document_type, size_bytes: 184_320 + i * 20_480, content_type: 'application/pdf', original_name: `${name.toLowerCase().replaceAll(' ', '-')}.pdf` };
 };
+/** What the fax agent filed to this chart (`features/referrals/hooks/use-fax-agent.ts`), newest first, above the rest. */
+const faxDocuments = ({ uuid }: Record<string, string>): Row[] => filedFaxes()
+  .filter(({ mrn }) => PATIENTS.find((p) => p.uuid === uuid)?.mrn === mrn)
+  .map(({ id, type, from, by, received }) => ({
+    uuid: idOf(`filed fax ${id}`), name: `${type}, ${from} (fax)`, document_type: 'Referral', size_bytes: 412_672, content_type: 'application/pdf', original_name: 'fax.pdf',
+    created_by_name: `Fax agent, approved by ${by}`, created_at: received, updated_at: received,
+  }));
 const vitals: Make = (i, who) => ({
   recorded_on: day(-(i * 40 + 6)), recorded_time: '10:05:00', height_in: String(64 + (who % 8)), weight_lb: String(150 + who * 2 - i), bmi: (24 + (who % 7) * 0.8).toFixed(1),
   blood_pressure: `${118 + ((who + i) % 5) * 4}/${74 + (who % 4) * 2}`, pulse: 68 + ((who + i) % 9), temperature: '98.4', respiratory_rate: 16, pain_score: i % 3,
@@ -51,7 +59,7 @@ const LISTS: Record<string, (params: Record<string, string>) => Row[]> = {
   [`${CHART}/vitals/`]: records('vital', 4, vitals),
   [`${CHART}/notes/`]: records('note', 3, (i) => ({ text: pick(['Patient called to confirm the bowel prep instructions.', 'Prefers morning appointments.', 'Requested a copy of the last pathology report.'], i) })),
   [`${CHART}/alert-notes/`]: records('alert', 1, (_, who) => ({ text: pick(['Takes a blood thinner — confirm hold instructions before any procedure.', 'Needs a wheelchair on arrival.', 'Allergic to latex: use latex-free supplies.'], who), visible_at: 'Scheduling, Check-In, Encounter', priority: pick(['High', 'Medium'], who), is_active: true })),
-  [`${CHART}/documents/`]: records('document', 4, document),
+  [`${CHART}/documents/`]: (params) => [...faxDocuments(params), ...records('document', 4, document)(params)],
   [`${CHART}/flags/`]: records('flag', 1, (_, who) => ({ flag_uuid: idOf(`flag ${pick(['Fall risk', 'Anticoagulant', 'VIP'], who)}`), name: pick(['Fall risk', 'Anticoagulant', 'VIP'], who), color: pick(['#D92D20', '#B54708', '#0E9384'], who), description: '' })),
   [`${CHART}/lab-orders/`]: records('lab', 2, (i, who) => ({ name: pick(['Pre-procedure labs', 'IBD monitoring'], i), instructions: 'Fasting not required.', recorded_on: day(-(i * 40 + 6)), recorded_time: '10:20:00', tests: labTests(i, who), results: [] })),
   [`${CHART}/lab-results/`]: records('lab result', 1, (_, who) => ({ lab_name: 'Demo Reference Lab', recorded_on: day(-20), recorded_time: '14:00:00', reviewer: pick(PROVIDERS, who).uuid, reviewer_name: pick(PROVIDERS, who).name, note: 'Within normal limits.', document: { uuid: idOf(`lab file ${who}`), ...document(2, 0) } })),

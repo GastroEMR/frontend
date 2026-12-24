@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { Box, Typography, useMediaQuery, type Theme } from '@mui/material';
 import { CustomButton, DataTable, MaterialSymbol, PillTabs, type DataTableColumn } from '../../../components/common';
 import { formatDateTime } from '../../../lib/formatters';
-import { AgentPill } from '../../referrals/components/referral-badges';
+import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import { quietSx, textSx, titleSx } from '../../referrals/components/referral-fax-agent-styles';
 import { visitHeadSx } from '../../schedule/components/coverage-run-styles';
@@ -11,20 +12,31 @@ import { progressOf, type RecallOutreachRun } from '../hooks/use-recall-outreach
 import Figures from './recall-outreach-figures';
 import { linkSx, urgentSx } from './recall-outreach-styles';
 
+/** The simulated wait for the batch on another sample date. */
+const MOVE_MS = 900;
+
 const ORDER = Object.keys(OUTREACH_BADGE) as OutreachStatus[];
 
 function nextLine(day: number, halted: boolean): string {
-  if (halted) return 'You stopped this batch. No more emails go out. Call tasks stay open.';
+  if (halted) return 'You stopped this batch. No more emails or texts go out. Call tasks stay open.';
   if (day >= CALL_DAY) return 'All messages have gone out. Only the call tasks are left.';
   return day >= SECOND_EMAIL_DAY
     ? `Next: call tasks on ${shownDay(CALL_DAY)} for patients who have not booked.`
-    : `Next: second email on ${shownDay(SECOND_EMAIL_DAY)} to patients who have not booked.`;
+    : `Next: second email on ${shownDay(SECOND_EMAIL_DAY)} to patients who have not booked, with a text to those who agreed to texts.`;
 }
 
 /** An approved batch: who booked, who needs a person, and what goes out next. */
 export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: RecallOutreachRun; onOpen: (id: string) => void; onBack: () => void }) {
   const { state, set, batch } = run;
   const { day, halted } = state;
+  const [moving, setMoving] = useState<number>();
+  const moveTo = (next: number) => {
+    setMoving(next);
+    setTimeout(() => {
+      set({ day: next });
+      setMoving(undefined);
+    }, MOVE_MS);
+  };
   // On a phone the header alone fills the screen, so the batch scrolls as one instead of only its rows.
   const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up('md'));
   const rows = batch.contacted
@@ -56,6 +68,7 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
         ariaLabel="Outreach batch"
         columns={columns}
         rows={rows}
+        loading={moving !== undefined}
         getRowKey={({ patient }) => patient.id}
         onRowClick={({ patient }) => onOpen(patient.id)}
         tableLayout="fixed"
@@ -66,12 +79,13 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
             <Box sx={{ ...visitHeadSx, p: 0, borderBottom: 0 } as never}>
               <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to recalls</CustomButton>
               <Typography component="h2" sx={titleSx}>Outreach batch</Typography>
+              <TonePill tone="neutral" label="Simulated" />
               <Box component="span" sx={{ ...quietSx, flex: '1 1 260px' } as never}>You approved it on {formatDateTime(state.approvedAt)}</Box>
               {/* A stopped batch does not move on, so there is no later day to show. */}
               {halted ? null : (
                 <>
                   <Box component="span" sx={quietSx}>Sample date</Box>
-                  <PillTabs value={String(day)} options={SAMPLE_DAYS.map((offset) => ({ value: String(offset), label: shownDay(offset) }))} onChange={(value) => set({ day: Number(value) })} ariaLabel="Sample date" />
+                  <PillTabs value={String(moving ?? day)} options={SAMPLE_DAYS.map((offset) => ({ value: String(offset), label: shownDay(offset) }))} onChange={(value) => moveTo(Number(value))} ariaLabel="Sample date" />
                 </>
               )}
             </Box>
@@ -92,7 +106,7 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
               ]}
             />
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>
-              <Typography sx={{ ...textSx, flex: '1 1 300px' } as never}>{nextLine(day, halted)}</Typography>
+              <Typography sx={{ ...textSx, flex: '1 1 300px' } as never}>{moving === undefined ? nextLine(day, halted) : `Loading what the agent has done by ${shownDay(moving)}`}</Typography>
               {halted ? <CustomButton sx={buttonMd} onClick={() => set({ halted: false })}>Restart this batch</CustomButton> : null}
               {!halted && day < CALL_DAY ? <CustomButton variant="outline" sx={buttonMd} onClick={() => set({ halted: true })}>Stop this batch</CustomButton> : null}
             </Box>

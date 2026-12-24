@@ -10,6 +10,7 @@ Queues and panes
 - [referral-fax-pane.tsx:default], [referral-email-pane.tsx:default], [referral-sent-pane.tsx:default], [referral-sent-email.tsx:ReferralSentEmailPane]: the four centre panes.
 - [referral-fax-pane.tsx:PdfViewer], [referral-fax-pane.tsx:FaxDocument]: blob-loaded PDF viewer with paging, zoom, download and print; the fax wrapper shows a placeholder until the fax is stored.
 - [referral-fax-agent.tsx:default]: the Fax Intake Agent beside the fax it read. A design on the dummy data: approving changes this screen only.
+- [agent-working.tsx:default]: an agent at work, its steps ticked off on a timer, then `onDone`. Shared by the fax, insurance and recall outreach designs. Save the decision before showing it: leaving the screen stops the timer.
 - [referral-email-content.tsx:default]: email subject, text and attachments (PDFs open in the viewer, others download).
 - [referral-badges.tsx:TonePill], [referral-badges.tsx:StatPill]: status pill by tone and the STAT mark.
 

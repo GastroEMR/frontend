@@ -1,7 +1,9 @@
 import catalog from '../catalog.json';
 import { idOf, type Row } from '../fill';
 import type { DummyArea } from '../server';
-import { at, author, CODES, CPT, day, patientRef, PAYERS, pick, PROVIDERS, STAFF, times } from './people';
+import { SAMPLE_AI_AGENTS } from '../../features/settings/data/ai-agents';
+import { modeChanges } from '../../features/settings/hooks/use-ai-agents';
+import { at, author, CODES, CPT, day, ME, patientRef, PAYERS, pick, PROVIDERS, STAFF, times } from './people';
 
 const master = (kind: string, name: string, i: number, extra: Row): Row => ({
   uuid: idOf(`${kind} ${name}`), name, status: 1, status_display: 'Active', is_active: true, is_favorite: i < 2,
@@ -21,7 +23,8 @@ const flags = () => ([
 ] as const).map(([name, color], i): Row => ({ uuid: idOf(`flag ${name}`), name, color, description: `${name} — shown on the chart banner`, created_by_name: author(i), created_at: at(-90 + i), updated_at: at(-i - 1) }));
 
 /** A visit note's sections: these fields of the template catalogue, with the headings they print under. */
-const NOTE_FIELDS = catalog.templateFields.filter((f) => f.input_kind === 'narrative').slice(0, 6);
+const NOTE_KEYS = ['referring-physicians', 'chief-complaint', 'history-of-present-illness', 'review-of-systems', 'physical-exam', 'assessment'];
+const NOTE_FIELDS = catalog.templateFields.filter((f) => NOTE_KEYS.includes(f.key));
 export const templateSections = NOTE_FIELDS.map((f) => ({ field: f.key, title: f.label, value: '', props: {} }));
 export const TEMPLATES: Row[] = ([
   ['Office visit — new patient', 'visit'], ['Office visit — follow-up', 'visit'], ['Pre-procedure H&P', 'endoscopy'],
@@ -37,7 +40,23 @@ const MACROS: [string, string][] = [
   ['.polypfu', 'Pathology will be reviewed and the recall interval confirmed by letter.'],
 ];
 
-const EVENTS = ['chart.view', 'chart.update', 'auth.login', 'appointment.create', 'report.export', 'role.update'];
+const EVENTS = ['chart.view', 'chart.update', 'auth.login', 'appointment.create', 'report.export', 'role.update', 'agent.mode_change'];
+
+/**
+ * The agents in the audit log, each as a user of its own: what it did (`features/settings/data/ai-agents.ts`), and
+ * every change of how one runs made since the app opened. No patient is named, as on the agents' own page.
+ */
+const agentAudit = (): Row[] => [
+  ...modeChanges().map(({ at: timestamp, text }, i): Row => ({
+    uuid: idOf(`audit mode ${i} ${timestamp}`), timestamp, user: ME.uuid, user_name: ME.full_name, user_login: ME.email, role: ME.role,
+    event: 'agent.mode_change', category: 'admin', resource: 'AI agent', patient_name: '', mrn: '', outcome: 'success', source: 'Web', ip_address: '192.0.2.10', details: text,
+  })),
+  ...SAMPLE_AI_AGENTS.flatMap(({ id, name, activity = [] }) => activity.map(({ at: timestamp, text }, i): Row => ({
+    uuid: idOf(`audit agent ${id} ${i}`), timestamp, user: idOf(`agent ${id}`), user_name: `${name} agent`, user_login: 'AI agent, no sign-in', role: 'AI agent',
+    event: `agent.${id.replace('-', '_')}`, category: /^(Read|Asked|Checked)/.test(text) ? 'phi-read' : 'phi-write', resource: 'AI agent', patient_name: '', mrn: '',
+    outcome: 'success', source: 'Agent', ip_address: '', details: text,
+  }))),
+];
 
 export const settings: DummyArea = {
   lists: {
@@ -75,14 +94,14 @@ export const settings: DummyArea = {
     '/api/settings/documents/template-fields/': { rows: () => catalog.templateFields },
     '/api/settings/availability/forms/': { rows: () => TEMPLATES.map(({ uuid, name }) => ({ uuid, name })) },
     '/api/settings/audit/logs/': {
-      rows: () => times(36, (i) => {
+      rows: () => [...agentAudit(), ...times(36, (i) => {
         const user = pick(STAFF, i);
         return {
           uuid: idOf(`audit ${i}`), timestamp: at(-Math.floor(i / 5), `${String(16 - (i % 8)).padStart(2, '0')}:${10 + i}`), user: user.uuid, user_name: user.full_name, user_login: user.email,
           role: user.role, event: pick(EVENTS, i), category: pick(['phi-read', 'phi-write', 'auth', 'phi-write', 'export', 'admin'], i), resource: pick(['Patient chart', 'Patient chart', 'Session', 'Appointment', 'Report', 'Role'], i),
           patient_name: i % 6 < 2 ? patientRef(i).name : '', mrn: i % 6 < 2 ? patientRef(i).mrn : '', outcome: i % 11 === 7 ? 'failure' : 'success', source: 'Web', ip_address: '192.0.2.10', details: '',
         };
-      }),
+      })],
       date: 'timestamp',
     },
   },

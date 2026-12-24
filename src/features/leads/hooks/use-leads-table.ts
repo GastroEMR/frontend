@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { leadSource } from './use-screening';
 import type { ChangeEvent } from 'react';
 import dayjs, { type Dayjs } from '../../../lib/dayjs';
 import { keepPreviousData } from '@tanstack/react-query';
@@ -98,7 +99,7 @@ export function fromApi(row: ApiLead): Lead {
     dob: row.dob,
     phone: row.phone || null,
     email: row.email,
-    source: 'Website', // one channel today; the API carries no source field yet
+    source: leadSource(row.phone), // the API carries no source field yet
     submittedAt: row.created_at,
     status: row.status ?? 'new',
     rejection: blocks.rejection ?? undefined,

@@ -1,0 +1,86 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import dayjs from '../../../lib/dayjs';
+import { SAMPLE_SCRIBE_VISITS, type ScribeSection, type ScribeSentence, type ScribeVisit } from '../data/scribe-data';
+
+/** Compared inline so a build on the real API drops the sample: there is no scribe there to show. */
+export const SCRIBE_VISITS: ScribeVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_SCRIBE_VISITS : [];
+
+/** How long each line takes to appear: quicker than speech, so a demo does not wait for the whole visit. */
+const LINE_MS = 1500;
+
+/** What the clinician said about a sentence the agent was not sure of. */
+export type CheckAnswer = 'right' | 'out';
+
+interface ScribeState {
+  phase: 'consent' | 'refused' | 'recording' | 'draft';
+  /** How many lines were heard before it stopped. */
+  heard: number;
+  answers: Record<string, CheckAnswer | undefined>;
+  /** When the clinician recorded that the patient agreed. */
+  consentAt?: string;
+}
+
+const FRESH: ScribeState = { phase: 'consent', heard: 0, answers: {} };
+
+/** Only what was heard in full: a recording stopped early drafts nothing from what came after. */
+export const heardOnly = (sentences: ScribeSentence[], heard: number) => sentences.filter(({ from }) => from.every((line) => line < heard));
+
+export const draftOf = ({ sections }: ScribeVisit, heard: number): ScribeSection[] => sections
+  .map((section) => ({ ...section, sentences: heardOnly(section.sentences, heard) }))
+  .filter(({ sentences }) => sentences.length);
+
+/** The lines a section puts into the note, or nothing while a sentence in it still needs the clinician. */
+export function linesToCopy({ sentences }: ScribeSection, answers: ScribeState['answers']): string[] | undefined {
+  if (sentences.some(({ id, check }) => check && !answers[id])) return undefined;
+  return sentences.filter(({ id }) => answers[id] !== 'out').map(({ text }) => text);
+}
+
+// Kept while the app is open, so leaving the note does not lose the draft. A refresh starts over.
+let kept: Record<string, ScribeState | undefined> = {};
+
+/** The scribe of one visit. Leaving the page stops the recording; what was heard stays. */
+export function useScribe(visit?: ScribeVisit) {
+  const [all, setAll] = useState(kept);
+  const [listening, setListening] = useState(false);
+  // The microphone dropped out: what follows is not heard until the clinician starts it again.
+  const [lost, setLost] = useState(false);
+  // For this opening of the note only: an unsaved note loses what was copied into it.
+  const [copied, setCopied] = useState<string[]>([]);
+  const state = (visit && all[visit.mrn]) ?? FRESH;
+  const { heard } = state;
+  const total = visit?.lines.length ?? 0;
+
+  const set = (change: Partial<ScribeState>) => {
+    if (!visit) return;
+    kept = { ...kept, [visit.mrn]: { ...(kept[visit.mrn] ?? FRESH), ...change } };
+    setAll(kept);
+  };
+  const hear = useEffectEvent(() => {
+    set({ heard: heard + 1 });
+    if (heard + 1 >= total) setListening(false);
+  });
+  useEffect(() => {
+    if (!listening) return;
+    const timer = setTimeout(() => hear(), LINE_MS);
+    return () => clearTimeout(timer);
+  }, [listening, heard]);
+
+  return {
+    ...state,
+    listening,
+    lost,
+    copied,
+    ended: heard >= total,
+    record: () => { set({ phase: 'recording', consentAt: state.consentAt ?? dayjs().toISOString() }); setLost(false); setListening(true); },
+    lose: () => { setListening(false); setLost(true); },
+    pause: () => setListening(false),
+    stop: () => { setListening(false); setLost(false); set({ phase: 'draft' }); },
+    /** The patient said no, before or during: nothing that was heard is kept. */
+    refuse: () => { setListening(false); setLost(false); set({ ...FRESH, phase: 'refused' }); },
+    askAgain: () => { setCopied([]); set(FRESH); },
+    answer: (id: string, answer?: CheckAnswer) => set({ answers: { ...state.answers, [id]: answer } }),
+    markCopied: (field: string) => setCopied((fields) => [...fields, field]),
+  };
+}
+
+export type ScribeRun = ReturnType<typeof useScribe>;

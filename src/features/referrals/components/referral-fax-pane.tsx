@@ -287,9 +287,9 @@ export default function ReferralFaxPane({
 
   const stored = isStored(fax);
   const badge = faxBadge(fax);
-  const names = faxPatientNames(fax);
   const agentFax = agent.find(fax);
   const agentState = agent.status(fax);
+  const names = agentState === 'working' ? [] : faxPatientNames(fax);
   // Filed by the agent: processing or rejecting it again would file it twice.
   const agentFiled = agentState === 'done' || agentState === 'part';
   const undecided = fax.patients.some((entry) => !isDecided(entry));
@@ -319,7 +319,7 @@ export default function ReferralFaxPane({
         void actions.markRead(fax.uuid, false).catch((e) => onError(describeApiError(e, 'Could not mark the fax unread.'))),
       ),
     },
-    { id: 'reject', label: 'Reject referral', disabled: !stored || !undecided || agentFiled, act: close(() => setRejecting(true)), destructive: true },
+    { id: 'reject', label: agentFax && agentFax.type !== 'New patient referral' ? 'Reject fax' : 'Reject referral', disabled: !stored || !undecided || agentFiled, act: close(() => setRejecting(true)), destructive: true },
   ];
 
   return (

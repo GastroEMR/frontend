@@ -72,6 +72,8 @@ export interface CoverageVisit {
   stop?: { title: string; text: string; action: string; done: string };
   /** Approved before the demo started. */
   approvedBy?: string;
+  /** What the plan answers when it is asked again, when that differs: the figures, and the facts they replace by label. */
+  recheck?: { benefits: Benefits; facts: [label: string, value: string][] };
 }
 
 /**
@@ -118,6 +120,8 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       ['Coinsurance', '20%'], ['Copay', '$40 per visit'], ['Yearly maximum left', '$2,750 of $5,000'], ...NOT_NEEDED,
     ],
     benefits: { deductible: 120, coinsurance: 20, copay: 40, yearlyMax: 2750 },
+    // Another claim reached the plan since the morning run, so the deductible is now met.
+    recheck: { benefits: { deductible: 0, coinsurance: 20, copay: 40, yearlyMax: 2630 }, facts: [['Deductible left', '$0 of $1,000'], ['Yearly maximum left', '$2,630 of $5,000']] },
     lines: [
       { name: 'Upper endoscopy, exam only', code: '43235', price: 280, plain: 'Exam only' },
       { name: 'Upper endoscopy with tissue sample', code: '43239', price: 330, plain: 'If the doctor takes a tissue sample' },
@@ -179,8 +183,8 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
     facts: [['Coverage', 'Not known yet'], ['Plan on file', 'Blue Horizon Health PPO'], ['Member ID', 'BHH5510728']],
     stop: {
       title: 'The payer has not answered yet.',
-      text: 'This does not mean the patient is not covered. The agent asks again at noon and prepares the estimate when the reply arrives.',
-      action: 'Ask again now', done: 'Asked again. Still waiting for the payer',
+      text: 'This does not mean the patient is not covered. The agent asks again every two hours and prepares the estimate when the reply arrives.',
+      action: 'Ask again now', done: 'Asked again, and still no answer. Billing has a task to call the payer today if nothing arrives',
     },
     desk: 'The payer has not answered. This does not mean the patient is not covered.',
   },

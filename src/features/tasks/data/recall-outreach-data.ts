@@ -43,6 +43,8 @@ export interface OutreachPatient {
   name: string;
   recalls: OutreachRecall[];
   noEmail?: boolean;
+  /** Agreed to text messages, so the second step also sends one. */
+  texts?: boolean;
   bounced?: boolean;
   /** Why the agent does not contact this patient. `booked`: the recall can be closed right here. */
   leftOut?: { why: string; booked?: boolean };
@@ -76,6 +78,8 @@ const [BENNETT, REED, NAIR] = ['Olivia Bennett, MD', 'Marcus Reed, MD', 'Priya N
 
 const FIRST: OutreachEvent = { day: 0, text: 'First email sent', step: 'First email' };
 const SECOND: OutreachEvent = { day: SECOND_EMAIL_DAY, time: '09:00', text: 'Second email sent', step: 'Second email' };
+/** Goes with the second email, only to a patient who agreed to texts. */
+const TEXT: OutreachEvent = { day: SECOND_EMAIL_DAY, time: '09:00', text: 'Text sent. The patient agreed to texts' };
 const SENT: OutreachStage = {
   from: 0, status: 'sent', latest: 'First email sent', title: 'First email sent.', text: `If the patient has not booked, the second email goes out on ${shownDay(SECOND_EMAIL_DAY)}.`,
 };
@@ -87,11 +91,11 @@ const booking = (day: number, time: string, visit: number, who: string, text: st
   stage: { from: day, status: 'booked', latest: `Visit on ${shownDay(visit)}`, title: `Booked for ${shownDay(visit)}.`, text },
 });
 
-const nadia = booking(8, '08:40', weekday(12), 'Nurse called the patient and', 'A nurse called the patient. The recall is closed.', 'Call');
+const nadia = booking(weekday(8), '08:40', weekday(12), 'Nurse called the patient and', 'A nurse called the patient. The recall is closed.', 'Call');
 const henry = booking(weekday(12), '10:15', weekday(29), 'Front desk called and', 'The recall is closed.', 'Call');
 const george = booking(weekday(1), '11:20', weekday(21), 'Front desk', 'The recall is closed and the second email was not sent.');
 const edward = booking(weekday(3), '14:40', weekday(27), 'Front desk', 'The recall is closed and the second email was not sent.');
-const aisha = booking(SECOND_EMAIL_DAY, '15:10', weekday(19), 'Front desk', 'The recall is closed. No call is needed.');
+const aisha = booking(weekday(SECOND_EMAIL_DAY), '15:10', weekday(19), 'Front desk', 'The recall is closed. No call is needed.');
 
 export const SAMPLE_OUTREACH: OutreachPatient[] = [
   {
@@ -141,18 +145,18 @@ export const SAMPLE_OUTREACH: OutreachPatient[] = [
     leftOut: { why: 'Declined care reminders' }, events: [], stages: [],
   },
   {
-    id: 'isaac', mrn: '10290', name: 'Isaac Thornton',
+    id: 'isaac', mrn: '10290', name: 'Isaac Thornton', texts: true,
     recalls: [{ ref: 'R-497', type: BARRETT, provider: REED, overdue: 48 }, { ref: 'R-498', type: AVERAGE, provider: REED, overdue: 48 }],
-    events: [FIRST, SECOND, { day: CALL_DAY, time: '09:00', text: 'No reply to two emails. Call task created for the front desk', step: 'Call' }],
+    events: [FIRST, SECOND, TEXT, { day: CALL_DAY, time: '09:00', text: 'No reply to two emails and a text. Call task created for the front desk', step: 'Call' }],
     stages: [
       SENT,
-      { from: SECOND_EMAIL_DAY, status: 'waiting', latest: `Second email sent on ${shownDay(SECOND_EMAIL_DAY)}`, title: 'No reply yet.', text: `If the patient has not booked by ${shownDay(CALL_DAY)}, the agent creates a call task for the front desk. The two recalls share one message.` },
-      { from: CALL_DAY, status: 'call', latest: 'No reply to two emails', title: 'Two emails and no reply, so someone needs to call.', text: 'Call (555) 555-0117. The two recalls can be booked in one call.' },
+      { from: SECOND_EMAIL_DAY, status: 'waiting', latest: `Second email and a text sent on ${shownDay(SECOND_EMAIL_DAY)}`, title: 'No reply yet.', text: `If the patient has not booked by ${shownDay(CALL_DAY)}, the agent creates a call task for the front desk. The two recalls share one message.` },
+      { from: CALL_DAY, status: 'call', latest: 'No reply to two emails and a text', title: 'Two emails, a text and no reply, so someone needs to call.', text: 'Call (555) 555-0117. The two recalls can be booked in one call.' },
     ],
   },
   {
-    id: 'aisha', mrn: '10339', name: 'Aisha Rahman', recalls: [{ ref: 'R-502', type: IBD, provider: BENNETT, overdue: 35 }],
-    events: [FIRST, SECOND, ...aisha.events], stages: [SENT, aisha.stage],
+    id: 'aisha', mrn: '10339', name: 'Aisha Rahman', texts: true, recalls: [{ ref: 'R-502', type: IBD, provider: BENNETT, overdue: 35 }],
+    events: [FIRST, SECOND, TEXT, ...aisha.events], stages: [SENT, aisha.stage],
   },
   {
     id: 'rosa', mrn: '10381', name: 'Rosa Delgado', recalls: [{ ref: 'R-505', type: AVERAGE, provider: REED, overdue: 29 }],
@@ -178,6 +182,9 @@ export const LEAVE_OUT_RULES = [
   'No email and no phone on file',
   'Inactive or deceased',
 ];
+
+/** Sample wording. It names no visit, and every text says how to stop them. */
+export const CLINIC_TEXT = 'GastroEMR Main Clinic: it is time to schedule your next visit. Call (555) 555-0100. Reply STOP to end texts.';
 
 export const FIRST_NAME = '[first name]';
 export type EmailKey = 'first' | 'second';

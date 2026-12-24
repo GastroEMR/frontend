@@ -17,7 +17,7 @@ import { patientsRoutes } from './features/patients'
 import { profileRoutes } from './features/profile'
 import { referralsRoutes } from './features/referrals'
 import { reportsRoutes } from './features/reports'
-import { scheduleRoutes } from './features/schedule'
+import { schedulePublicRoutes, scheduleRoutes } from './features/schedule'
 import { settingsRoutes } from './features/settings'
 import { tasksRoutes } from './features/tasks'
 
@@ -64,6 +64,9 @@ function App() {
 
       {/* Public lead registration — the clinic website's form */}
       {leadsPublicRoutes}
+
+      {/* The patient's own check-in and procedure time: designs on the dummy data */}
+      {schedulePublicRoutes}
 
       {/*
         Two portals behind one login. `ProtectedRoute` takes the portal it

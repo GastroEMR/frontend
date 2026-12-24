@@ -97,6 +97,6 @@ export const settingsCards: SettingsCard[] = [
   },
   // A design on sample data: the card is not there in a build on the real API, which has no agents.
   ...(import.meta.env.VITE_USE_DUMMY_DATA === 'true'
-    ? [{ id: 'ai-agents', title: 'AI Agents', icon: AutoAwesomeOutlinedIcon, items: [{ label: 'Manage Agents', to: '/settings/ai-agents/manage' }] }]
+    ? [{ id: 'ai-agents', title: 'AI Agents', icon: AutoAwesomeOutlinedIcon, items: [{ label: 'Manage Agents', to: '/settings/ai-agents/manage' }, { label: 'Estimate Rules', to: '/settings/ai-agents/estimate-rules' }] }]
     : []),
 ];

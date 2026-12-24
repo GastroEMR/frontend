@@ -8,6 +8,7 @@ import { PROVIDER_TAB_ID_DEFAULT } from './constants/provider-constants/provider
 // Each page is its own chunk, loaded on first visit — see `Suspense` in the shell.
 // A design on sample data (`data/ai-agents.ts`): dropped, page and route, from a build on the real API.
 const AiAgentsPage = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? lazy(() => import('./pages/ai-agents-page')) : null;
+const EstimateRulesPage = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? lazy(() => import('./pages/estimate-rules-page')) : null;
 const AppointmentAvailabilityPage = lazy(() => import('./pages/appointment-availability-page'));
 const NoteTemplateBuilderPage = lazy(() => import('./pages/note-template-builder-page'));
 const NoteTemplatesPage = lazy(() => import('./pages/note-templates-page'));
@@ -120,6 +121,7 @@ export const settingsRoutes = [
     path="/settings/time-clock/report"
     element={<Navigate to="/reports/time" replace />}
   />,
+  ...(EstimateRulesPage ? [<Route key="settings-estimate-rules" path="/settings/ai-agents/estimate-rules" element={<EstimateRulesPage />} />] : []),
   ...(AiAgentsPage ? [<Route key="settings-ai-agents" path="/settings/ai-agents/manage?" element={<AiAgentsPage />} />] : []),
   <Route
     key="settings-section"

@@ -1,4 +1,6 @@
 import dayjs from '../../lib/dayjs';
+import { SAMPLE_VOICEMAILS } from '../../features/communication/data/voicemail-data';
+import { bookedSlotOf, SAMPLE_ORDERS } from '../../features/schedule/data/procedure-orders-data';
 import { SAMPLE_OUTREACH } from '../../features/tasks/data/recall-outreach-data';
 import { find, idOf, remember, type Row } from '../fill';
 import { rowsOf, type DummyArea, type Handler } from '../server';
@@ -28,6 +30,15 @@ const taskRows = () => times(24, (i): Row => {
     assigned_to: userRef(i % 3 === 0 ? 0 : i), assigned_role: null, location: locationRef(i), created_by: userRef(i + 2), start_date: day(-i % 7), due_date: day(due), completed_at: status === 'completed' ? at(-1, '14:00') : null, created_at: at(-i, '09:30'), updated_at: at(-i, '09:30'),
   };
 });
+
+/** Tasks the agents opened before the demo started, so their screens and this list agree. */
+const agentRows = (): Row[] => [
+  ...SAMPLE_ORDERS.flatMap((order): [string, string, number | null, string][] => (order.task ? [[order.task, 'Procedure scheduling agent', PATIENTS.findIndex((row) => row.mrn === order.mrn), bookedSlotOf(order) ? 'clinical' : 'general']] : [])),
+  ...SAMPLE_VOICEMAILS.flatMap((message): [string, string, number | null, string][] => (message.action === 'task' || message.failed ? [[`Call back ${message.name || message.phone}: ${message.reason}`, 'Voicemail agent', null, 'general']] : [])),
+].map(([subject, agent, patient, task_type], n): Row => ({
+  uuid: idOf(`agent task ${n}`), reference: `T-${1041 + n}`, subject, message: `${subject}. Opened by the ${agent.toLowerCase()}.`, task_type, priority: 'medium', status: 'open', display_status: 'open', patient: patient === null ? null : patientRef(patient),
+  assigned_to: null, assigned_role: null, location: locationRef(0), created_by: { uuid: idOf(agent), full_name: agent, avatar_url: '' }, start_date: day(0), due_date: day(1), completed_at: null, created_at: at(0, '07:30'), updated_at: at(0, '07:30'),
+}));
 
 /** The recall outreach agent's overdue list (`features/tasks/data/recall-outreach-data.ts`), so the table and the agent agree. */
 const overdueRows = () => SAMPLE_OUTREACH.flatMap((sample) => sample.recalls.map((recall, n): Row => {
@@ -78,7 +89,7 @@ const move = (status: string, extra: () => Row = () => ({})): Handler => ({ para
 export const tasks: DummyArea = {
   lists: {
     [TASKS]: {
-      rows: taskRows,
+      rows: () => [...agentRows(), ...taskRows()],
       match: (row, name, values) => {
         if (name === 'mine') return (row.assigned_to as Row | null)?.uuid === ME.uuid;
         if (name === 'sent_by_me') return (row.created_by as Row).uuid === ME.uuid;

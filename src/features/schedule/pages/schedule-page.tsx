@@ -27,6 +27,8 @@ import ScheduleCalendarSkeleton from '../components/schedule-calendar-skeleton';
 import ScheduleHeader from '../components/schedule-header';
 import SchedulePrintSheet from '../components/schedule-print-sheet';
 import CoverageRunPanel from '../components/coverage-run-panel';
+import ProcedureOrdersPanel from '../components/procedure-orders-panel';
+import SelfCheckInPanel from '../components/self-check-in-panel';
 import WaitlistPanel from '../components/waitlist-panel';
 import WaitlistPickDialog from '../components/waitlist-pick-dialog';
 import { CARE_TYPE_OPTIONS, FILTER_PANEL_WIDTH, MODE_OPTIONS } from '../constants/filter-options';
@@ -37,6 +39,8 @@ import { useEncountersTable } from '../hooks/use-encounters-table';
 import { useSchedulePrintRows } from '../hooks/use-schedule-print-rows';
 import { useWaitlist, waitlistPrefill } from '../hooks/use-waitlist';
 import { HAS_COVERAGE_RUN } from '../hooks/use-coverage-run';
+import { HAS_PROCEDURE_ORDERS } from '../hooks/use-procedure-orders';
+import { HAS_SELF_CHECK_IN } from '../hooks/use-self-check-in';
 import { useStartVisit } from '../hooks/use-start-encounter';
 import type { AppointmentRow, ScheduleTab } from '../types';
 
@@ -45,7 +49,9 @@ const TABS: [ScheduleTab, string[]][] = [
   ['appointments', ['schedule.view_calendar', 'schedule.book_appointment']],
   ['encounters', ['schedule.view_encounters']],
   ['waitlist', ['schedule.view_waitlist']],
+  ...(HAS_PROCEDURE_ORDERS ? [['procedures', ['schedule.book_appointment']] as [ScheduleTab, string[]]] : []),
   ...(HAS_COVERAGE_RUN ? [['coverage', ['schedule.run_eligibility_check']] as [ScheduleTab, string[]]] : []),
+  ...(HAS_SELF_CHECK_IN ? [['self-check-in', ['schedule.complete_checkin']] as [ScheduleTab, string[]]] : []),
 ];
 
 /**
@@ -144,8 +150,8 @@ export default function SchedulePage() {
       onClose={closeFilters}
     />
   );
-  // The coverage run has its own views and no rail.
-  const hasFilters = tab !== 'coverage';
+  // The agents' tabs have their own views and no rail.
+  const hasFilters = !['coverage', 'self-check-in', 'procedures'].includes(tab);
   const activeFilterCount =
     tab === 'waitlist' ? waitlist.activeFilterCount : tab === 'encounters' ? encounters.activeFilterCount : page.activeFilterCount;
 
@@ -185,6 +191,10 @@ export default function SchedulePage() {
         <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {tab === 'coverage' ? (
             <CoverageRunPanel searchTerm={page.searchTerm} onSuccess={showSuccess} />
+          ) : tab === 'procedures' ? (
+            <ProcedureOrdersPanel searchTerm={page.searchTerm} onSuccess={showSuccess} />
+          ) : tab === 'self-check-in' ? (
+            <SelfCheckInPanel searchTerm={page.searchTerm} onSuccess={showSuccess} />
           ) : tab === 'waitlist' ? (
             <WaitlistPanel waitlist={waitlist} searchTerm={page.searchTerm} onError={showError} onSuccess={showSuccess} />
           ) : tab === 'encounters' ? (

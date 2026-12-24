@@ -173,6 +173,7 @@ function Estimate({ visit }: { visit: NonNullable<typeof ESTIMATE> }) {
   return (
     <Box sx={{ display: 'grid', gap: 2, maxWidth: 560 }}>
       <PatientEstimate visit={visit} state={EMPTY_COVERAGE_STATE} />
+      <Typography sx={{ fontSize: 12, color: palette.text.secondary }}>Simulated: a sample estimate. No insurer was asked.</Typography>
       <Box><CustomButton onClick={() => navigate('/patient/messages')}>Ask a question about this</CustomButton></Box>
     </Box>
   );

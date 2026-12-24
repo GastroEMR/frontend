@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { PillTabs, type PillTabOption } from '../../../components/common/pill-ta
 import { palette } from '../../../theme/palette';
 import { NAVBAR_HEIGHT } from '../../navbar';
 import PermissionGate from '../../auth/components/permission-gate';
+import CommunicationSections from '../components/communication-sections';
 import ChatList from '../components/chat-list';
 import ChatConversation from '../components/chat-conversation';
 import NewChatPopover from '../components/new-chat-popover';
@@ -680,7 +681,7 @@ export default function ChatPage() {
     <Box sx={{ height: `calc(100dvh - ${NAVBAR_HEIGHT}px)`, display: 'flex', flexDirection: 'column', minHeight: 0, px: { xs: 2, sm: 4 }, py: { xs: 2, sm: 3 }, ...HIDDEN_SCROLLBARS }}>
       {/* Page header (like other pages) */}
       <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 2 }}>
-        <Typography sx={{ fontSize: 22, fontWeight: 600, color: palette.text.primary }}>Chat</Typography>
+        <CommunicationSections value="chat" />
         {/* Phones: the tabs drop to their own full-width row under title + button. */}
         <Box sx={{ order: { xs: 1, sm: 0 }, flexBasis: { xs: '100%', sm: 'auto' }, overflowX: 'auto' }}>
           <PillTabs value={tab} ariaLabel="Chat audience" onChange={setTab} options={TABS} />
