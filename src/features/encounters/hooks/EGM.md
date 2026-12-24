@@ -17,7 +17,7 @@ React hooks wrapping the generated SDK (TanStack Query) for the encounter featur
 - [use-rail-medications.ts:toTriageMedications], [use-rail-medications.ts:saveTriageMedications], [use-rail-medications.ts:useRefreshMedications].
 - [use-pdf-actions.ts:usePdfActions] Print/View/Download runner; [use-pdf-actions.ts:useSheetJob]; [use-pdf-actions.ts:pdfFileName]; type [use-pdf-actions.ts:PdfAction].
 - [use-go-back.ts:useGoBack] returns a Back handler.
-- [use-scribe.ts:useScribe], [use-scribe.ts:draftOf], [use-scribe.ts:linesToCopy], [use-scribe.ts:SCRIBE_VISITS] the AI scribe's design, on the dummy data only.
+- [use-scribe.ts:useScribe], [use-scribe.ts:draftOf], [use-scribe.ts:linesToCopy], [use-scribe.ts:SCRIBE_VISITS], [use-scribe.ts:scribeVisitFor] the AI scribe's design, on the dummy data only: every clinic visit plays the one sample conversation, and a visit that already has a note opens on the finished draft.
 
 ## Invariants
 - Opening is idempotent and the encounter is opened once per appointment [use-encounter.ts:useEncounter].

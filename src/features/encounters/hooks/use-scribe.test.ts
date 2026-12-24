@@ -4,7 +4,7 @@ import { templateSections } from '../../../dummy-data/data/settings';
 import { register } from '../../../dummy-data/server';
 import dayjs from '../../../lib/dayjs';
 import { SAMPLE_SCRIBE_VISITS } from '../data/scribe-data';
-import { draftOf, linesToCopy, SCRIBE_VISITS } from './use-scribe';
+import { draftOf, linesToCopy, SCRIBE_VISITS, scribeVisitFor } from './use-scribe';
 
 const [visit] = SAMPLE_SCRIBE_VISITS;
 const all = visit.lines.length;
@@ -13,6 +13,7 @@ const section = (field: string, heard = all) => draftOf(visit, heard).find((row)
 describe('AI scribe design', () => {
   it('is not there without the dummy data', () => {
     expect(SCRIBE_VISITS).toEqual([]);
+    expect(scribeVisitFor('10325', 'Hannah Fitzgerald')).toBeUndefined();
   });
 
   it("belongs to a clinic visit that is ready to start on today's dummy schedule", () => {

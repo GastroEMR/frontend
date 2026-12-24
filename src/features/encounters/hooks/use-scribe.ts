@@ -5,6 +5,15 @@ import { SAMPLE_SCRIBE_VISITS, type ScribeSection, type ScribeSentence, type Scr
 /** Compared inline so a build on the real API drops the sample: there is no scribe there to show. */
 export const SCRIBE_VISITS: ScribeVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_SCRIBE_VISITS : [];
 
+/** The design has one conversation, so every clinic visit plays it with its own patient's name. */
+export function scribeVisitFor(mrn: string, name: string): ScribeVisit | undefined {
+  const [sample] = SCRIBE_VISITS;
+  if (!sample) return undefined;
+  const [sampleFirst] = sample.patient.split(' ');
+  const [first] = name.split(' ');
+  return { ...sample, mrn, patient: name, lines: sample.lines.map((line) => ({ ...line, text: line.text.replace(sampleFirst, first) })) };
+}
+
 /** How long each line takes to appear: quicker than speech, so a demo does not wait for the whole visit. */
 const LINE_MS = 1500;
 
@@ -38,21 +47,25 @@ export function linesToCopy({ sentences }: ScribeSection, answers: ScribeState['
 // Kept while the app is open, so leaving the note does not lose the draft. A refresh starts over.
 let kept: Record<string, ScribeState | undefined> = {};
 
-/** The scribe of one visit. Leaving the page stops the recording; what was heard stays. */
-export function useScribe(visit?: ScribeVisit) {
+/**
+ * The scribe of one visit. Leaving the page stops the recording; what was heard stays.
+ * `draftedAt`: a sample encounter that already has a note opens on the finished draft, consent recorded at that time.
+ */
+export function useScribe(visit?: ScribeVisit, draftedAt?: string) {
   const [all, setAll] = useState(kept);
   const [listening, setListening] = useState(false);
   // The microphone dropped out: what follows is not heard until the clinician starts it again.
   const [lost, setLost] = useState(false);
   // For this opening of the note only: an unsaved note loses what was copied into it.
   const [copied, setCopied] = useState<string[]>([]);
-  const state = (visit && all[visit.mrn]) ?? FRESH;
-  const { heard } = state;
   const total = visit?.lines.length ?? 0;
+  const first: ScribeState = draftedAt ? { phase: 'draft', heard: total, answers: {}, consentAt: draftedAt } : FRESH;
+  const state = (visit && all[visit.mrn]) ?? first;
+  const { heard } = state;
 
   const set = (change: Partial<ScribeState>) => {
     if (!visit) return;
-    kept = { ...kept, [visit.mrn]: { ...(kept[visit.mrn] ?? FRESH), ...change } };
+    kept = { ...kept, [visit.mrn]: { ...(kept[visit.mrn] ?? first), ...change } };
     setAll(kept);
   };
   const hear = useEffectEvent(() => {

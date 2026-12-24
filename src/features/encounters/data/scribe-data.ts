@@ -1,6 +1,6 @@
 /**
- * The AI Scribe as a design: one visit of today's dummy schedule (`dummy-data/data/schedule.ts`) with a made-up
- * conversation and the draft written from it. Nothing records, listens or writes behind it, so it shows only on the
+ * The AI Scribe as a design: one made-up conversation and the draft written from it, played on every clinic visit of
+ * the dummy data with that visit's patient (`hooks/use-scribe.ts:scribeVisitFor`). Nothing records, listens or writes behind it, so it shows only on the
  * dummy data and is dropped from every build that uses the real API.
  */
 

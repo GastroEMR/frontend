@@ -6,7 +6,7 @@ import { useSnackbar } from '../../../hooks/use-snackbar';
 import { apiErrorCode, describeApiError } from '../../../lib/api-error';
 import { msg } from '../../../lib/field-schemas';
 import { useGoBack } from '../hooks/use-go-back';
-import { SCRIBE_VISITS, useScribe } from '../hooks/use-scribe';
+import { scribeVisitFor, useScribe } from '../hooks/use-scribe';
 import { useVisitCoding } from '../hooks/use-visit-coding';
 import { useVisitNote } from '../hooks/use-visit-note';
 import { usePatientsRetrieve, usePatientsVitalsList } from '../../../sdk/patients';
@@ -36,7 +36,6 @@ import { getSession } from '../../auth/auth-storage';
 import { useCan } from '../../auth/hooks/use-permissions';
 import { visitFacts, visitSeeds } from '../data/visit-facts';
 import AccessDenied from '../../auth/components/access-denied';
-import dayjs from '../../../lib/dayjs';
 import { DATE_FORMAT } from '../../../lib/formatters';
 
 const LEFT_WIDTH = 300;
@@ -77,9 +76,10 @@ export default function ClinicVisitPage() {
   const canWrite = useCan('encounters.create_visit_note');
   // Same cache as the Coding card: its autosave keeps `missing` current, so Save & Sign can stop short of the dialog.
   const coding = useVisitCoding(uuid);
-  // The AI scribe: a design with one sample visit today, so there is none on the real API.
-  const scribeVisit = SCRIBE_VISITS.find(({ mrn }) => mrn === appointment?.patient.mrn && dayjs(appointment.start_datetime).isSame(dayjs(), 'day'));
-  const scribe = useScribe(scribeVisit);
+  // The AI scribe: a design on every clinic visit of the dummy data, so there is none on the real API.
+  const scribeVisit = appointment ? scribeVisitFor(appointment.patient.mrn, appointment.patient.name) : undefined;
+  // A sample encounter that already has a note shows what the scribe drafted; a visit just started asks for consent first.
+  const scribe = useScribe(scribeVisit, appointment?.visit_note_status ? appointment.start_datetime : undefined);
   const [scribeOpen, setScribeOpen] = useState(false);
 
   if (appointmentQuery.isPending || note.isLoading || triage.isPending) {
