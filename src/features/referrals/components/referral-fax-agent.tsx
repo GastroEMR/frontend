@@ -366,7 +366,7 @@ export default function ReferralFaxAgent({
           ) : null}
           {fax.patients.length > 1 && own && !opening ? (
             <Box sx={agentHeadSx}>
-              <Box component="span" sx={quietSx}>{fax.patients.length} patients in this fax. Approve each one separately.</Box>
+              <Box component="span" sx={quietSx}>{fax.patients.length} patients in this fax. {fax.patients.every(({ id }) => agent.state.alone[id]) ? 'The agent filed each one on its own.' : 'Approve each one separately.'}</Box>
               <PillTabs
                 value={open}
                 options={fax.patients.map(({ id, name }) => ({ value: id, label: name }))}

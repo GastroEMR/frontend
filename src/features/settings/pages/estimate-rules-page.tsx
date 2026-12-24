@@ -103,7 +103,7 @@ export default function EstimateRulesPage() {
             </Box>
           </Section>
 
-          <Section title="Codes not billed together" why="Only one code of a pair is billed for a visit. The estimate shows both as a range, never their sum.">
+          <Section title="Codes not billed together" why="Only one code of a pair is billed for a visit. The estimate shows a range, not the two added up.">
             {rules.pairs.map((pair, i) => (
               <Box key={pair.id} sx={rowSx}>
                 {(['first', 'second'] as const).map((side) => (
@@ -120,7 +120,7 @@ export default function EstimateRulesPage() {
           </Section>
 
           <Section title="Copay" why="Plans name several copays. The agent uses the one chosen here for each kind of visit.">
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 1.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 1.5 }}>
               {VISIT_KINDS.map((kind) => (
                 <Box key={kind}>
                   <CustomLabel label={kind} />
@@ -136,9 +136,16 @@ export default function EstimateRulesPage() {
           </Section>
 
           <Section title="Warnings that stop an estimate" why="With one of these open, the estimate is not sent and goes to a person. The first three always stop it: a missing number is never read as $0.">
-            <Box sx={{ display: 'grid', gap: 0.5 }}>
-              {WARNINGS.map((warning) => (
-                <CustomCheckbox key={warning.id} label={warning.label} supportingText={'always' in warning ? 'Always stops the estimate' : undefined} disabled={'always' in warning} checked={rules.blocks.includes(warning.id)} onChange={(on) => toggleBlock(warning.id, on)} />
+            <Box>
+              <Typography sx={{ fontSize: 14, fontWeight: 500, color: palette.neutral['80'] }}>Always stop it</Typography>
+              <Box component="ul" sx={{ m: '6px 0 0', p: 0, listStyle: 'none', display: 'grid', gap: 0.75, fontSize: 14, color: palette.neutral['80'], '& li': { display: 'flex', alignItems: 'center', gap: 1 } }}>
+                {WARNINGS.filter((warning) => 'always' in warning).map((warning) => <li key={warning.id}><MaterialSymbol name="lock" size={18} />{warning.label}</li>)}
+              </Box>
+            </Box>
+            <Box role="group" aria-label="Also stop it for" sx={{ display: 'grid', gap: 0.5 }}>
+              <Typography sx={{ fontSize: 14, fontWeight: 500, color: palette.neutral['80'] }}>Also stop it for</Typography>
+              {WARNINGS.filter((warning) => !('always' in warning)).map((warning) => (
+                <CustomCheckbox key={warning.id} label={warning.label} checked={rules.blocks.includes(warning.id)} onChange={(on) => toggleBlock(warning.id, on)} />
               ))}
             </Box>
           </Section>

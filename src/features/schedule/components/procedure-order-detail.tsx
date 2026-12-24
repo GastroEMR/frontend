@@ -145,7 +145,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                 {['person', 'noreply', 'failed', 'prep'].includes(status) ? (
                   <Box sx={checkedSx}>
                     <MaterialSymbol name="check_circle" size={16} />
-                    <span>The agent opened a task for the {status === 'prep' ? 'nurse' : 'front desk'}{order.task && !run.state.log[id] ? <>: <Link to="/task-management">{order.task}</Link></> : null}</span>
+                    <span>The agent opened a task for the {status === 'prep' ? 'nurse' : 'front desk'}{order.task && !run.state.log[id] ? <>: <Box component={Link} to="/task-management" sx={{ fontWeight: 600, color: 'inherit' }}>{order.task}</Box></> : null}</span>
                   </Box>
                 ) : null}
                 {status === 'noreply' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>Call {name}</strong>{order.phone}. Offer the times below, or ask when suits.</div></Box> : null}

@@ -10,7 +10,7 @@ export const outreachTableSx: SxProps<Theme> = { flex: 1, minHeight: 0 };
 export const barSx: SxProps<Theme> = {
   flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', p: '10px 14px', border: hairline, borderRadius: '8px', backgroundColor: palette.common.white,
 };
-export const barTextSx: SxProps<Theme> = { flex: '1 1 320px', minWidth: 0 };
+export const barTextSx: SxProps<Theme> = { flex: '1 1 320px', minWidth: 0, '& p': { maxWidth: '88ch' } };
 export const typeSelectSx: SxProps<Theme> = { width: 250, maxWidth: '100%' };
 
 /** Main part and side part of an outreach screen. */
