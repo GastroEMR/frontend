@@ -23,6 +23,12 @@ export type VoicemailAction = 'alert' | 'text' | 'task' | 'lead' | 'person';
 export const CLINICIAN = 'Marcus Reed, MD';
 export const BACKUP = 'Samuel Ortiz, NP';
 export const BACKUP_AFTER = 10;
+/** How the alert reaches them: nobody watches this screen at night. It never holds the caller's name or what was said. */
+export const ALERT_VIA = 'an app notification and a text with no patient details';
+/** Minutes after which, with still nobody calling back, both are alerted again and an administrator is told. */
+export const AGAIN_AFTER = 20;
+/** What the clinician decided on the call. A sample list: the clinic's clinician sets the final one. */
+export const OUTCOMES = ['Told to go to the emergency room', 'Visit booked', 'Advice given, no visit needed', 'Other'] as const;
 
 export interface Voicemail {
   id: string;

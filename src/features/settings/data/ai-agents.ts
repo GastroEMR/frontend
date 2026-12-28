@@ -157,7 +157,8 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
       { name: 'Create a task or a lead', by: 'agent' },
       { name: 'Text a scheduling link', by: 'staff', rule: 'Only when the caller\'s number is on the matching chart, never for an urgent message, and never to a number that opted out' },
       { name: 'Turn a lead into a patient', by: 'staff', rule: 'Only with a name and birth date, when no chart looks similar' },
-      { name: 'Close an urgent message', by: 'person', rule: 'A clinician decides what happens next' },
+      { name: 'Take the call-back for an urgent message', by: 'person', rule: 'A clinician. It stops the alerts, and the call is made outside the system' },
+      { name: 'Close an urgent message', by: 'person', rule: 'A clinician, with what was decided on the call written down' },
     ],
   },
   {

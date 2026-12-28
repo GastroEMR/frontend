@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
-import { CustomButton, MaterialSymbol } from '../../../components/common';
+import { CustomButton, CustomLabel, CustomSelect, CustomTextArea, MaterialSymbol } from '../../../components/common';
 import dayjs from '../../../lib/dayjs';
 import PermissionGate from '../../auth/components/permission-gate';
 import AgentWorking from '../../referrals/components/agent-working';
@@ -11,8 +11,8 @@ import {
   agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, historySx, quietSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
 import { noteSx } from '../../schedule/components/coverage-run-styles';
-import { BACKUP, BACKUP_AFTER, CATEGORY, CLINICIAN, type Voicemail } from '../data/voicemail-data';
-import { sendSteps, textFor, VOICEMAIL_BADGE, voicemailHistory, type VoicemailRun, type VoicemailStatus } from '../hooks/use-voicemail';
+import { AGAIN_AFTER, ALERT_VIA, BACKUP, BACKUP_AFTER, CATEGORY, CLINICIAN, OUTCOMES, type Voicemail } from '../data/voicemail-data';
+import { closeLock, sendSteps, textFor, VOICEMAIL_BADGE, voicemailHistory, type VoicemailRun, type VoicemailStatus } from '../hooks/use-voicemail';
 import { textBubbleSx } from './voicemail-styles';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 
@@ -28,7 +28,7 @@ const WRITE_STEPS = [
 
 const TITLE: Record<Exclude<VoicemailStatus, 'working'>, string> = {
   urgent: 'A clinician has to call back now',
-  accepted: 'You accepted this call',
+  accepted: 'You are calling this patient back',
   review: 'A text is ready to send',
   person: 'The agent left this to a person',
   taken: 'You took this message',
@@ -52,8 +52,8 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
         <Box sx={noteSx()} role="status">
           <MaterialSymbol name="warning" size={18} />
           <div>
-            <strong>Nobody has accepted this call yet.</strong>
-            {`The agent alerts ${CLINICIAN} at once, then ${BACKUP} after ${BACKUP_AFTER} minutes. The message stays on top of the list until someone accepts it.`}
+            <strong>Nobody is calling this patient back yet.</strong>
+            {`The agent alerted ${CLINICIAN} at once, by ${ALERT_VIA}. ${BACKUP} is alerted after ${BACKUP_AFTER} minutes. After ${AGAIN_AFTER} minutes both are alerted again and an administrator is told. The message stays on top of the list until a clinician takes the call-back.`}
           </div>
         </Box>
       ) : null}
@@ -66,9 +66,11 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
       ) : null}
       {calling ? (
         <Box sx={effectsSx}>
-          <Typography component="h4" sx={headingSx}>Call {name || 'the caller'} on {phone}</Typography>
+          <Typography component="h4" sx={headingSx}>Call {name || 'the caller'} on <Box component="a" href={`tel:${phone.replace(/\D/g, '')}`} sx={{ color: 'inherit' }}>{phone}</Box></Typography>
           {/* Written for the first category; once staff call it urgent, the call itself comes first. */}
           <ul>{(raised ? ['Ask about the urgent part first', ...toDo] : toDo.length ? toDo : ['Offer to book or move the visit']).map((item) => <li key={item}>{item}</li>)}</ul>
+          {/* The EHR has no phone line: the call happens outside it, and only what is recorded here is known. */}
+          <Typography sx={quietSx}>Call from your own phone or the office phone. On a mobile, tap the number. GastroEMR does not place or record the call, so record here what happened.</Typography>
         </Box>
       ) : null}
       {missed && calling ? <Typography sx={textSx}>You called at {time(missed)} and nobody answered. This stays open until someone reaches the caller.</Typography> : null}
@@ -76,7 +78,7 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
         <Box sx={boxSx}>
           <Typography component="h4" sx={headingSx}>{status === 'sent' ? `Sent to ${phone}` : `Text to ${phone}`}</Typography>
           <Box sx={textBubbleSx}>{textFor(voicemail)}</Box>
-          <Typography sx={quietSx}>The text never says what the call was about.</Typography>
+          <Typography sx={quietSx}>The text never says what the call was about. The link opens the visit request page: the patient asks for a time and staff confirm it.</Typography>
         </Box>
       ) : null}
       {status === 'review' ? (
@@ -94,17 +96,52 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
         </Box>
       ) : null}
       {status === 'done' ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You reached the caller at {time(state.closed[id])}</Box> : null}
+      {status === 'done' && run.results[id] ? (
+        <Box sx={boxSx}>
+          <Typography component="h4" sx={headingSx}>{run.results[id]?.what}</Typography>
+          <Typography sx={textSx}>{run.results[id]?.note}</Typography>
+          <Typography sx={quietSx}>Saved to the chart as a phone note, with your name and the time.</Typography>
+        </Box>
+      ) : null}
     </>
   );
 }
 
+/** What a clinician decided on the call-back to an urgent caller. Without it the message cannot be closed. */
+function CallResultForm({ id, run, onSaved, onCancel }: { id: string; run: VoicemailRun; onSaved: () => void; onCancel: () => void }) {
+  const [what, setWhat] = useState<string>(OUTCOMES[0]);
+  const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
+  const lock = closeLock(note);
+  return (
+    <Box sx={boxSx}>
+      <Typography component="h4" sx={headingSx}>What happened on the call</Typography>
+      <Box>
+        <CustomLabel label="What you decided" />
+        <CustomSelect name={`call-result-${id}`} placeholder="Select" ariaLabel="What you decided" value={what} items={OUTCOMES.map((item) => ({ value: item, label: item }))} enableDeselect={false} searchable={false} onChange={(event) => setWhat(event.target.value as string)} />
+      </Box>
+      <Box>
+        <CustomLabel label="Note for the chart" />
+        <CustomTextArea name={`call-note-${id}`} placeholder="What the patient said and what you told them" ariaLabel="Note for the chart" minRow={3} value={note} hasError={tried && Boolean(lock)} errorMessage={tried ? lock : undefined} onChange={(event) => setNote(event.target.value)} />
+      </Box>
+      <Box sx={{ display: 'flex', gap: '10px' }}>
+        <CustomButton sx={buttonMd} onClick={() => { setTried(true); if (!lock) { run.close(id, { what, note: note.trim() }); onSaved(); } }}>Save and close</CustomButton>
+        <CustomButton variant="outline" sx={buttonMd} onClick={onCancel}>Cancel</CustomButton>
+      </Box>
+      <Typography sx={quietSx}>Sample list. The clinic&apos;s clinician sets the final one.</Typography>
+    </Box>
+  );
+}
+
 /** The buttons for where the message stands. */
-function Buttons({ voicemail, status, run, onSend, onRaise, onSuccess }: {
+function Buttons({ voicemail, status, run, onSend, onRaise, onResult, onSuccess }: {
   voicemail: Voicemail;
   status: VoicemailStatus;
   run: VoicemailRun;
   onSend: () => void;
   onRaise: () => void;
+  /** Opens the form for what was decided on an urgent call-back. */
+  onResult: () => void;
   onSuccess: (message: string) => void;
 }) {
   const { id } = voicemail;
@@ -117,12 +154,24 @@ function Buttons({ voicemail, status, run, onSend, onRaise, onSuccess }: {
     main = (
       <>
         <PermissionGate permission="encounters.sign_encounter">
-          <CustomButton sx={buttonMd} onClick={() => mark('accepted', 'Call accepted. No more alerts go out.')}>Accept this call</CustomButton>
+          <CustomButton sx={buttonMd} onClick={() => mark('accepted', 'The call-back is yours. No more alerts go out.')}>I will call back</CustomButton>
         </PermissionGate>
-        <Box component="span" sx={quietSx}>For a clinician. The agent cannot close an urgent message.</Box>
+        <Box component="span" sx={quietSx}>For a clinician. Nobody is on the line: this is a recorded message.</Box>
       </>
     );
-  } else if (status === 'accepted' || status === 'callback' || status === 'taken' || status === 'failed') {
+  } else if (status === 'accepted') {
+    main = (
+      <>
+        <PermissionGate permission="encounters.sign_encounter">
+          <CustomButton sx={buttonMd} onClick={onResult}>I reached the caller</CustomButton>
+        </PermissionGate>
+        <PermissionGate permission="encounters.sign_encounter">
+          <CustomButton variant="outline" sx={buttonMd} onClick={() => mark('missed', 'Noted. The voicemail stays open.')}>No answer</CustomButton>
+        </PermissionGate>
+        <Box component="span" sx={quietSx}>Only a clinician closes an urgent message.</Box>
+      </>
+    );
+  } else if (status === 'callback' || status === 'taken' || status === 'failed') {
     main = (
       <>
         <CustomButton sx={buttonMd} onClick={() => mark('closed', 'Voicemail closed.')}>I reached the caller</CustomButton>
@@ -144,7 +193,7 @@ function Buttons({ voicemail, status, run, onSend, onRaise, onSuccess }: {
   return (
     <Box sx={agentFootSx}>
       {main}
-      {status === 'urgent' || status === 'accepted' ? null : (
+      {status === 'urgent' || status === 'accepted' || status === 'done' ? null : (
         <Box sx={{ ml: 'auto' }}><CustomButton variant="outline" sx={buttonMd} onClick={onRaise}>Mark as urgent</CustomButton></Box>
       )}
     </Box>
@@ -165,6 +214,7 @@ export default function VoicemailAgent({ voicemail, status, run, onSuccess }: {
   const { state, mark } = run;
   // The agent carrying out what staff just clicked. What they decided is saved already.
   const [working, setWorking] = useState<'sending' | 'alerting'>();
+  const [closing, setClosing] = useState(false);
   const raised = Boolean(state.raised[id]);
 
   let work: { title: string; steps: string[]; pace?: number; onDone: () => void } | undefined;
@@ -173,7 +223,7 @@ export default function VoicemailAgent({ voicemail, status, run, onSuccess }: {
   } else if (working) {
     work = {
       title: working === 'sending' ? 'Sending the text' : 'Alerting the clinician',
-      steps: working === 'sending' ? sendSteps(voicemail) : ['Stopping every other follow-up', `Alerting ${CLINICIAN}`, `Setting the alert for ${BACKUP} in ${BACKUP_AFTER} minutes`],
+      steps: working === 'sending' ? sendSteps(voicemail) : ['Stopping every other follow-up', `Alerting ${CLINICIAN} by app notification and text`, `Setting the alert for ${BACKUP} in ${BACKUP_AFTER} minutes`],
       pace: 900,
       onDone: () => {
         setWorking(undefined);
@@ -203,6 +253,7 @@ export default function VoicemailAgent({ voicemail, status, run, onSuccess }: {
             </div>
             <Typography sx={textSx}>{raised ? 'You heard something urgent, so the agent stopped its own follow-up. No text goes to an urgent caller.' : why}</Typography>
             <Outcome voicemail={voicemail} status={status} run={run} />
+            {closing && status === 'accepted' ? <CallResultForm id={id} run={run} onCancel={() => setClosing(false)} onSaved={() => { setClosing(false); onSuccess('Voicemail closed. The phone note is on the chart.'); }} /> : null}
             <Box sx={boxSx}>
               <Typography component="h4" sx={headingSx}>Chart</Typography>
               <Typography sx={textSx}>{match ? `${match.name}, MRN ${match.mrn}. ` : ''}{chart}</Typography>
@@ -210,18 +261,19 @@ export default function VoicemailAgent({ voicemail, status, run, onSuccess }: {
             <Box sx={boxSx}>
               <Typography component="h4" sx={headingSx}>History</Typography>
               <Box sx={historySx}>
-                {voicemailHistory(voicemail, state).map(({ at, text }) => [<span key={`${at}${text}at`}>{time(at)}</span>, <span key={`${at}${text}`}>{text}</span>])}
+                {voicemailHistory(voicemail, state, run.results[id]).map(({ at, text }) => [<span key={`${at}${text}at`}>{time(at)}</span>, <span key={`${at}${text}`}>{text}</span>])}
               </Box>
             </Box>
           </Box>
-          <Buttons
+          {closing && status === 'accepted' ? null : <Buttons
             voicemail={voicemail}
             status={status}
             run={run}
             onSuccess={onSuccess}
+            onResult={() => setClosing(true)}
             onSend={() => { mark('sent', id); setWorking('sending'); }}
             onRaise={() => { mark('raised', id); setWorking('alerting'); }}
-          />
+          />}
         </>
       )}
     </Box>

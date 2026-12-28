@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PATIENTS } from '../../../dummy-data/data/people';
-import { CATEGORY, SAMPLE_VOICEMAILS } from '../data/voicemail-data';
+import { AGAIN_AFTER, BACKUP_AFTER, CATEGORY, SAMPLE_VOICEMAILS } from '../data/voicemail-data';
 import { lengthOf } from './use-playback';
-import { EMPTY_VOICEMAIL_STATE, HAS_VOICEMAIL, inOrder, sendSteps, textFor, voicemailHistory, voicemailStatus, type VoicemailState } from './use-voicemail';
+import { closeLock, EMPTY_VOICEMAIL_STATE, HAS_VOICEMAIL, inOrder, sendSteps, textFor, voicemailHistory, voicemailStatus, type VoicemailState } from './use-voicemail';
 
 const row = (id: string) => SAMPLE_VOICEMAILS.find((voicemail) => voicemail.id === id)!;
 const state = (part: Partial<VoicemailState> = {}): VoicemailState => ({ ...EMPTY_VOICEMAIL_STATE, ...part });
@@ -44,6 +44,8 @@ describe('voicemail agent design', () => {
     expect(text).toContain('Hi Omar,');
     expect(text).toContain('Reply STOP');
     expect(text).not.toMatch(/follow-up|colonoscopy|results/i);
+    // The link opens a request that staff confirm, so the text does not promise a booking.
+    expect(text).not.toMatch(/\bbook\b/i);
     expect(sendSteps(row('omar')).join()).toContain('Voicemail_');
   });
 
@@ -73,6 +75,24 @@ describe('voicemail agent design', () => {
     const texts = (part?: Partial<VoicemailState>) => voicemailHistory(row('victor'), state(part)).map(({ text }) => text).join();
     expect(texts()).toContain('Samuel Ortiz, NP was alerted');
     expect(texts({ accepted: { victor: row('victor').received } })).not.toContain('Samuel Ortiz');
+  });
+
+  it('alerts both again, and tells an administrator, when still nobody is calling back', () => {
+    expect(AGAIN_AFTER).toBeGreaterThan(BACKUP_AFTER);
+    const victor = { ...row('victor'), received: '2020-01-01T10:00:00.000Z' };
+    const texts = (accepted?: string) => voicemailHistory(victor, state(accepted ? { accepted: { victor: accepted } } : {})).map(({ text }) => text).join();
+    expect(texts()).toContain('an administrator was told');
+    expect(texts('2020-01-01T10:15:00.000Z')).not.toContain('an administrator was told');
+    expect(texts('2020-01-01T10:15:00.000Z')).toContain('You took the call-back');
+  });
+
+  it('closes an urgent message only with what the clinician decided, because the call itself is outside the system', () => {
+    expect(closeLock('  ')).not.toBe('');
+    expect(closeLock('Sent to the emergency room.')).toBe('');
+    const closed = state({ accepted: { victor: now }, closed: { victor: now } });
+    const texts = voicemailHistory(row('victor'), closed, { what: 'Told to go to the emergency room', note: 'Bleeding has not stopped.' }).map(({ text }) => text).join();
+    expect(texts).toContain('told to go to the emergency room');
+    expect(texts).toContain('Phone note saved to the chart');
   });
 
   it('gives the length of a message', () => {
