@@ -84,9 +84,14 @@ const printed = (days = 0) => dayjs().add(days, 'day').format('MM/DD/YYYY');
 const shown = (days: number) => dayjs().add(days, 'day').format('MM-DD-YYYY');
 
 const BIRTH_DATES_DIFFER = "Birth dates differ, so this can't be approved here. Choose another chart, or use Process document.";
-/** A filed referral with no visit booked: the patient is reminded, unless they already asked for a visit themselves. */
-const REMINDS = 'Reminds the patient to book if no visit is booked in 3 days';
-const reminderSet = () => `Reminder to book set for ${shown(3)}, if no visit is booked by then`;
+/**
+ * A filed referral with no visit booked: the front desk calls, unless the patient already asked for a visit themselves.
+ * Nothing goes to the patient by text: they never agreed to texts, and the number may be read from handwriting.
+ */
+const REMINDS = 'Opens a call task for the front desk if no visit is booked in 3 days. No text goes to the patient: they have not agreed to texts';
+const reminderSet = () => `Call task for the front desk set for ${shown(3)}, if no visit is booked by then`;
+/** How staff hear of a fax marked urgent. */
+const alerted = (at: string) => `The front desk team got an app notification and an email at ${clock(at, 2)}`;
 const statAt = ago(9);
 const urgentAt = ago(16);
 
@@ -144,7 +149,7 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
   {
     id: 'AGENT-STAT', subject: 'New patient referral', type: 'New patient referral', from: 'Lakeside Family Medicine', number: '(555) 555-0510',
     received: statAt, pages: 3, line: 'New referral, no chart yet',
-    alert: `Marked STAT by the sender. Front desk was alerted at ${clock(statAt, 2)}, before any approval.`,
+    alert: `Marked STAT by the sender. ${alerted(statAt)}, before any approval. A STAT fax that arrives while the office is closed waits for opening.`,
     patients: [{
       id: 'nora', name: 'Nora Whitfield',
       summary: 'New patient referral for a diagnostic colonoscopy after a positive FIT test. No chart matches this name and birth date.',
@@ -179,7 +184,7 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
   {
     id: 'AGENT-UNREADABLE', subject: 'Urgent, name not readable', type: 'Unknown', from: '', number: '(555) 555-0513',
     received: urgentAt, pages: 1, line: 'Too faint to read, nothing filed',
-    alert: `The cover sheet says URGENT. Front desk was alerted at ${clock(urgentAt, 2)}.`,
+    alert: `The cover sheet says URGENT. ${alerted(urgentAt)}.`,
     patients: [], stopped: 'person', extracted: {},
     person: { title: "Urgent, but the agent can't tell who the patient is.", text: 'The cover sheet says URGENT. The name and birth date are too faint to read. The agent has not guessed and has filed nothing.' },
     page: {
@@ -254,10 +259,10 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
       ],
       conflictText: BIRTH_DATES_DIFFER,
       optionsNote: 'No chart looks similar, so there is none to choose instead.',
-      effects: ['Files 2 pages under Referrals in the chart', 'Adds Blue Shield PPO, not yet verified', 'Opens a task for the front desk: book consult', 'No reminder to book: this patient already sent a request from the QR card'],
+      effects: ['Files 2 pages under Referrals in the chart', 'Adds Blue Shield PPO, not yet verified', 'Opens a task for the front desk: book consult', 'No call task in 3 days: this patient already sent a request from the QR card'],
       results: [
         `2 pages filed under Referrals as Referral_Lakeside_Sorensen_${dayjs().format('YYYYMMDD')}.pdf`, 'Blue Shield PPO added, not yet verified',
-        'Task opened for the front desk: book consult', 'No reminder to book: this patient already sent a request from the QR card',
+        'Task opened for the front desk: book consult', 'No call task in 3 days: this patient already sent a request from the QR card',
       ],
       page: {
         label: 'Page 1 of 2', head: 'LAKESIDE FAMILY MEDICINE', sub: 'Referral to Gastroenterology',
@@ -284,6 +289,35 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
       },
       extracted: { firstName: 'Isaac', lastName: 'Thornton', dob: '1967-09-28', reason: 'Screening colonoscopy' },
     }],
+  },
+  {
+    // Offices send the same referral again when they hear nothing. The first one is `AGENT-DONE`.
+    id: 'AGENT-SAME', subject: 'New patient referral', type: 'New patient referral', from: 'Hillcrest Primary Care', number: '(555) 555-0511',
+    received: ago(31), pages: 3, line: 'Same fax as one filed today, nothing filed', patients: [], stopped: 'person',
+    extracted: { firstName: 'Isaac', lastName: 'Thornton', dob: '1967-09-28', reason: 'Screening colonoscopy' },
+    person: {
+      title: 'This looks like the same fax as one already filed.',
+      text: `The same sender, patient, reason and number of pages as the referral Taylor Quinn filed at ${clock(ago(82), 0)}. The agent filed nothing and opened no second task. If it is the same, reject it as a duplicate from the menu. If something is new, use Process document.`,
+    },
+    page: {
+      label: 'Page 1 of 3', head: 'HILLCREST PRIMARY CARE', sub: 'Referral to Gastroenterology',
+      lines: [['Date', printed()], ['Patient', 'Isaac Thornton'], ['DOB', '09/28/1967'], ['Reason', 'Screening colonoscopy'], ['Referred by', 'Dr. Ana Whitlock']],
+      note: 'Average risk. No symptoms. Routine scheduling is fine. SECOND REQUEST.',
+    },
+  },
+  {
+    // Sent to the wrong number. It is not advertising: it holds another practice's patient, so it is never filed or filtered out.
+    id: 'AGENT-MISSENT', subject: 'Not for this practice', type: 'Unknown', from: 'Northgate Imaging Group', number: '(555) 555-0519',
+    received: ago(47), pages: 2, line: 'Addressed to another practice, nothing filed', patients: [], stopped: 'person',
+    person: {
+      title: 'This fax is not for this practice.',
+      text: 'It is addressed to Riverside Cardiology and names a patient you do not have. The agent filed nothing, created no chart and opened a task for the front desk: tell the sender it reached the wrong number, then reject the fax.',
+    },
+    page: {
+      label: 'Page 1 of 2', head: 'NORTHGATE IMAGING GROUP', sub: 'To: Riverside Cardiology',
+      lines: [['Date', printed()], ['Patient', 'Marta Lindholm'], ['DOB', '03/14/1958'], ['Study', 'Echocardiogram'], ['Ordered by', 'Dr. Paul Verhoeven']],
+      note: 'Report attached for your patient.',
+    },
   },
   {
     id: 'AGENT-FILTERED', subject: 'Office supply offer', type: 'Marketing', from: '', number: '(555) 555-0517',

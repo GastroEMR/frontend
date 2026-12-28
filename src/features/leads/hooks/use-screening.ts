@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
-import { VOICEMAILS } from '../../communication/hooks/use-voicemail';
+import { VOICEMAILS, type CallResult } from '../../communication/hooks/use-voicemail';
 import type { AgentPill } from '../../referrals/components/referral-badges';
 import type { AgentFax } from '../../referrals/data/fax-agent-data';
 import { AGENT_FAXES } from '../../referrals/hooks/use-fax-agent';
@@ -48,6 +48,12 @@ interface ScreeningState {
   added: Record<string, Screening>;
   opened: Record<string, string | undefined>;
   called: Record<string, string | undefined>;
+  /** A clinician took the call-back of an emergency lead: the alerts stop. The call is made outside the system. */
+  taken: Record<string, string | undefined>;
+  /** A call-back nobody answered. The lead stays open. */
+  tried: Record<string, string | undefined>;
+  /** What the clinician decided on the call. An emergency lead closes only with it. */
+  results: Record<string, CallResult | undefined>;
   confirmed: Record<string, string | undefined>;
   /** A clinician read the answers that need a prompt look. */
   reviewed: Record<string, string | undefined>;
@@ -61,7 +67,7 @@ interface ScreeningState {
 }
 
 // Kept while the app is open, so a request sent from the patient page is in Leads afterwards. A refresh starts over.
-let kept: ScreeningState = { added: {}, opened: {}, called: {}, confirmed: {}, reviewed: {}, referral: {}, reached: {}, same: {}, other: {} };
+let kept: ScreeningState = { added: {}, opened: {}, called: {}, taken: {}, tried: {}, results: {}, confirmed: {}, reviewed: {}, referral: {}, reached: {}, same: {}, other: {} };
 
 /**
  * What staff decided about the match between a request and a referral fax. `sure` matches need no decision. A
@@ -74,6 +80,9 @@ export function matchDecision(match: 'sure' | 'possible', decided: { same?: stri
 }
 /** The same, for a request by its phone, as the fax screen needs it. */
 export const matchOf = (match: 'sure' | 'possible', phone: string) => matchDecision(match, { same: kept.same[phoneKey(phone)], other: kept.other[phoneKey(phone)] });
+
+/** Why the texted code is not accepted yet, or nothing. A typed number is not proof: no time is held without the code. */
+export const codeLock = (code: string) => (/^\d{6}$/.test(code.trim()) ? '' : 'Enter the 6 digits from the text');
 
 export const phoneKey = (phone: string | null | undefined) => (phone ?? '').replace(/\D/g, '').slice(-10);
 
@@ -90,6 +99,7 @@ export function screeningBadge(phone: string | null | undefined) {
   const result = resultOf(screening);
   const key = phoneKey(phone);
   if (result === 'emergency' && kept.called[key]) return { label: 'Urgent, called back', tone: 'warning' as const };
+  if (result === 'emergency' && kept.taken[key]) return { label: 'Urgent, calling back', tone: 'warning' as const };
   if (result === 'prompt' && kept.reviewed[key]) return { label: 'Reviewed by clinician', tone: 'info' as const };
   if (result === 'incomplete' && kept.reached[key]) return { label: 'Called to finish', tone: 'neutral' as const };
   return SCREENING_BADGE[result];
@@ -149,8 +159,10 @@ export function useScreening() {
   return {
     state,
     /** Records that staff did something about a lead, now. */
-    mark: (what: Exclude<keyof ScreeningState, 'added'>, phone: string | null) =>
+    mark: (what: Exclude<keyof ScreeningState, 'added' | 'results'>, phone: string | null) =>
       set({ ...kept, [what]: { ...kept[what], [phoneKey(phone)]: dayjs().toISOString() } }),
+    /** Closes an emergency lead with what the clinician decided on the call. */
+    finish: (phone: string | null, result: CallResult) => set({ ...kept, called: { ...kept.called, [phoneKey(phone)]: dayjs().toISOString() }, results: { ...kept.results, [phoneKey(phone)]: result } }),
     /** Saves what the request page has so far. */
     save: (screening: Screening) => set({ ...kept, added: { ...kept.added, [phoneKey(screening.phone)]: mergeScreening(screeningFor(screening.phone), screening) } }),
   };

@@ -59,7 +59,7 @@ const makeAppointments = (): Row[] => times(85, (d) => d - 42)
       uuid: idOf(`appointment ${offset} ${slot}`), start_datetime, end_datetime: plus(start_datetime, Number(type.default_duration_minutes)), duration_minutes: type.default_duration_minutes,
       timezone: 'America/Chicago', patient: patientRef(sample ? PATIENTS.findIndex((p) => p.mrn === sample.mrn) : offset > 0 ? pick(FREE_AHEAD, i * 5 + 2) : i * 5 + 2), provider: providerRef(sample ? PROVIDERS.findIndex((p) => p.name === sample.provider) : slot), appointment_type: type,
       procedure_types: type.care_type === 'procedure' ? [type] : [], location: locationRef(type.care_type === 'procedure' ? 1 : slot % 2 ? 2 : 0), status: statusOf(code),
-      visit_mode: type.care_type === 'clinical' && slot === 7 ? 'telehealth' : 'in_person', care_type: type.care_type, room_number: String((slot % 4) + 1), indications: [icdRef(i)], reason: sample?.type ?? pick(REASONS, i),
+      visit_mode: type.care_type === 'clinical' && slot === 6 ? 'telehealth' : 'in_person', care_type: type.care_type, room_number: String((slot % 4) + 1), indications: [icdRef(i)], reason: sample?.type ?? pick(REASONS, i),
       cancellation_reason: code === 'cancelled' ? 'Patient request' : '', cancelled_at: code === 'cancelled' ? at(offset - 1, '15:00') : null, cancelled_by: code === 'cancelled' ? ME.full_name : '',
       visit_note_status: type.care_type !== 'procedure' ? (isDone ? 'signed' : code === 'in_progress' ? 'draft' : null) : null,
       encounter_status: type.care_type === 'procedure' ? (isDone ? 'closed' : code === 'in_progress' ? 'open' : null) : null,

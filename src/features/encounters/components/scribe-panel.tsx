@@ -17,7 +17,7 @@ import { draftOf, heardOnly, linesToCopy, type ScribeRun } from '../hooks/use-sc
 import { filedFor } from '../../referrals/hooks/use-fax-agent';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 
-const WHO: Record<ScribeLine['who'], string> = { clinician: 'You', patient: 'Patient', gap: 'Not clear' };
+const WHO: Record<ScribeLine['who'], string> = { clinician: 'You', patient: 'Patient', other: 'Other person', gap: 'Not clear' };
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 const linesSx: SxProps<Theme> = {
@@ -146,6 +146,7 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
                   <Typography component="h4" sx={headingSx}>You can say</Typography>
                   <Typography sx={textSx}>&ldquo;I would like to record our talk so a computer can draft my notes. I check everything it writes. You can say no, or ask me to stop at any time. Is that okay?&rdquo;</Typography>
                 </Box>
+                <Typography sx={textSx}>If someone came with the patient, or an interpreter is in the room, they have to agree too. What they say is marked as another person&apos;s, never written as the patient&apos;s own words.</Typography>
                 <Typography sx={quietSx}>Sample wording. The clinic&apos;s lawyer sets the final text, since the rules differ by state.</Typography>
               </>
             ) : (
@@ -159,7 +160,7 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
           <Box sx={agentFootSx}>
             {phase === 'consent' ? (
               <>
-                <CustomButton sx={buttonMd} icon={<MaterialSymbol name="mic" size={18} />} onClick={run.record}>Patient agreed, start</CustomButton>
+                <CustomButton sx={buttonMd} icon={<MaterialSymbol name="mic" size={18} />} onClick={run.record}>Everyone agreed, start</CustomButton>
                 <CustomButton variant="outline" sx={buttonMd} onClick={run.refuse}>Patient said no</CustomButton>
               </>
             ) : <CustomButton variant="outline" sx={buttonMd} onClick={run.askAgain}>Ask again</CustomButton>}
@@ -242,6 +243,7 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
                   {ended ? `Nothing was said for: ${visit.blank.join(', ')}.` : 'The recording stopped early. Sections with nothing said are not here.'}
                   {said.filter(({ who }) => who === 'gap').map(({ at, text }) => ` At ${clock(at)}: ${text} Nothing was drafted from it.`)}
                 </Typography>
+                <Typography sx={quietSx}>After you sign the note, the recording, the written-out conversation and this draft are deleted. Only the note stays. With no signature they are deleted after 7 days, and at once when the patient withdraws consent.</Typography>
               </>
             )}
           </Box>

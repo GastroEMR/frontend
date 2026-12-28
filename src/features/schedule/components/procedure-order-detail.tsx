@@ -12,7 +12,7 @@ import {
   agentBodySx, agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, historySx, quietSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CLEARANCE_DAYS, HOSPITAL_PLACE, packetFor, PREP_STEPS, PROCEDURE_PLACE, PROCEDURES, REPLY_DAYS, type ProcedureOrder } from '../data/procedure-orders-data';
-import { authOf, clearanceOf, isCleared, ORDER_BADGE, orderHistory, packetOf, type OrdersRun, type OrderStatus } from '../hooks/use-procedure-orders';
+import { authOf, clearanceOf, isCleared, ORDER_BADGE, orderHistory, packetOf, reminderTimes, type OrdersRun, type OrderStatus } from '../hooks/use-procedure-orders';
 import { factsSx, noteSx, visitCardSx, visitHeadSx } from './coverage-run-styles';
 
 const TITLE: Record<OrderStatus, [title: string, text: string]> = {
@@ -23,7 +23,7 @@ const TITLE: Record<OrderStatus, [title: string, text: string]> = {
   offered: ['Waiting for the patient to pick', `If there is no answer in ${REPLY_DAYS} days, the front desk gets a call task.`],
   noreply: ['No reply, so someone needs to call', 'The offered times are still open. The link still works if the patient picks one now.'],
   answer: ['An answer needs a clinician', 'The patient answered a packet question in a way a clinician has to read before the visit. The agent never answers it, and does not move or cancel the visit.'],
-  prep: ['Booked, but the prep is not read', 'A procedure without the prep is cancelled on the day, so the agent asked a nurse to call.'],
+  prep: ['Booked, but the patient has not confirmed the prep', 'The agent knows what the patient ticked and answered on their page, not what they read. Nothing is answered yet. A procedure without the prep is cancelled on the day, so the agent asked a nurse to call.'],
   booked: ['The patient picked a time', 'It is on the schedule.'],
 };
 
@@ -158,13 +158,13 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                   <Box component="dl" sx={factsSx}>
                     <div><dt>When</dt><dd>{dayjs(progress.booked.start).format(`ddd, ${DATE_FORMAT}, ${TIME_FORMAT}`)}</dd></div>
                     <div><dt>Where</dt><dd>{progress.booked.place}, {progress.booked.room}</dd></div>
-                    <div><dt>Prep instructions</dt><dd data-flagged={!progress.prepRead || undefined}>{progress.prepRead ? 'Read or explained' : 'Not read yet'}</dd></div>
+                    <div><dt>Prep instructions</dt><dd data-flagged={!progress.prepRead || undefined}>{progress.prepRead ? 'Confirmed by the patient, or explained by phone' : 'Not confirmed yet'}</dd></div>
                     <div><dt>Packet</dt><dd data-flagged={packet.flagged.length > 0 && !progress.packetRead || undefined}>{packet.done} of {packet.total} done{packet.flagged.length ? `. Answered ${packet.flagged[0].flag} to: ${packet.flagged.map(({ text }) => text).join(' ')}` : ''}{progress.packetRead ? ' Read by a clinician' : ''}</dd></div>
                     {progress.packet?.words ? <div><dt>In their own words</dt><dd>{progress.packet.words}</dd></div> : null}
                     <div><dt>Prep steps</dt><dd>{progress.prepDone?.length ?? 0} of {PREP_STEPS[type].length} ticked by the patient</dd></div>
                     {order.followUp ? <div><dt>{order.followUp.type}</dt><dd data-flagged={progress.followUp === 'call' || undefined}>{progress.followUp === 'call' ? 'The patient will arrange it later. Task for the front desk' : progress.followUp ? `${dayjs(progress.followUp).format(`ddd, ${DATE_FORMAT}, ${TIME_FORMAT}`)}, ${order.followUp.place}. Booked by the patient with the procedure` : `Offered with the procedure, ${order.followUp.days} days after. Not picked yet`}</dd></div> : null}
                     {clearance ? <div><dt>Outside clearance</dt><dd data-flagged={clearance.late || undefined}>{clearance.from}: {clearance.received ? `received ${formatDateTime(clearance.received)}` : `not received. Due ${formatDate(clearance.due)}, ${CLEARANCE_DAYS} working days before`}</dd></div> : null}
-                    <div><dt>Prep reminders</dt><dd>72, 24 and 12 hours before</dd></div>
+                    <div><dt>Prep reminders</dt><dd>{reminderTimes(progress.booked.start).map((at) => dayjs(at).format(`ddd ${TIME_FORMAT}`)).join(', ')}<Box component="span" sx={{ display: 'block', fontSize: 12, fontWeight: 400 }}>3 days, 1 day and 12 hours before. Sent only between 8:00 AM and 8:00 PM, so one that falls in the night goes out the evening before.</Box></dd></div>
                     <div><dt>Privacy and insurance forms</dt><dd>Go with the check-in link, the day before</dd></div>
                     <div><dt>Procedure and sedation consent</dt><dd>Signed with the clinician on the day. The agent never collects it</dd></div>
                   </Box>

@@ -91,8 +91,9 @@ function KioskLobby() {
   return (
     <Box
       sx={{
-        minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center',
-        backgroundColor: palette.neutral['05'], px: 3, py: 3,
+        // Its own scroll box, since the window never scrolls (index.css). On paper it is as tall as its content.
+        height: '100dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center',
+        backgroundColor: palette.neutral['05'], px: 3, py: 3, '@media print': { height: 'auto', overflow: 'visible' },
       }}
     >
       <Box sx={{ width: '100%', maxWidth: 820, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

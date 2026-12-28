@@ -7,7 +7,7 @@ import { useSnackbar } from '../../../hooks/use-snackbar';
 import { palette } from '../../../theme/palette';
 import { TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
-import { COPAY_TYPES, OTHER_BILLERS, VISIT_KINDS, WARNINGS, type CopayType, type EstimateRules, type OtherBiller, type VisitKind, type WarningId } from '../data/estimate-rules';
+import { COPAY_TYPES, OTHER_BILLERS, PLAN_RULES, VISIT_KINDS, WARNINGS, type CopayType, type EstimateRules, type OtherBiller, type VisitKind, type WarningId } from '../data/estimate-rules';
 import { rulesLock, useEstimateRules } from '../hooks/use-estimate-rules';
 import { wrongEstimates } from '../../schedule/hooks/use-coverage-run';
 import PriceImport from '../components/price-import';
@@ -147,6 +147,16 @@ export default function EstimateRulesPage() {
               <CustomRadio name="at-maximum" label="Collect nothing" supportingText="The estimate says $0 and asks the biller to verify." checked={rules.atMaximum === 'nothing'} onChange={() => set({ atMaximum: 'nothing' })} />
               <CustomRadio name="at-maximum" label="Still collect the visit copay" supportingText="Some plans keep the copay after the maximum." checked={rules.atMaximum === 'copay'} onChange={() => set({ atMaximum: 'copay' })} />
             </Box>
+          </Section>
+
+          <Section title="What each plan needs" why="Payers often leave the referral and the authorization out of their answer. The agent reads them from this list, and says so on the Coverage run. A plan or procedure with no rule goes to billing.">
+            <Box component="table" sx={matrixSx}>
+              <thead><tr><th scope="col">Plan</th><th scope="col">Primary care referral</th><th scope="col">Authorization needed for</th></tr></thead>
+              <tbody>
+                {PLAN_RULES.map(({ plan, referral, authorization }) => <tr key={plan}><td>{plan}</td><td>{referral}</td><td>{authorization}</td></tr>)}
+              </tbody>
+            </Box>
+            <Typography sx={quietSx}>Sample rows, shown to read. Billing adds a row when a plan&apos;s rule is confirmed with the payer.</Typography>
           </Section>
 
           <Section title="Warnings that stop an estimate" why="With one of these open, the estimate is not sent and goes to a person. The first three always stop it: a missing number is never read as $0.">

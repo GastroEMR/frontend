@@ -12,7 +12,7 @@ import {
 } from '../../referrals/components/referral-fax-agent-styles';
 import { noteSx } from '../../schedule/components/coverage-run-styles';
 import { AGAIN_AFTER, ALERT_VIA, BACKUP, BACKUP_AFTER, CATEGORY, CLINICIAN, OUTCOMES, type Voicemail } from '../data/voicemail-data';
-import { closeLock, sendSteps, textFor, VOICEMAIL_BADGE, voicemailHistory, type VoicemailRun, type VoicemailStatus } from '../hooks/use-voicemail';
+import { closeLock, sendSteps, textFor, VOICEMAIL_BADGE, voicemailHistory, type CallResult, type VoicemailRun, type VoicemailStatus } from '../hooks/use-voicemail';
 import { textBubbleSx } from './voicemail-styles';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 
@@ -107,8 +107,11 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
   );
 }
 
-/** What a clinician decided on the call-back to an urgent caller. Without it the message cannot be closed. */
-function CallResultForm({ id, run, onSaved, onCancel }: { id: string; run: VoicemailRun; onSaved: () => void; onCancel: () => void }) {
+/**
+ * What a clinician decided on the call-back to an urgent caller. Without it the message cannot be closed. An emergency
+ * lead uses the same form: it has no chart yet, so its note stays on the lead.
+ */
+export function CallResultForm({ id, where = 'the chart', onSave, onCancel }: { id: string; where?: string; onSave: (result: CallResult) => void; onCancel: () => void }) {
   const [what, setWhat] = useState<string>(OUTCOMES[0]);
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
@@ -121,11 +124,11 @@ function CallResultForm({ id, run, onSaved, onCancel }: { id: string; run: Voice
         <CustomSelect name={`call-result-${id}`} placeholder="Select" ariaLabel="What you decided" value={what} items={OUTCOMES.map((item) => ({ value: item, label: item }))} enableDeselect={false} searchable={false} onChange={(event) => setWhat(event.target.value as string)} />
       </Box>
       <Box>
-        <CustomLabel label="Note for the chart" />
-        <CustomTextArea name={`call-note-${id}`} placeholder="What the patient said and what you told them" ariaLabel="Note for the chart" minRow={3} value={note} hasError={tried && Boolean(lock)} errorMessage={tried ? lock : undefined} onChange={(event) => setNote(event.target.value)} />
+        <CustomLabel label={`Note for ${where}`} />
+        <CustomTextArea name={`call-note-${id}`} placeholder="What the patient said and what you told them" ariaLabel={`Note for ${where}`} minRow={3} value={note} hasError={tried && Boolean(lock)} errorMessage={tried ? lock : undefined} onChange={(event) => setNote(event.target.value)} />
       </Box>
       <Box sx={{ display: 'flex', gap: '10px' }}>
-        <CustomButton sx={buttonMd} onClick={() => { setTried(true); if (!lock) { run.close(id, { what, note: note.trim() }); onSaved(); } }}>Save and close</CustomButton>
+        <CustomButton sx={buttonMd} onClick={() => { setTried(true); if (!lock) onSave({ what, note: note.trim() }); }}>Save and close</CustomButton>
         <CustomButton variant="outline" sx={buttonMd} onClick={onCancel}>Cancel</CustomButton>
       </Box>
       <Typography sx={quietSx}>Sample list. The clinic&apos;s clinician sets the final one.</Typography>
@@ -253,7 +256,7 @@ export default function VoicemailAgent({ voicemail, status, run, onSuccess }: {
             </div>
             <Typography sx={textSx}>{raised ? 'You heard something urgent, so the agent stopped its own follow-up. No text goes to an urgent caller.' : why}</Typography>
             <Outcome voicemail={voicemail} status={status} run={run} />
-            {closing && status === 'accepted' ? <CallResultForm id={id} run={run} onCancel={() => setClosing(false)} onSaved={() => { setClosing(false); onSuccess('Voicemail closed. The phone note is on the chart.'); }} /> : null}
+            {closing && status === 'accepted' ? <CallResultForm id={id} onCancel={() => setClosing(false)} onSave={(result) => { run.close(id, result); setClosing(false); onSuccess('Voicemail closed. The phone note is on the chart.'); }} /> : null}
             <Box sx={boxSx}>
               <Typography component="h4" sx={headingSx}>Chart</Typography>
               <Typography sx={textSx}>{match ? `${match.name}, MRN ${match.mrn}. ` : ''}{chart}</Typography>

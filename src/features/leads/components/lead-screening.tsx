@@ -13,7 +13,8 @@ import { matchDecision, needsReferralCheck, phoneKey, referralFaxFor, resultOf, 
 import { isFiled } from '../../referrals/hooks/use-fax-agent';
 import type { Lead } from '../types';
 import { sectionTitleSx, warningAlertSx } from './lead-details-dialog-styles';
-import { BACKUP, BACKUP_AFTER, CLINICIAN } from '../../communication/data/voicemail-data';
+import { CallResultForm } from '../../communication/components/voicemail-agent';
+import { AGAIN_AFTER, ALERT_VIA, BACKUP, BACKUP_AFTER, CLINICIAN } from '../../communication/data/voicemail-data';
 import { CLINIC, HOLD, shownTime } from '../data/screening-data';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 
@@ -24,7 +25,9 @@ const time = (iso: string | undefined) => dayjs(iso).format('hh:mm A');
  * (`data/screening-data.ts`): nothing is sent, and no visit is booked.
  */
 export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSuccess: (message: string) => void }) {
-  const { state, mark } = useScreening();
+  const { state, mark, finish } = useScreening();
+  // The clinician is writing down what happened on the call-back.
+  const [closing, setClosing] = useState(false);
   // The agent carrying out what staff just clicked. What they decided is saved already.
   const [confirming, setConfirming] = useState(false);
   const screening = screeningFor(lead.phone);
@@ -34,6 +37,7 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
   const { answers, source, office, visit, wants, picked, sentTwice } = screening;
   const result = resultOf(screening);
   const [called, confirmed, reviewed, referral, reached] = [state.called[key], state.confirmed[key], state.reviewed[key], state.referral[key], state.reached[key]];
+  const [taken, tried, outcome] = [state.taken[key], state.tried[key], state.results[key]];
   const hmo = needsReferralCheck(answers.plan);
   // The referring office faxes the chart note and hands the same patient the card: the two belong together.
   const onFile = referralFaxFor(screening);
@@ -79,8 +83,8 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
             <Box sx={noteSx()} role="status">
               <MaterialSymbol name="warning" size={18} />
               <div>
-                <strong>{called ? 'Someone has called back.' : 'Call this person back now.'}</strong>
-                {`At ${time(screening.received)} they said yes to an emergency sign. The page told them to call 911 or the clinic, and the agent saved the lead so there is someone to call. It alerted ${CLINICIAN} at once, the same person who gets an urgent voicemail. With no answer in ${BACKUP_AFTER} minutes the alert goes to ${BACKUP}.`}
+                <strong>{called ? 'A clinician reached this person.' : taken ? 'You are calling this person back.' : 'Nobody is calling this person back yet.'}</strong>
+                {`At ${time(screening.received)} they said yes to an emergency sign. The page told them to call 911 or the clinic, and the agent saved the lead so there is someone to call. It alerted ${CLINICIAN} at once by ${ALERT_VIA}, the same person who gets an urgent voicemail. With nobody calling back in ${BACKUP_AFTER} minutes the alert goes to ${BACKUP}. After ${AGAIN_AFTER} minutes both are alerted again and an administrator is told.`}
               </div>
             </Box>
           ) : null}
@@ -121,12 +125,30 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
           {picked && !confirmed ? <Typography sx={quietSx}>The patient picked this time alone. Only office visits with no warning answer are offered times. If nobody confirms within {HOLD}, the time is offered to others again and the lead stays for a call.</Typography> : null}
           {referral ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You checked the referral at {time(referral)}</Box> : null}
           {reached ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You called at {time(reached)}</Box> : null}
-          {called ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You called back at {time(called)}</Box> : null}
+          {taken && !called ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You took the call-back at {time(taken)}. The alerts stopped{tried ? `. No answer at ${time(tried)}` : ''}</Box> : null}
+          {called ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You reached them at {time(called)}{outcome ? `: ${outcome.what.toLowerCase()}. ${outcome.note}` : ''}</Box> : null}
           {confirmed ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You confirmed the {picked ? 'time' : 'request'} at {time(confirmed)}</Box> : null}
           {confirmed ? <Typography sx={quietSx}>Next: convert the lead to a patient, then {picked ? `put ${shownTime(picked)} on the schedule in` : 'book the visit in'} <Link to="/schedule/appointments">Schedule &gt; Appointments</Link>.</Typography> : null}
-          {open && result === 'emergency' && !called ? (
-            <Box><CustomButton sx={buttonMd} onClick={() => { mark('called', lead.phone); onSuccess('Call back noted.'); }}>I called this person</CustomButton></Box>
+          {open && result === 'emergency' && !called && !taken ? (
+            <Box sx={{ display: 'grid', gap: 1 }}>
+              <PermissionGate permission="encounters.sign_encounter">
+                <Box><CustomButton sx={buttonMd} onClick={() => { mark('taken', lead.phone); onSuccess('The call-back is yours. No more alerts go out.'); }}>I will call back</CustomButton></Box>
+              </PermissionGate>
+              <Typography sx={quietSx}>For a clinician. Call from your own phone or the office phone: GastroEMR does not place or record the call.</Typography>
+            </Box>
           ) : null}
+          {open && result === 'emergency' && taken && !called && !closing ? (
+            <Box sx={{ display: 'grid', gap: 1 }}>
+              <PermissionGate permission="encounters.sign_encounter">
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  <CustomButton sx={buttonMd} onClick={() => setClosing(true)}>I reached the person</CustomButton>
+                  <CustomButton variant="outline" sx={buttonMd} onClick={() => { mark('tried', lead.phone); onSuccess('Noted. The lead stays open and on top.'); }}>No answer</CustomButton>
+                </Box>
+              </PermissionGate>
+              <Typography sx={quietSx}>Only a clinician closes an emergency lead, with what was decided on the call.</Typography>
+            </Box>
+          ) : null}
+          {closing && !called ? <CallResultForm id={key} where="the lead" onCancel={() => setClosing(false)} onSave={(decided) => { finish(lead.phone, decided); setClosing(false); onSuccess('Saved on the lead, with your name and the time.'); }} /> : null}
           {open && wants && !confirmed ? (
             <PermissionGate permission="leads.convert_lead">
               <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>

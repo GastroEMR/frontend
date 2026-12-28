@@ -5,7 +5,7 @@ import { register } from '../../../dummy-data/server';
 import { schedule } from '../../../dummy-data/data/schedule';
 import dayjs from '../../../lib/dayjs';
 import { SAMPLE_CHECK_INS } from '../data/self-check-in-data';
-import { amountDue, findVisit, HAS_SELF_CHECK_IN, itemsOf, statusOf } from './use-self-check-in';
+import { amountDue, findVisit, HAS_SELF_CHECK_IN, hereLock, itemsOf, statusOf } from './use-self-check-in';
 
 const visit = (id: string) => SAMPLE_CHECK_INS.find((row) => row.id === id)!;
 const identity = (id: string) => ({ last: visit(id).last, dob: visit(id).dob, phone4: visit(id).phone.slice(-4) });
@@ -48,6 +48,20 @@ describe('self check-in design', () => {
     expect(statusOf(visit('lucille'))).toBe('ready');
     expect(statusOf(visit('nadia'))).toBe('help');
     expect(statusOf(visit('nadia'), { ...visit('nadia').checkIn, arrived: true })).toBe('help');
+  });
+
+  it('takes "I am here" on the link as what the patient says, never as Arrived', () => {
+    // The link works from the car park or from home: only the tablet at the clinic, or a person, marks Arrived.
+    const said = { ...visit('lucille').checkIn, here: true };
+    expect(statusOf(visit('lucille'), said)).toBe('here');
+    expect(statusOf(visit('lucille'), { ...said, arrived: true })).toBe('arrived');
+    expect(statusOf(visit('lucille'), { ...said, here: false })).toBe('ready');
+    // Offered from 30 minutes before the visit, and still to a late patient.
+    const at = (clock: string) => dayjs(`2026-12-28T${clock}`);
+    expect(hereLock('13:00', at('09:00'))).toContain('from 12:30 PM');
+    expect(hereLock('13:00', at('12:29'))).not.toBe('');
+    expect(hereLock('13:00', at('12:30'))).toBe('');
+    expect(hereLock('13:00', at('13:20'))).toBe('');
   });
 
   it('keeps a new card for staff to approve', () => {

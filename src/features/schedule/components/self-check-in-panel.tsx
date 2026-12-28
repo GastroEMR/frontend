@@ -20,6 +20,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'unsent', label: 'Link not sent' },
   { value: 'approve', label: 'New card' },
   { value: 'arrived', label: 'Arrived' },
+  { value: 'here', label: 'Says they are here' },
   { value: 'ready', label: 'Done at home' },
   { value: 'waiting', label: 'Link sent' },
 ];

@@ -5,8 +5,11 @@
  */
 
 export interface ScribeLine {
-  /** `gap`: sound the agent could not make out. It drafts nothing from it. */
-  who: 'clinician' | 'patient' | 'gap';
+  /**
+   * `gap`: sound the agent could not make out. It drafts nothing from it. `other`: someone who came with the patient, or an
+   * interpreter. What they say is never written as the patient's own words: its sentence carries a check.
+   */
+  who: 'clinician' | 'patient' | 'other' | 'gap';
   /** Seconds into the visit. */
   at: number;
   text: string;
@@ -61,6 +64,8 @@ export const SAMPLE_SCRIBE_VISITS: ScribeVisit[] = [{
     { who: 'clinician', at: 85, text: 'Keep taking the same pill, and finish dinner three hours before bed.' },
     { who: 'patient', at: 91, text: 'Okay. Do I come back before then?' },
     { who: 'clinician', at: 94, text: 'Yes, in three months, so we can see how the heartburn is doing.' },
+    { who: 'other', at: 99, text: 'He forgets the pill most weekends.' },
+    { who: 'clinician', at: 103, text: 'Then take it every day, weekends too.' },
   ],
   sections: [
     { field: 'chief-complaint', title: 'Chief Complaint', sentences: [{ id: 'reason', text: 'Follow-up after polyp removal.', from: [1] }] },
@@ -71,6 +76,7 @@ export const SAMPLE_SCRIBE_VISITS: ScribeVisit[] = [{
         { id: 'blood', text: 'A little blood on the first day after the procedure, none since. No abdominal pain.', from: [2, 3] },
         { id: 'heartburn', text: 'Heartburn is better on medication, and still comes about twice a week, mostly after a late dinner.', from: [4, 5] },
         { id: 'pill', text: 'Takes omeprazole 20 mg every morning.', from: [6, 7], check: 'The name was not clear: it could be omeprazole or esomeprazole. Triage recorded omeprazole 20 mg, once daily.' },
+        { id: 'weekend', text: 'Misses the medication most weekends, as reported by the person who came with the patient.', from: [18], check: 'Another person in the room said this, not the patient. Confirm it with the patient.' },
       ],
     },
     { field: 'review-of-systems', title: 'Review of Systems', sentences: [{ id: 'ros', text: 'No trouble swallowing, vomiting or weight loss.', from: [8, 9] }] },

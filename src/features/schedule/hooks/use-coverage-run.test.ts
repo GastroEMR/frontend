@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_COVERAGE } from '../data/coverage-run-data';
-import { aloneEstimates, aloneRows, openWarning, amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, unseenEstimates, wrongEstimates, wrongLock, HAS_COVERAGE_RUN, lastCheck, shareOf, sharesOf, type CoverageState } from './use-coverage-run';
+import { aloneEstimates, aloneRows, openWarning, amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, unseenEstimates, wrongEstimates, wrongLock, HAS_COVERAGE_RUN, lastCheck, shareOf, sharesOf, sourceOf, type CoverageState } from './use-coverage-run';
 
 const visit = (id: string) => SAMPLE_COVERAGE.find((row) => row.id === id)!;
 const state = (part: Partial<CoverageState> = {}): CoverageState => ({ ...EMPTY_COVERAGE_STATE, ...part });
 const typed = (deductible: string, coinsurance: string, copay: string) => state({ figures: { maya: { deductible, coinsurance, copay } } });
 
 describe('insurance and estimate agent design', () => {
+  it('says where the network, referral and authorization lines come from, because payers often leave them out', () => {
+    expect(sourceOf('Deductible left', '$350 of $1,500')).toBeUndefined();
+    expect(sourceOf('Copay', '$50 per visit')).toBeUndefined();
+    expect(sourceOf('Network', 'In network')).toContain('list of contracts');
+    expect(sourceOf('Primary care referral', 'Not required')).toBe('Clinic rule for this plan');
+    expect(sourceOf('Authorization', 'Required, on file')).toBe('Clinic rule for this plan and procedure. Found in the chart');
+    expect(sourceOf('Authorization', 'Required, not on file')).toContain('None found');
+    // No rule and no answer: a person finds out. Never read as "not required".
+    expect(sourceOf('Authorization', 'Payer did not say')).toContain('Billing checks');
+  });
+
   it('is not there without the dummy data', () => {
     expect(HAS_COVERAGE_RUN).toBe(false);
   });

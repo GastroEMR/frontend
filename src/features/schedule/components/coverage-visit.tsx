@@ -4,6 +4,7 @@ import {
   CustomButton, CustomDialog, CustomInput, CustomLabel, CustomSelect, DataTable, MaterialSymbol, type DataTableColumn,
 } from '../../../components/common';
 import { DATE_FORMAT, formatDateTime } from '../../../lib/formatters';
+import { Link } from 'react-router-dom';
 import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
@@ -13,7 +14,7 @@ import {
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CHECKED_ON, clockOf, COVERAGE_DAY, type CoverageVisit } from '../data/coverage-run-data';
 import {
-  amountOf, benefitsOf, cashOf, coverageLock, coverageStatus, deskLineOf, factsOf, FIGURES, lastCheck, money, sharesOf, wrongLock, type CoverageRun,
+  amountOf, benefitsOf, cashOf, coverageLock, coverageStatus, deskLineOf, factsOf, FIGURES, lastCheck, money, sharesOf, sourceOf, wrongLock, type CoverageRun,
 } from '../hooks/use-coverage-run';
 import { COVERAGE_BADGE, WRONG_REASONS } from '../constants/coverage-run';
 import { amountRowSx, amountSx, deskSx, factsSx, noteSx, visitBodySx, visitCardSx, visitHeadSx } from './coverage-run-styles';
@@ -287,6 +288,7 @@ export default function CoverageVisitDetail({
   // The agent carrying out what staff just clicked.
   const [working, setWorking] = useState<'sending' | 'asking'>();
   const opened = run.state.opened[visit.id];
+  const facts = factsOf(visit, run.state);
   return (
     <Box sx={visitCardSx}>
       <Box sx={visitHeadSx}>
@@ -306,13 +308,29 @@ export default function CoverageVisitDetail({
                 <Typography sx={quietSx}>{visit.cover === 'none' ? 'Not asked' : `Asked ${lastCheck(run.state)}`}</Typography>
               </div>
               <Box component="dl" sx={factsSx}>
-                {factsOf(visit, run.state).map(([label, value, flagged]) => (
+                {facts.filter(([label, value]) => !sourceOf(label, value)).map(([label, value, flagged]) => (
                   <div key={label}>
                     <dt>{label}</dt>
                     <dd data-flagged={flagged || undefined}>{value}</dd>
                   </div>
                 ))}
               </Box>
+              {facts.some(([label, value]) => sourceOf(label, value)) ? (
+                <>
+                  <div>
+                    <Typography component="h3" sx={headingSx}>From the clinic&apos;s rules</Typography>
+                    <Typography sx={quietSx}>Payers often leave these out of their answer, so the clinic&apos;s own rule decides. Billing keeps the rules in <Link to="/settings/ai-agents/estimate-rules">Estimate Rules</Link>.</Typography>
+                  </div>
+                  <Box component="dl" sx={factsSx}>
+                    {facts.filter(([label, value]) => sourceOf(label, value)).map(([label, value, flagged]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd data-flagged={flagged || undefined}>{value}<Box component="span" sx={{ display: 'block', fontSize: 12, fontWeight: 400, color: palette.neutral['60'] }}>{sourceOf(label, value)}</Box></dd>
+                      </div>
+                    ))}
+                  </Box>
+                </>
+              ) : null}
             </Box>
           </Box>
           <Box component="section" aria-label="Insurance agent" sx={agentPanelSx}>

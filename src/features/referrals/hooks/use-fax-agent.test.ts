@@ -147,9 +147,19 @@ describe('fax agent design', () => {
     expect(filedFor('1', filed).map(({ received }) => received)).toEqual(['2026-01-02T10:00:00Z', '2026-01-01T10:00:00Z']);
   });
 
-  it('says before approval whether the patient is reminded to book', () => {
-    expect(effectsOf(nora, state({})).join()).toContain('Reminds the patient to book');
-    expect(effectsOf(fax('AGENT-NEW').patients[0], state({})).join()).toContain('No reminder to book');
-    expect(resultsOf(fax('AGENT-DONE').patients[0], state({})).join()).toContain('Reminder to book');
+  it('says before approval whether the front desk will be asked to call about booking', () => {
+    expect(effectsOf(nora, state({})).join()).toContain('call task for the front desk if no visit is booked in 3 days');
+    // A new patient from a fax never agreed to texts, and the number may be read from handwriting.
+    expect(effectsOf(nora, state({})).join()).toContain('No text goes to the patient');
+    expect(effectsOf(fax('AGENT-NEW').patients[0], state({})).join()).toContain('No call task in 3 days');
+    expect(resultsOf(fax('AGENT-DONE').patients[0], state({})).join()).toContain('Call task for the front desk set for');
+  });
+
+  it('files nothing for a fax sent twice or sent to the wrong practice, and leaves both to a person', () => {
+    for (const id of ['AGENT-SAME', 'AGENT-MISSENT']) {
+      expect(agentStatus(fax(id), state({}))).toBe('person');
+      expect(fax(id).patients).toEqual([]);
+      expect(fax(id).line).toContain('nothing filed');
+    }
   });
 });

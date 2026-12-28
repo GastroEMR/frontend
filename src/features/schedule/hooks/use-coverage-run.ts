@@ -52,6 +52,21 @@ export function factsOf(visit: CoverageVisit, state: CoverageState): CoverageVis
   return again ? visit.facts.map((fact) => { const now = again.facts.find(([label]) => label === fact[0]); return now ? [...now, true] as never : fact; }) : visit.facts;
 }
 
+/**
+ * Where a line comes from when it is not the payer's answer. Payers answer coverage, deductible and copay reliably, and
+ * often leave the network, the referral and the authorization out. So the clinic's own rule decides those, and the
+ * screen says so. Nothing for a line the payer did answer.
+ */
+export function sourceOf(label: string, value: string): string | undefined {
+  if (label === 'Network') return "The clinic's list of contracts";
+  if (label !== 'Primary care referral' && label !== 'Authorization') return undefined;
+  if (value === 'Payer did not say') return 'No clinic rule for this plan and procedure either. Billing checks';
+  const rule = label === 'Authorization' ? 'Clinic rule for this plan and procedure' : 'Clinic rule for this plan';
+  if (value === 'Required, on file') return `${rule}. Found in the chart`;
+  if (value === 'Required, not on file') return `${rule}. None found in the chart`;
+  return rule;
+}
+
 export function benefitsOf(visit: CoverageVisit, state: CoverageState): Benefits | undefined {
   const again = recheckOf(visit, state);
   if (again) return again.benefits;

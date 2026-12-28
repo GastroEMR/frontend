@@ -38,6 +38,9 @@ export interface CheckIn {
   copay?: 'paid' | 'desk';
   /** They got to the end. */
   finished?: boolean;
+  /** They tapped "I am here" on the link. The link works from anywhere, so this is what they say, not Arrived. */
+  here?: boolean;
+  /** Seen at the clinic: checked in on the tablet there, or marked by staff. */
   arrived?: boolean;
   /** Why the front desk has to step in. */
   help?: string;
@@ -73,18 +76,25 @@ export interface CheckInVisit {
   past?: boolean;
 }
 
+/** The link offers "I am here" from this many minutes before the visit, on its day. */
+export const HERE_FROM = 30;
+/** In Settings > AI Agents. While it does not answer, the tablet offers only the front desk for payment. */
+export const CARD_READER = 'Card reader at the tablet';
+
 /** Read from a new card's photo, beside what is on file. */
 export const CARD_ON_FILE = { plan: 'Blue Horizon Health PPO', member: 'BHH2045518' };
 export const CARD_NEW = { plan: 'Summit Mutual PPO', member: 'SMT8830127' };
 
 const LINK: [string, string] = ['Day before', 'The agent sent the check-in link'];
+/** A tap on the link, then the person who saw them. */
+const here = (tapped: number): [string, string][] => [[`${tapped} min early`, 'The patient tapped "I am here" on the link'], [`${tapped - 2} min early`, 'The front desk saw the patient. Marked Arrived']];
 const approved = (amount: string) => ({ amount, approvedBy: 'Casey Lane' });
 const ALL_DONE: CheckIn = { photoId: true, card: 'same', signed: ['privacy', 'insurance'], copay: 'paid', finished: true, arrived: true };
 
 export const SAMPLE_CHECK_INS: CheckInVisit[] = [
   {
     id: 'grace', mrn: '10255', first: 'Grace', last: 'Lindqvist', dob: '1965-11-23', phone: '(555) 555-0112', time: '08:00', type: 'Colonoscopy', location: TABLET_AT, procedure: true, past: true, estimate: approved('$120.00'),
-    checkIn: { ...ALL_DONE, from: 'link' }, history: [LINK, ['Day before', 'The patient finished every step at home'], ['20 min early', 'The patient tapped "I am here". Marked Arrived']],
+    checkIn: { ...ALL_DONE, from: 'link' }, history: [LINK, ['Day before', 'The patient finished every step at home'], ...here(20)],
   },
   {
     id: 'isaac', mrn: '10290', first: 'Isaac', last: 'Thornton', dob: '1967-09-28', phone: '(555) 555-0117', time: '08:30', type: 'EGD', location: TABLET_AT, procedure: true, past: true, estimate: approved('$75.00'),
@@ -92,11 +102,11 @@ export const SAMPLE_CHECK_INS: CheckInVisit[] = [
   },
   {
     id: 'theodore', mrn: '10360', first: 'Theodore', last: 'Banks', dob: '1963-09-01', phone: '(555) 555-0127', time: '10:00', type: 'Follow-up visit', location: 'GastroEMR West Clinic', past: true,
-    checkIn: { ...ALL_DONE, from: 'link', copay: 'desk' }, history: [LINK, ['Morning of the visit', 'The patient finished at home. No estimate is approved for this visit, so the payment waits for the desk'], ['10 min early', 'The patient tapped "I am here". Marked Arrived']],
+    checkIn: { ...ALL_DONE, from: 'link', copay: 'desk' }, history: [LINK, ['Morning of the visit', 'The patient finished at home. No estimate is approved for this visit, so the payment waits for the desk'], ...here(10)],
   },
   {
     id: 'henry', mrn: '10262', first: 'Henry', last: 'Castellano', dob: '1949-06-09', phone: '(555) 555-0113', time: '11:30', type: 'Hepatology consult', location: 'GastroEMR West Clinic', estimate: approved('$40.00'),
-    checkIn: { ...ALL_DONE, from: 'link', card: 'new', copay: 'desk' }, history: [LINK, ['Morning of the visit', 'The patient finished at home with a new insurance card, so the copay waits for the desk'], ['15 min early', 'The patient tapped "I am here". Marked Arrived'], ['15 min early', 'The new insurance card does not match the one on file']],
+    checkIn: { ...ALL_DONE, from: 'link', card: 'new', copay: 'desk' }, history: [LINK, ['Morning of the visit', 'The patient finished at home with a new insurance card, so the copay waits for the desk'], ...here(15), ['13 min early', 'The new insurance card does not match the one on file']],
   },
   {
     id: 'lucille', mrn: '10297', first: 'Lucille', last: 'Abernathy', dob: '1944-02-11', phone: '(555) 555-0118', time: '13:00', type: 'Flexible sigmoidoscopy', location: TABLET_AT, procedure: true, estimate: approved('$60.00'),

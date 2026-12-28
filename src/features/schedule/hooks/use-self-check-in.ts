@@ -2,20 +2,21 @@ import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { TIME_FORMAT } from '../../../lib/formatters';
 import type { AgentPill } from '../../referrals/components/referral-badges';
-import { FORMS, INTAKE_FORMS, SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
+import { FORMS, HERE_FROM, INTAKE_FORMS, SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
 export const CHECK_INS: CheckInVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_CHECK_INS : [];
 
 export const HAS_SELF_CHECK_IN = CHECK_INS.length > 0;
 
-export type SelfCheckInStatus = 'help' | 'unsent' | 'approve' | 'arrived' | 'ready' | 'waiting' | 'done';
+export type SelfCheckInStatus = 'help' | 'unsent' | 'approve' | 'arrived' | 'here' | 'ready' | 'waiting' | 'done';
 
 export const SELF_CHECK_IN_BADGE: Record<SelfCheckInStatus, Parameters<typeof AgentPill>[0]> = {
   help: { label: 'Needs front desk', tone: 'critical' },
   unsent: { label: 'Link not sent', tone: 'critical' },
   approve: { label: 'New card to approve', tone: 'warning' },
   arrived: { label: 'Arrived, nurse check needed', tone: 'success' },
+  here: { label: 'Says they are here', tone: 'warning' },
   ready: { label: 'Done at home', tone: 'info' },
   waiting: { label: 'Link sent', tone: 'neutral' },
   done: { label: 'With the care team', tone: 'neutral' },
@@ -43,6 +44,8 @@ export function statusOf(visit: CheckInVisit, progress: Progress = visit.checkIn
   if (progress.help && !progress.helped) return 'help';
   if (progress.card === 'new' && progress.finished && !progress.cardDecision) return 'approve';
   if (progress.arrived) return 'arrived';
+  // A tap on the link proves nothing about where the patient is: a person has to see them.
+  if (progress.here && progress.finished) return 'here';
   if (progress.finished) return 'ready';
   // Held back by the message check, until staff send it or the patient starts on the tablet.
   return progress.unsent && !progress.from ? 'unsent' : 'waiting';
@@ -54,6 +57,16 @@ export function statusOf(visit: CheckInVisit, progress: Progress = visit.checkIn
  * payment waits for the desk, with no amount.
  */
 export const amountDue = (visit: Pick<CheckInVisit, 'estimate'>, progress: Pick<Progress, 'card'>) => (progress.card === 'new' ? undefined : visit.estimate?.amount);
+
+/**
+ * Why the link does not offer "I am here" yet, or nothing. The visit is today (the link finds only today's visits), so
+ * only the hour counts. A late patient can still tap it.
+ */
+export function hereLock(time: string, now = dayjs()) {
+  const [hour, minute] = time.split(':').map(Number);
+  const from = now.hour(hour).minute(minute).second(0).subtract(HERE_FROM, 'minute');
+  return now.isBefore(from) ? `You can tap "I am here" from ${from.format(TIME_FORMAT)}, ${HERE_FROM} minutes before your visit.` : '';
+}
 
 export type ItemId = 'id' | 'card' | 'card2' | 'forms' | 'intake' | 'pay';
 export interface CheckInItem { id: ItemId; name: string; state: string; done: boolean }

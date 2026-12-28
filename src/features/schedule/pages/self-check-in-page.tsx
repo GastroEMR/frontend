@@ -14,9 +14,10 @@ import { TIME_FORMAT } from '../../../lib/formatters';
 import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
+import { useAiAgents } from '../../settings/hooks/use-ai-agents';
 import { CLINIC_PHONE } from '../data/procedure-orders-data';
-import { FORMS, INTAKE_FORMS, TABLET_AT, type CheckInVisit } from '../data/self-check-in-data';
-import { amountDue, CHECK_INS, findVisit, itemsOf, MAX_TRIES, useSelfCheckIn, type ItemId, type Progress } from '../hooks/use-self-check-in';
+import { CARD_READER, FORMS, HERE_FROM, INTAKE_FORMS, TABLET_AT, type CheckInVisit } from '../data/self-check-in-data';
+import { amountDue, CHECK_INS, findVisit, hereLock, itemsOf, MAX_TRIES, useSelfCheckIn, type ItemId, type Progress } from '../hooks/use-self-check-in';
 
 const identitySchema = z.object({ last: required('Last Name'), dob: requiredDob(), phone4: z.string().regex(/^\d{4}$/, 'Enter the last 4 digits') });
 type IdentityValues = z.infer<typeof identitySchema>;
@@ -94,8 +95,14 @@ export default function SelfCheckInPage() {
   const [refused, setRefused] = useState(false);
   // Finished at home a moment ago: "I am here" is for the day of the visit, when the link is opened again.
   const [justDone, setJustDone] = useState(false);
+  // This demo's switch: act as if it is 30 minutes before the visit.
+  const [nearVisit, setNearVisit] = useState(false);
   const { control, handleSubmit, reset, getValues } = useForm<IdentityValues>({ resolver: zodResolver(identitySchema), defaultValues: { last: '', dob: '', phone4: '' } });
   const progress = visit && run.progressOf(visit);
+  const tooEarly = visit && !nearVisit ? hereLock(visit.time) : '';
+  // The tablet takes a card only through its reader. While the reader does not answer, the desk takes the payment.
+  const { down } = useAiAgents();
+  const noReader = from === 'tablet' && down['check-in']?.name === CARD_READER;
   // From the estimate staff approved. No amount without one, or once the card on file is no longer the patient's.
   const due = visit && amountDue(visit, { card: changed ? 'new' : undefined });
 
@@ -178,7 +185,8 @@ export default function SelfCheckInPage() {
   const at = PATH.indexOf(DOT[step] ?? step);
 
   return (
-    <Box sx={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, px: 2, py: { xs: 2, sm: 4 }, backgroundColor: palette.neutral['05'] }}>
+    // Its own scroll box, since the window never scrolls (index.css). On paper it is as tall as its content.
+    <Box sx={{ height: '100dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, px: 2, py: { xs: 2, sm: 4 }, backgroundColor: palette.neutral['05'], '@media print': { height: 'auto', overflow: 'visible' } }}>
       <Box sx={{ width: '100%', maxWidth: 620, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Box component="img" src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="GastroEMR" sx={{ height: 30 }} />
         {step !== 'welcome' ? <CustomButton variant="outline" size="md" onClick={restart}>Start over</CustomButton> : null}
@@ -320,10 +328,10 @@ export default function SelfCheckInPage() {
 
         {step === 'copay' && due ? (
           <>
-            <Head title={`Your amount due today is ${due}`}>This is from the estimate our staff approved for this visit. You can pay now, or at the front desk.</Head>
+            <Head title={`Your amount due today is ${due}`}>This is from the estimate our staff approved for this visit. {noReader ? 'The card reader is not working right now, so please pay at the front desk.' : 'You can pay now, or at the front desk.'}</Head>
             {refused ? <Typography role="alert" sx={{ p: '12px 14px', borderRadius: '10px', fontSize: 16, backgroundColor: palette.warning.bannerBackground, color: palette.warning['70'] }}>Your card was not accepted, and nothing was charged. Try again, or pay at the front desk.</Typography> : null}
-            <CustomButton sx={bigSx} onClick={() => { setRefused(false); setStep('paying'); }}>{from === 'link' ? 'Pay now' : 'Pay with the card reader'}</CustomButton>
-            <CustomButton variant="outline" sx={bigSx} onClick={() => pay('desk')}>Pay at the front desk</CustomButton>
+            {noReader ? null : <CustomButton sx={bigSx} onClick={() => { setRefused(false); setStep('paying'); }}>{from === 'link' ? 'Pay now' : 'Pay with the card reader'}</CustomButton>}
+            <CustomButton variant={noReader ? 'primary' : 'outline'} sx={bigSx} onClick={() => pay('desk')}>Pay at the front desk</CustomButton>
           </>
         ) : null}
 
@@ -332,12 +340,17 @@ export default function SelfCheckInPage() {
         {step === 'done' && visit ? (
           <Box role="status" sx={{ display: 'grid', justifyItems: 'center', gap: 2, textAlign: 'center' }}>
             <CheckIcon sx={{ fontSize: 64, color: palette.positive['70'] }} />
-            <Head title={progress?.arrived ? 'You are checked in' : 'You are ready for your visit'}>
-              {progress?.arrived
+            <Head title={progress?.arrived ? 'You are checked in' : progress?.here ? 'We told the front desk you are here' : 'You are ready for your visit'}>
+              {progress?.here && !progress.arrived ? `Thank you, ${visit.first}. Please take a seat in the waiting room. A staff member checks you in when they see you. If nobody calls you in 10 minutes, come to the front desk.` : progress?.arrived
                 ? `Please take a seat, ${visit.first}. ${visit.procedure ? 'A nurse will call you, and your doctor will go through the procedure and its consent form with you.' : 'We will call you soon.'}`
                 : `Thank you, ${visit.first}. When you arrive, ${justDone ? 'open this link again and tap' : 'tap'} "I am here".${visit.procedure ? ' Please bring the person who will drive you home.' : ''}`}
             </Head>
-            {progress?.arrived || justDone ? null : <Box sx={{ width: '100%' }}><CustomButton sx={bigSx} onClick={() => record({ arrived: true }, 'The patient tapped "I am here". Marked Arrived')}>I am here</CustomButton></Box>}
+            {progress?.arrived || progress?.here || justDone ? null : (
+              <Box sx={{ width: '100%', display: 'grid', gap: 1 }}>
+                <CustomButton sx={bigSx} disabled={Boolean(tooEarly)} onClick={() => record({ here: true }, 'The patient tapped "I am here" on the link. Not marked Arrived: the front desk has to see them')}>I am here</CustomButton>
+                {tooEarly ? <Typography sx={{ fontSize: 15, color: palette.text.secondary }}>{tooEarly}</Typography> : null}
+              </Box>
+            )}
           </Box>
         ) : null}
 
@@ -361,6 +374,7 @@ export default function SelfCheckInPage() {
             Fill in {sample.first} {sample.last}{from === 'link' && run.progressOf(sample).unsent ? ' (the desk has sent his link)' : ''}
           </button>
         ) : null}
+        {tooEarly && step === 'done' && !justDone ? <button type="button" onClick={() => setNearVisit(true)}>It is {HERE_FROM} minutes before the visit</button> : null}
         {step === 'id' ? <button type="button" onClick={() => stop('The photo of the ID could not be read.')}>The photo cannot be read</button> : null}
         {step === 'card' ? <button type="button" onClick={() => stop('The photo of the insurance card could not be read.')}>The photo cannot be read</button> : null}
         {step === 'paying' ? <button type="button" onClick={() => { setRefused(true); setStep('copay'); }}>The bank refuses the card</button> : null}

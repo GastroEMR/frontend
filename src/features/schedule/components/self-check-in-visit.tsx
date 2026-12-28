@@ -18,7 +18,8 @@ const TITLE: Record<SelfCheckInStatus, [title: string, text: string]> = {
   unsent: ['The agent did not send the link', 'It fills in every message and checks it before sending. One with an empty field never goes to a patient. Send it once the field is fixed, or the patient uses the tablet in the lobby.'],
   approve: ['The patient photographed a different card', 'The insurance on file has not changed. The agent only shows the two side by side, because a misread member ID gets claims refused.'],
   arrived: ['The patient is here', 'They finished every step they can do alone.'],
-  ready: ['Finished at home, not here yet', 'When the patient arrives, one tap on their phone or the tablet marks them Arrived.'],
+  here: ['The patient says they are here', 'They tapped "I am here" on the link. The link works from anywhere, so the agent did not mark them Arrived. Mark Arrived when you see them.'],
+  ready: ['Finished at home, not here yet', 'A tap on the tablet in the lobby marks them Arrived. A tap on their own phone only tells you they say they are here.'],
   waiting: ['The patient has the link', 'Nothing to do yet. If they do not use it, the tablet in the lobby takes them through the same steps.'],
   done: ['The care team has the patient', 'Check-in is over for this visit.'],
 };
@@ -138,9 +139,10 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
                   ) : null}
                   {status === 'unsent' ? <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { unsent: undefined }, 'You fixed the empty field and had the agent send the link'); setWorking('link'); }}>The field is fixed, send the link</CustomButton> : null}
                   {status === 'waiting' ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(visit, {}, 'You had the agent send the link again'); setWorking('link'); }}>Send the link again</CustomButton> : null}
-                  {status === 'ready' ? <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { arrived: true }, 'You marked the patient Arrived'); onSuccess(`${name} is marked Arrived.`); }}>Mark Arrived</CustomButton> : null}
+                  {status === 'ready' || status === 'here' ? <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { arrived: true }, status === 'here' ? 'You saw the patient. Marked Arrived' : 'You marked the patient Arrived'); onSuccess(`${name} is marked Arrived.`); }}>Mark Arrived</CustomButton> : null}
+                  {status === 'here' ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(visit, { here: false }, 'You did not find the patient in the waiting room'); onSuccess('Noted. The patient can tap "I am here" again.'); }}>Not in the waiting room</CustomButton> : null}
                   {status === 'arrived' ? (
-                    <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(visit, { arrived: false }, 'You undid Arrived'); onSuccess('Arrived undone.'); }}>Undo Arrived</CustomButton>
+                    <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(visit, { arrived: false, here: false }, 'You undid Arrived'); onSuccess('Arrived undone.'); }}>Undo Arrived</CustomButton>
                   ) : null}
                 </Box>
               )}

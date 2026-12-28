@@ -175,6 +175,6 @@ export const SAMPLE_ORDERS: ProcedureOrder[] = [
   },
   {
     id: 'lucille', mrn: '10297', name: 'Lucille Abernathy', dob: '1944-02-11', phone: '(555) 555-0118', type: 'EGD', reason: 'Heartburn not helped by medicine', provider: 'Olivia Bennett, MD', orderedDaysAgo: 6,
-    sedation: 'Moderate sedation', risks: [], payer: 'Prairie State Medicaid', start: { offeredDaysAgo: 4, bookedDaysAgo: 2 }, task: 'Go through the EGD prep by phone: instructions not read', clearance: { from: 'Cardiology' },
+    sedation: 'Moderate sedation', risks: [], payer: 'Prairie State Medicaid', start: { offeredDaysAgo: 4, bookedDaysAgo: 2 }, task: 'Go through the EGD prep by phone: instructions not confirmed', clearance: { from: 'Cardiology' },
   },
 ];

@@ -16,7 +16,7 @@ import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
 import { CLINIC_PHONE, packetFor, PAPERWORK, PREP, PROCEDURES, type Slot } from '../data/procedure-orders-data';
-import { followUpTime, ORDERS, packetOf, prepStepsOf, useProcedureOrders } from '../hooks/use-procedure-orders';
+import { followUpTime, ORDERS, packetOf, prepStepsOf, reminderTimes, useProcedureOrders } from '../hooks/use-procedure-orders';
 
 const dobSchema = z.object({ dob: requiredDob() });
 type DobValues = z.infer<typeof dobSchema>;
@@ -157,7 +157,7 @@ export default function PickATimePage() {
           <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>Sample wording. The clinic supplies the final text.</Typography>
         </Box>
         {packet.flagged.length ? <Typography role="status" sx={alertSx}>Thank you for telling us. A nurse or your doctor will call you about this before your visit. Do not change any medicine until then.</Typography> : null}
-        {packet.complete ? <Typography role="status" sx={{ fontSize: 15, fontWeight: 600, color: palette.positive['70'] }}>Thank you. We will remind you 3 days, 1 day and 12 hours before.</Typography> : null}
+        {packet.complete ? <Typography role="status" sx={{ fontSize: 15, fontWeight: 600, color: palette.positive['70'] }}>Thank you. We will remind you on {reminderTimes(booked.start).map((at) => dayjs(at).format(`ddd ${TIME_FORMAT}`)).join(', ')}. We never text at night.</Typography> : null}
         <Box sx={{ display: 'grid', gap: 1.25, p: 2, borderRadius: '10px', border: `1px solid ${palette.neutral['10']}` }}>
           <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Your preparation, step by step ({progress?.prepDone?.length ?? 0} of {prepStepsOf(order.type, booked.start).length})</Typography>
           {prepStepsOf(order.type, booked.start).map((prepStep) => {
@@ -212,7 +212,8 @@ export default function PickATimePage() {
   }
 
   return (
-    <Box sx={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2.5, px: 2, py: { xs: 2, sm: 5 }, backgroundColor: palette.neutral['05'] }}>
+    // Its own scroll box, since the window never scrolls (index.css). On paper it is as tall as its content.
+    <Box sx={{ height: '100dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2.5, px: 2, py: { xs: 2, sm: 5 }, backgroundColor: palette.neutral['05'], '@media print': { height: 'auto', overflow: 'visible' } }}>
       <Box component="img" src={`${import.meta.env.BASE_URL}gastroemr-logo.svg`} alt="GastroEMR" sx={{ height: 30 }} />
       <Box component="main" sx={cardSx}>{body}</Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '8px 16px', fontSize: 13, '& a, & button': { p: 0, border: 0, background: 'none', font: 'inherit', fontWeight: 600, color: palette.primary.main, cursor: 'pointer', textDecoration: 'underline' } }}>

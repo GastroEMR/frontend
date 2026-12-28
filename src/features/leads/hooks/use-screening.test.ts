@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_AGENT_FAXES } from '../../referrals/data/fax-agent-data';
 import { OFFICES, officeFor, openTimes, SAMPLE_SCREENINGS, VISIT_TYPES } from '../data/screening-data';
-import { HAS_SCREENING, leadSource, matchDecision, mergeScreening, offersTimes, needsReferralCheck, phoneKey, referralFaxFor, requestFor, requestsFrom, resultOf, samePerson, screeningFor } from './use-screening';
+import { codeLock, HAS_SCREENING, leadSource, matchDecision, mergeScreening, offersTimes, needsReferralCheck, phoneKey, referralFaxFor, requestFor, requestsFrom, resultOf, samePerson, screeningFor } from './use-screening';
 
 describe('a possible match between a request and a fax', () => {
   it('stays open until a person says it is the same patient or another one', () => {
@@ -17,6 +17,13 @@ describe('referral screening design', () => {
     expect(HAS_SCREENING).toBe(false);
     expect(screeningFor(SAMPLE_SCREENINGS[0].phone)).toBeUndefined();
     expect(leadSource(SAMPLE_SCREENINGS[0].phone)).toBe('Website');
+  });
+
+  it('holds a time only for a phone that entered the texted code', () => {
+    expect(codeLock('')).not.toBe('');
+    expect(codeLock('12345')).not.toBe('');
+    expect(codeLock('12a456')).not.toBe('');
+    expect(codeLock(' 482913 ')).toBe('');
   });
 
   it('lets an emergency answer win over everything else', () => {

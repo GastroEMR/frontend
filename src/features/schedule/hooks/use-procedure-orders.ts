@@ -23,7 +23,7 @@ export const ORDER_BADGE: Record<OrderStatus, Parameters<typeof AgentPill>[0]> =
   ready: { label: 'Ready to offer', tone: 'info' },
   offered: { label: 'Waiting for patient', tone: 'neutral' },
   noreply: { label: 'No reply, call', tone: 'warning' },
-  prep: { label: 'Prep not read', tone: 'warning' },
+  prep: { label: 'Prep not confirmed', tone: 'warning' },
   answer: { label: 'Answer for a clinician', tone: 'critical' },
   booked: { label: 'Booked', tone: 'success' },
 };
@@ -96,6 +96,24 @@ export function packetOf({ packet = {} }: Pick<OrderProgress, 'packet'>, items: 
 /** The prep steps with the moment each one is due, counted back from the visit. */
 export const prepStepsOf = (type: ProcedureType, start: string) => PREP_STEPS[type].map((step) => ({ ...step, at: dayjs(start).subtract(step.hoursBefore, 'hour').toISOString() }));
 
+/** Prep reminders go out this many hours before the visit, and only between these hours of the day. */
+export const REMINDER_HOURS = [72, 24, 12];
+export const SEND_FROM = 8;
+export const SEND_UNTIL = 20;
+
+/**
+ * When each prep reminder goes out. Counted back from the visit, 12 hours before a 1:00 PM procedure is 1:00 AM, so a
+ * reminder that falls in the night is sent at 8:00 PM the evening before it. Never later: late is useless for a prep.
+ */
+export function reminderTimes(start: string) {
+  return REMINDER_HOURS.map((hours) => {
+    const at = dayjs(start).subtract(hours, 'hour');
+    const evening = (day: typeof at) => day.hour(SEND_UNTIL).minute(0).second(0).millisecond(0);
+    if (at.hour() < SEND_FROM) return evening(at.subtract(1, 'day')).toISOString();
+    return (at.isAfter(evening(at)) ? evening(at) : at).toISOString();
+  });
+}
+
 const isWeekend = (date: ReturnType<typeof dayjs>) => [0, 6].includes(date.day());
 
 /** The follow-up visit offered with the procedure: 10:00 AM on the first working day that many days later. */
@@ -152,7 +170,7 @@ export function orderHistory(order: ProcedureOrder, log: [string, string][] = []
     ...(offered === undefined ? [] : [[day(ago(offered)), 'Taylor Quinn approved the times and the agent sent them']] as [string, string][]),
     ...(failed ? [[day(ago(offered ?? 0)), 'The text was not delivered. The agent opened a task for the front desk']] as [string, string][] : []),
     ...(booked === undefined && offered !== undefined && offered >= REPLY_DAYS ? [[day(ago(offered - REPLY_DAYS)), 'No reply. The agent asked the front desk to call']] as [string, string][] : []),
-    ...(booked === undefined ? [] : [[day(ago(booked)), 'The patient picked a time. The agent booked it'], [day(ago(booked - PREP_DAYS)), 'The prep instructions are not read. The agent opened a task for the nurse']] as [string, string][]),
+    ...(booked === undefined ? [] : [[day(ago(booked)), 'The patient picked a time. The agent booked it'], [day(ago(booked - PREP_DAYS)), 'The patient has not confirmed the prep instructions. The agent opened a task for the nurse']] as [string, string][]),
     ...log,
   ];
 }

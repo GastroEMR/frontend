@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
-import { CustomButton, CustomLabel } from '../../../components/common';
+import { CustomButton, CustomInput, CustomLabel } from '../../../components/common';
 import { RHFDatePicker, RHFInput } from '../../../components/common/rhf-wrappers';
 import { useSnackbar } from '../../../hooks/use-snackbar';
 import { describeApiError } from '../../../lib/api-error';
@@ -17,7 +17,7 @@ import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
 import { CLINIC, EMERGENCY_SIGNS, HOLD, officeFor, openTimes, PICKED, PLANS, PROMPT_SIGNS, shownTime, VISIT_TYPES, WANTS, YES_NO, type Answers } from '../data/screening-data';
-import { offersTimes, useScreening } from '../hooks/use-screening';
+import { codeLock, offersTimes, useScreening } from '../hooks/use-screening';
 import { doneCheckSx, doneSx, nameRowSx, registerCardSx, registerHeadingSx, registerPageSx, registerSubtitleSx } from './lead-register-page-styles';
 
 const whoSchema = z.object({ firstName: required('First Name'), lastName: required('Last Name'), phone: requiredPhone() });
@@ -25,7 +25,7 @@ type Who = z.infer<typeof whoSchema>;
 const moreSchema = z.object({ dob: optionalDob(), email: optionalEmail('Email Address') });
 type More = z.infer<typeof moreSchema>;
 
-type Step = 'start' | 'who' | 'emergency' | 'questions' | 'sending' | 'when' | 'done' | 'call' | 'blocked';
+type Step = 'start' | 'who' | 'emergency' | 'questions' | 'sending' | 'when' | 'code' | 'done' | 'call' | 'blocked';
 
 const choiceSx = (on: boolean) => ({
   width: '100%', display: 'block', textAlign: 'left', p: '12px 14px', borderRadius: '10px', cursor: 'pointer', font: 'inherit', fontSize: 14,
@@ -71,6 +71,10 @@ export default function RequestVisitPage() {
   const [times] = useState(() => openTimes());
   const [picked, setPicked] = useState(times[0]);
   const canPick = offersTimes({ visit, answers });
+  // A time is held only for a phone that proved it is the patient's: the last step waits here for the texted code.
+  const [more, setMore] = useState<More>();
+  const [code, setCode] = useState('');
+  const [tried, setTried] = useState(false);
   const whoForm = useForm<Who>({ resolver: zodResolver(whoSchema), defaultValues: { firstName: '', lastName: '', phone: '' } });
   const moreForm = useForm<More>({ resolver: zodResolver(moreSchema), defaultValues: { dob: '', email: '' } });
 
@@ -152,7 +156,7 @@ export default function RequestVisitPage() {
         {step === 'blocked' ? (
           <Box role="alert" sx={stackSx}>
             <Typography component="h1" sx={registerHeadingSx}>Please call us instead</Typography>
-            <Typography sx={{ fontSize: 15, lineHeight: 1.6, color: palette.text.primary }}>This page has had too many requests from this phone today, so it has stopped taking more. Nothing was saved. Call us on {call} and we will help you.</Typography>
+            <Typography sx={{ fontSize: 15, lineHeight: 1.6, color: palette.text.primary }}>This page has had too many requests from this phone or this device today, so it has stopped taking more. Nothing was saved. Call us on {call} and we will help you.</Typography>
           </Box>
         ) : null}
 
@@ -180,7 +184,11 @@ export default function RequestVisitPage() {
         {step === 'sending' ? <AgentWorking title="Saving your answers" steps={['Saving your answers', 'Checking what else we need']} onDone={() => setStep('when')} /> : null}
 
         {step === 'when' ? (
-          <Box component="form" noValidate sx={stackSx} onSubmit={moreForm.handleSubmit((values) => { if (who) void store(who, answers, { ...values, wants: held ? PICKED : wants, picked: held || undefined }); setStep('done'); })}>
+          <Box component="form" noValidate sx={stackSx} onSubmit={moreForm.handleSubmit((values) => {
+            if (held) { setMore(values); setStep('code'); return; }
+            if (who) void store(who, answers, { ...values, wants });
+            setStep('done');
+          })}>
             <Typography component="h1" sx={registerHeadingSx}>Last step</Typography>
             {canPick ? (
               <Choices
@@ -190,10 +198,23 @@ export default function RequestVisitPage() {
                 onPick={(option) => setPicked(times.find((time) => shownTime(time) === option) ?? '')}
               />
             ) : null}
-            {held ? <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>We keep this time for you for {HOLD}. It is yours once our team confirms it by text.</Typography> : <Choices label="When would you like to come?" options={WANTS} value={[wants]} onPick={setWants} />}
+            {held ? <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>We keep this time for you for {HOLD}. Next we text you a code, to check that this phone is yours. The time is yours once our team confirms it by text.</Typography> : <Choices label="When would you like to come?" options={WANTS} value={[wants]} onPick={setWants} />}
             <Box><CustomLabel label="Date of Birth" /><RHFDatePicker<More> name="dob" control={moreForm.control} maxDate={dayjs()} /></Box>
             <Box><CustomLabel label="Email Address" /><RHFInput<More> name="email" control={moreForm.control} placeholder="Enter email address" isEmail bgWhite /></Box>
             <CustomButton type="submit">{held ? 'Ask for this time' : 'Send request'}</CustomButton>
+          </Box>
+        ) : null}
+
+        {step === 'code' && who ? (
+          <Box sx={stackSx}>
+            <Typography component="h1" sx={registerHeadingSx}>Enter the code we texted you</Typography>
+            <Typography sx={registerSubtitleSx}>We sent a 6-digit code to {who.phone}. It shows that this phone is yours, so we keep {shownTime(picked)} for the right person.</Typography>
+            <Box>
+              <CustomLabel label="Code" isRequired />
+              <CustomInput name="code" placeholder="6 digits" ariaLabel="Code" value={code} bgWhite hasError={tried && Boolean(codeLock(code))} errorMessage={tried ? codeLock(code) : undefined} onChange={(event) => setCode(event.target.value)} />
+            </Box>
+            <CustomButton onClick={() => { setTried(true); if (codeLock(code)) return; void store(who, answers, { ...more, wants: PICKED, picked }); setStep('done'); }}>Keep this time</CustomButton>
+            <CustomButton variant="outline" onClick={() => { setPicked(''); void store(who, answers, { ...more, wants: NO_TIME }); setStep('done'); }}>I did not get a code. Call me</CustomButton>
           </Box>
         ) : null}
 
@@ -212,6 +233,7 @@ export default function RequestVisitPage() {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pt: 2, borderTop: `1px solid ${palette.neutral['10']}`, fontSize: 13 }}>
           <Box sx={{ flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
           {step === 'start' ? <Box component="button" type="button" onClick={() => setStep('blocked')} sx={{ p: 0, border: 0, background: 'none', font: 'inherit', color: palette.text.secondary, textDecoration: 'underline', cursor: 'pointer' }}>For the demo: too many requests from this phone</Box> : null}
+          {step === 'code' ? <Box component="button" type="button" onClick={() => setCode('482913')} sx={{ p: 0, border: 0, background: 'none', font: 'inherit', color: palette.text.secondary, textDecoration: 'underline', cursor: 'pointer' }}>For the demo: fill in the code</Box> : null}
           {step === 'done' || step === 'call' ? <Box component={Link} to="/leads/active" sx={{ fontWeight: 600, color: palette.primary.main }}>For the demo: see this request in Leads</Box> : null}
         </Box>
       </Box>

@@ -1,11 +1,18 @@
 import type { SxProps, Theme } from '@mui/material';
 import { palette } from '../../../theme/palette';
 
-/** Full-viewport pale ground the card floats on — no navbar on a public page. */
+/**
+ * Full-viewport pale ground the card floats on — no navbar on a public page.
+ *
+ * Its own scroll box, since the window never scrolls (index.css). `safe`: a card
+ * taller than the screen starts at the top instead of being cut off there.
+ */
 export const registerPageSx: SxProps<Theme> = {
-  minHeight: '100vh',
+  height: '100dvh',
+  overflowY: 'auto',
+  '@media print': { height: 'auto', overflow: 'visible' },
   display: 'flex',
-  alignItems: 'center',
+  alignItems: 'safe center',
   justifyContent: 'center',
   padding: 2,
   backgroundColor: palette.secondary['10'],

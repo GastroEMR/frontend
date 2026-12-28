@@ -14,6 +14,12 @@ export function scribeVisitFor(mrn: string, name: string): ScribeVisit | undefin
   return { ...sample, mrn, patient: name, lines: sample.lines.map((line) => ({ ...line, text: line.text.replace(sampleFirst, first) })) };
 }
 
+/**
+ * Why this visit has no scribe, or nothing. The scribe listens through the room's microphone. On a video visit that
+ * hears only the clinician, so half the conversation would be missing from the draft.
+ */
+export const scribeLock = (mode: string | null | undefined) => (mode === 'telehealth' ? 'The AI scribe is for in-person visits. On a video visit it would hear only you.' : '');
+
 /** How long each line takes to appear: quicker than speech, so a demo does not wait for the whole visit. */
 const LINE_MS = 1500;
 

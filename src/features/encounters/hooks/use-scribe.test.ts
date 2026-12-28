@@ -4,7 +4,7 @@ import { templateSections } from '../../../dummy-data/data/settings';
 import { register } from '../../../dummy-data/server';
 import dayjs from '../../../lib/dayjs';
 import { SAMPLE_SCRIBE_VISITS } from '../data/scribe-data';
-import { draftOf, linesToCopy, SCRIBE_VISITS, scribeVisitFor } from './use-scribe';
+import { draftOf, linesToCopy, SCRIBE_VISITS, scribeLock, scribeVisitFor } from './use-scribe';
 
 const [visit] = SAMPLE_SCRIBE_VISITS;
 const all = visit.lines.length;
@@ -31,8 +31,20 @@ describe('AI scribe design', () => {
   it('ties every sentence to something that was said, never to a gap', () => {
     [...visit.sections.flatMap(({ sentences }) => sentences), ...visit.toDo].forEach(({ from }) => {
       expect(from.length).toBeGreaterThan(0);
-      from.forEach((line) => expect(['clinician', 'patient']).toContain(visit.lines[line]?.who));
+      from.forEach((line) => expect(['clinician', 'patient', 'other']).toContain(visit.lines[line]?.who));
     });
+  });
+
+  it('never writes what another person in the room said as the patient\'s own words', () => {
+    const fromOther = visit.sections.flatMap(({ sentences }) => sentences).filter(({ from }) => from.some((line) => visit.lines[line].who === 'other'));
+    expect(fromOther.length).toBeGreaterThan(0);
+    fromOther.forEach(({ check }) => expect(check).toContain('not the patient'));
+  });
+
+  it('is for in-person visits: on a video visit the room microphone hears only the clinician', () => {
+    expect(scribeLock('telehealth')).toContain('in-person visits');
+    expect(scribeLock('in_person')).toBe('');
+    expect(scribeLock(undefined)).toBe('');
   });
 
   it('drafts nothing from what came after the stop', () => {

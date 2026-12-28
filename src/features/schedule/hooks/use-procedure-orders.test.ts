@@ -4,7 +4,7 @@ import { appointmentRows, schedule } from '../../../dummy-data/data/schedule';
 import { register, type Row } from '../../../dummy-data/server';
 import dayjs from '../../../lib/dayjs';
 import { bookedSlotOf, OPENINGS, PACKET, packetFor, PREP_STEPS, PROCEDURES, SAMPLE_ORDERS } from '../data/procedure-orders-data';
-import { authOf, clearanceOf, followUpTime, HAS_PROCEDURE_ORDERS, orderStatus, packetOf, prepStepsOf, proposeTimes } from './use-procedure-orders';
+import { authOf, clearanceOf, followUpTime, HAS_PROCEDURE_ORDERS, orderStatus, packetOf, prepStepsOf, proposeTimes, reminderTimes } from './use-procedure-orders';
 
 const order = (id: string) => SAMPLE_ORDERS.find((row) => row.id === id)!;
 const statusOf = (id: string, progress = {}) => orderStatus(order(id), progress, proposeTimes(order(id), []));
@@ -89,6 +89,16 @@ describe('procedure scheduling design', () => {
     expect(egd).not.toContain('drink');
     expect(packetFor('EGD').filter(({ kind }) => kind === 'words')).toHaveLength(1);
     expect(packetOf({ packet: { words: 'Only clear liquids' } }, packetFor('EGD'))).toMatchObject({ done: 1, total: egd.length });
+  });
+
+  it('never sends a prep reminder at night: one that falls there goes out at 8 PM the evening before', () => {
+    const clock = (start: string) => reminderTimes(dayjs(start).toISOString()).map((at) => dayjs(at).format('ddd HH:mm'));
+    // 1:00 PM on a Tuesday: 12 hours before is 1:00 AM, so that one moves to Monday 8:00 PM.
+    expect(clock('2027-01-12T13:00:00')).toEqual(['Sat 13:00', 'Mon 13:00', 'Mon 20:00']);
+    // 7:00 AM: the 3-day and 1-day ones fall before 8:00 AM and move to the evening before. 7:00 PM stays.
+    expect(clock('2027-01-12T07:00:00')).toEqual(['Fri 20:00', 'Sun 20:00', 'Mon 19:00']);
+    // 10:30 AM: 12 hours before is 10:30 PM, which moves back to 8:00 PM the same evening.
+    expect(clock('2027-01-12T10:30:00')[2]).toBe('Mon 20:00');
   });
 
   it('times each prep step back from the visit, and offers the follow-up on a working day', () => {

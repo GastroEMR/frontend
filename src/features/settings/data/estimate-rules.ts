@@ -56,6 +56,18 @@ export const SAMPLE_IMPORT: { file: string; inUse: string; rows: ImportRow[] } =
   ],
 };
 
+/**
+ * What each plan needs before a visit, kept by billing. Payers often leave this out of their eligibility answer, so the
+ * Coverage run reads it from here. A plan or procedure with no row is shown as "Payer did not say" and goes to billing.
+ */
+export const PLAN_RULES = [
+  { plan: 'Summit Mutual PPO', referral: 'Not required', authorization: 'Colonoscopy, EGD, infusion' },
+  { plan: 'Northstar Insurance PPO', referral: 'Not required', authorization: 'Colonoscopy, EGD' },
+  { plan: 'Blue Horizon Health HMO', referral: 'Required', authorization: 'None' },
+  { plan: 'Blue Horizon Health PPO', referral: 'Not required', authorization: 'None for EGD and clinic visits. No rule yet for other procedures' },
+  { plan: 'Medicare', referral: 'Not required', authorization: 'None' },
+] as const;
+
 export const SAMPLE_RULES: EstimateRules = {
   // Rosa Delgado's visit on the coverage run has the first one (`features/schedule/data/coverage-run-data.ts`).
   cash: [{ id: 'c1', name: 'Nutrition counseling', price: '60' }, { id: 'c2', name: 'Hemorrhoid banding kit', price: '35' }],

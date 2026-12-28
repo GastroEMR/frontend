@@ -6,7 +6,7 @@ import { useSnackbar } from '../../../hooks/use-snackbar';
 import { apiErrorCode, describeApiError } from '../../../lib/api-error';
 import { msg } from '../../../lib/field-schemas';
 import { useGoBack } from '../hooks/use-go-back';
-import { scribeVisitFor, useScribe } from '../hooks/use-scribe';
+import { scribeLock, scribeVisitFor, useScribe } from '../hooks/use-scribe';
 import { useVisitCoding } from '../hooks/use-visit-coding';
 import { useVisitNote } from '../hooks/use-visit-note';
 import { usePatientsRetrieve, usePatientsVitalsList } from '../../../sdk/patients';
@@ -95,7 +95,9 @@ export default function ClinicVisitPage() {
   // Telehealth only. Join Call opens the meeting link in a new tab; the note stays open here.
   const isTelehealth = appointment.visit_mode === 'telehealth';
   // The draft goes into the note on the clinician's word: the same people who may sign it.
-  const canScribe = Boolean(scribeVisit && note.template && !note.signed && canWrite && canLock && (signsAnyEncounter || appointment.provider.user === getSession()?.uuid));
+  const mayScribe = Boolean(scribeVisit && note.template && !note.signed && canWrite && canLock && (signsAnyEncounter || appointment.provider.user === getSession()?.uuid));
+  const noScribe = scribeLock(appointment.visit_mode);
+  const canScribe = mayScribe && !noScribe;
   const showsScribe = canScribe && scribeOpen;
 
   return (
@@ -113,6 +115,7 @@ export default function ClinicVisitPage() {
         {isTelehealth && (
           <JoinCallControl link={appointment.meeting_link} />
         )}
+        {mayScribe && noScribe ? <Typography sx={{ maxWidth: 260, fontSize: 12, lineHeight: 1.35, color: palette.text.secondary }}>{noScribe}</Typography> : null}
         {canScribe && !scribeOpen && (
           <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="mic" size={18} />} onClick={() => setScribeOpen(true)}>
             {scribe.listening ? 'AI scribe: recording' : 'AI scribe'}
