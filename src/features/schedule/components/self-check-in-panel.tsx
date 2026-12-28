@@ -17,6 +17,7 @@ type View = 'all' | Exclude<SelfCheckInStatus, 'done'>;
 const VIEWS: { value: View; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'help', label: 'Needs front desk' },
+  { value: 'unsent', label: 'Link not sent' },
   { value: 'approve', label: 'New card' },
   { value: 'arrived', label: 'Arrived' },
   { value: 'ready', label: 'Done at home' },

@@ -1,6 +1,6 @@
 /**
- * The Recall Outreach Agent as a design: the overdue recalls of one sample week, whom the agent would contact, and
- * how each patient would have answered. No agent exists behind it, so it shows only on the dummy data
+ * The Recall Outreach Agent as a design: the overdue recalls of one sample week and the missed visits that still have
+ * no new time, whom the agent would contact, and how each patient would have answered. No agent exists behind it, so it shows only on the dummy data
  * (`dummy-data/data/tasks.ts` lists the same recalls) and is dropped from every build that uses the real API.
  */
 import dayjs from '../../../lib/dayjs';
@@ -37,11 +37,33 @@ export interface OutreachStage {
   text: string;
 }
 
+/** A visit the patient did not come to and has not booked again. `visit` is an appointment type of the dummy data, by name. */
+export interface MissedVisit {
+  visit: string;
+  provider: string;
+  /** Days before today. */
+  daysAgo: number;
+  /** A missed procedure is a call from a person, never a message: the prep may have gone wrong or the patient may be unwell. */
+  procedure?: boolean;
+  /** The visit before this one was missed too. A second miss in a row is also a call: another message has already not worked. */
+  again?: boolean;
+}
+
+/** A missed visit older than this many days is not chased any more. */
+export const MISSED_MAX_DAYS = 90;
+/** One text message. A longer text is split by the phone company, and the parts can arrive out of order. */
+export const TEXT_LIMIT = 160;
+
+/** What the list's "Due for" filter calls the missed visits. */
+export const MISSED = 'Missed visits';
+
 export interface OutreachPatient {
   id: string;
   mrn: string;
   name: string;
   recalls: OutreachRecall[];
+  /** On the list for a missed visit, with or without an overdue recall. Either way it is one row and one message. */
+  missed?: MissedVisit;
   noEmail?: boolean;
   /** Agreed to text messages, so the second step also sends one. */
   texts?: boolean;
@@ -156,6 +178,7 @@ export const SAMPLE_OUTREACH: OutreachPatient[] = [
   },
   {
     id: 'aisha', mrn: '10339', name: 'Aisha Rahman', texts: true, recalls: [{ ref: 'R-502', type: IBD, provider: BENNETT, overdue: 35 }],
+    missed: { visit: 'Follow-up visit', provider: BENNETT, daysAgo: 9 },
     events: [FIRST, SECOND, TEXT, ...aisha.events], stages: [SENT, aisha.stage],
   },
   {
@@ -170,6 +193,33 @@ export const SAMPLE_OUTREACH: OutreachPatient[] = [
       { from: 3, status: 'out', latest: `Used the stop link on ${shownDay(3)}`, title: 'The patient asked for no more reminders.', text: 'The recall stays open so the provider can see it. Only the patient can turn reminders back on.' },
     ],
   },
+  // Missed visits with no new time. No recall is behind these five.
+  {
+    id: 'philip', mrn: '10388', name: 'Philip Mercer', recalls: [], missed: { visit: 'Follow-up visit', provider: REED, daysAgo: 6 },
+    events: [FIRST, { day: weekday(2), time: '09:35', text: `Front desk booked a visit for ${shownDay(weekday(9))}` }, { day: weekday(2), time: '09:35', text: 'Agent closed the missed visit. No more messages' }],
+    stages: [SENT, { from: weekday(2), status: 'booked', latest: `Visit on ${shownDay(weekday(9))}`, title: `Booked for ${shownDay(weekday(9))}.`, text: 'The missed visit is closed and the second email was not sent.' }],
+  },
+  {
+    id: 'omar', mrn: '10304', name: 'Omar Haddad', recalls: [], missed: { visit: 'Colonoscopy', provider: BENNETT, daysAgo: 3, procedure: true },
+    events: [{ day: 0, text: 'Missed procedure. Call task created for the front desk. No message sent', step: 'Call' }],
+    stages: [
+      { from: 0, status: 'call', latest: 'Missed a procedure', title: 'A missed procedure, so someone needs to call.', text: 'Call (555) 555-0119. Ask whether the prep went wrong or the patient is unwell. The order may need its checks again before a new time is offered.' },
+    ],
+  },
+  // The second missed visit in a row: a message did not work the first time, so a person calls.
+  {
+    id: 'walter', mrn: '10276', name: 'Walter Novak', recalls: [], missed: { visit: 'Follow-up visit', provider: REED, daysAgo: 5, again: true },
+    events: [{ day: 0, text: 'Second missed visit in a row. Call task created for the front desk. No message sent', step: 'Call' }],
+    stages: [
+      { from: 0, status: 'call', latest: 'Missed two visits in a row', title: 'A second missed visit in a row, so someone needs to call.', text: 'Call (555) 555-0115. Ask what makes the visits hard to keep, and offer another day or time.' },
+    ],
+  },
+  // Too old to chase: `batchOf()` leaves it out with the reason.
+  { id: 'victor', mrn: '10318', name: 'Victor Santana', recalls: [], missed: { visit: 'Follow-up visit', provider: NAIR, daysAgo: 120 }, events: [], stages: [] },
+  {
+    id: 'beatrice', mrn: '10311', name: 'Beatrice Kowalski', recalls: [], missed: { visit: 'Follow-up visit', provider: NAIR, daysAgo: 12 },
+    leftOut: { why: 'The provider marked the missed visit "no need to rebook"' }, events: [], stages: [],
+  },
 ];
 
 /** The rules, as the setup screen lists them. */
@@ -177,6 +227,8 @@ export const LEAVE_OUT_RULES = [
   'Declined care reminders or opted out',
   'Marked "do not contact" by the provider',
   'Visit already booked',
+  'Missed visit the provider marked "no need to rebook"',
+  `Missed visit older than ${MISSED_MAX_DAYS} days, with no recall`,
   'Had an automatic recall notice in the last few days',
   'At the message limit',
   'No email and no phone on file',

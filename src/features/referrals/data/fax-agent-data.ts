@@ -1,7 +1,7 @@
 /**
  * The Fax Intake Agent as a design: what it would have read, matched and
- * proposed for eight sample faxes. No agent exists behind it, so it shows only
- * on the dummy data (`dummy-data/data/referrals.ts` puts the same eight faxes
+ * proposed for nine sample faxes. No agent exists behind it, so it shows only
+ * on the dummy data (`dummy-data/data/referrals.ts` puts the same nine faxes
  * in the queue) and is dropped from every build that uses the real API.
  */
 import { idOf } from '../../../dummy-data/fill';
@@ -84,6 +84,9 @@ const printed = (days = 0) => dayjs().add(days, 'day').format('MM/DD/YYYY');
 const shown = (days: number) => dayjs().add(days, 'day').format('MM-DD-YYYY');
 
 const BIRTH_DATES_DIFFER = "Birth dates differ, so this can't be approved here. Choose another chart, or use Process document.";
+/** A filed referral with no visit booked: the patient is reminded, unless they already asked for a visit themselves. */
+const REMINDS = 'Reminds the patient to book if no visit is booked in 3 days';
+const reminderSet = () => `Reminder to book set for ${shown(3)}, if no visit is booked by then`;
 const statAt = ago(9);
 const urgentAt = ago(16);
 
@@ -157,10 +160,10 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
         { id: '10241', title: 'Eleanor Whitfield, MRN 10241', note: 'Same last name. Birth date differs: 03-14-1958', conflict: true },
       ],
       conflictText: BIRTH_DATES_DIFFER,
-      effects: ['Files 3 pages under Referrals in the chart', 'Adds Blue Horizon Health, not yet verified', 'Opens a STAT task for the front desk: book consult, check if the plan needs a referral'],
+      effects: ['Files 3 pages under Referrals in the chart', 'Adds Blue Horizon Health, not yet verified', 'Opens a STAT task for the front desk: book consult, check if the plan needs a referral', REMINDS],
       results: [
         `3 pages filed under Referrals as Referral_Lakeside_Whitfield_${dayjs().format('YYYYMMDD')}.pdf`, 'Blue Horizon Health added, not yet verified',
-        'STAT task opened for the front desk: book consult, check if the plan needs a referral',
+        'STAT task opened for the front desk: book consult, check if the plan needs a referral', reminderSet(),
       ],
       page: {
         label: 'Page 1 of 3', head: 'LAKESIDE FAMILY MEDICINE', sub: 'Referral to Gastroenterology    ** STAT **',
@@ -235,12 +238,45 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
     ],
   },
   {
+    id: 'AGENT-NEW', subject: 'New patient referral', type: 'New patient referral', from: 'Lakeside Family Medicine', number: '(555) 555-0510',
+    received: ago(64), pages: 2, line: 'New referral, no chart yet',
+    patients: [{
+      id: 'nina', name: 'Nina Sorensen',
+      summary: 'New patient referral for a screening colonoscopy. Typed, with a birth date. No chart has this last name with this birth date or phone.',
+      fields: [
+        { label: 'First name', value: 'Nina' }, { label: 'Last name', value: 'Sorensen' }, { label: 'Date of birth', value: '02-08-1976' },
+        { label: 'Mobile phone', value: '(555) 555-0843' }, { label: 'Email', value: '' }, { label: 'Insurance', value: 'Blue Shield PPO' },
+        { label: 'Member ID', value: 'BSP60317744' },
+      ],
+      readNote: 'All fields clear, 1 missing',
+      options: [
+        { id: NEW_CHART, title: 'Create a new chart', note: 'Nina Sorensen, 02-08-1976' },
+      ],
+      conflictText: BIRTH_DATES_DIFFER,
+      optionsNote: 'No chart looks similar, so there is none to choose instead.',
+      effects: ['Files 2 pages under Referrals in the chart', 'Adds Blue Shield PPO, not yet verified', 'Opens a task for the front desk: book consult', 'No reminder to book: this patient already sent a request from the QR card'],
+      results: [
+        `2 pages filed under Referrals as Referral_Lakeside_Sorensen_${dayjs().format('YYYYMMDD')}.pdf`, 'Blue Shield PPO added, not yet verified',
+        'Task opened for the front desk: book consult', 'No reminder to book: this patient already sent a request from the QR card',
+      ],
+      page: {
+        label: 'Page 1 of 2', head: 'LAKESIDE FAMILY MEDICINE', sub: 'Referral to Gastroenterology',
+        lines: [
+          ['Date', printed()], ['Patient', 'Nina Sorensen'], ['DOB', '02/08/1976'], ['Phone', '555-555-0843'], ['Insurance', 'Blue Shield PPO'],
+          ['Member ID', 'BSP60317744'], ['Reason', 'Screening colonoscopy'], ['Referred by', 'Dr. Helen Marsh'],
+        ],
+        note: 'Average risk. No symptoms. Patient was given your card. Last office note attached.',
+      },
+      extracted: { firstName: 'Nina', lastName: 'Sorensen', dob: '1976-02-08', phone: '(555) 555-0843', insurer: 'Blue Shield PPO', memberId: 'BSP60317744', reason: 'Screening colonoscopy' },
+    }],
+  },
+  {
     id: 'AGENT-DONE', subject: 'New patient referral', type: 'New patient referral', from: 'Hillcrest Primary Care', number: '(555) 555-0511',
     received: ago(82), pages: 3, line: 'Filed to existing chart', approvedBy: 'Taylor Quinn',
     patients: [{
       id: 'isaac', name: 'Isaac Thornton', summary: '', fields: [], readNote: '', conflictText: '', effects: [],
       options: [{ id: '10290', title: 'Isaac Thornton, MRN 10290', note: 'Name and birth date match' }],
-      results: ['3 pages filed under Referrals', 'Task opened for the front desk: book consult'],
+      results: ['3 pages filed under Referrals', 'Task opened for the front desk: book consult', reminderSet()],
       page: {
         label: 'Page 1 of 3', head: 'HILLCREST PRIMARY CARE', sub: 'Referral to Gastroenterology',
         lines: [['Date', printed()], ['Patient', 'Isaac Thornton'], ['DOB', '09/28/1967'], ['Reason', 'Screening colonoscopy'], ['Referred by', 'Dr. Ana Whitlock']],

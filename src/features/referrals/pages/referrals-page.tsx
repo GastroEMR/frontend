@@ -62,7 +62,8 @@ export default function ReferralsPage() {
   // Document In ↔ Out and back restores what was open.
   const [channels, setChannels] = useState<Record<ReferralDirection, ReferralChannel>>(saved?.channels ?? { in: 'fax', out: 'fax' });
   const [selected, setSelected] = useState<Record<ReferralDirection, string>>(saved?.selected ?? { in: '', out: '' });
-  const [query, setQuery] = useState('');
+  // A link from a lead opens the list narrowed to that patient's fax (`?find=`).
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('find') ?? '');
   // The From / To filter, shared by every queue like the search box.
   const [range, setRange] = useState<DateRange>(NO_RANGE);
   const [creating, setCreating] = useState(false);

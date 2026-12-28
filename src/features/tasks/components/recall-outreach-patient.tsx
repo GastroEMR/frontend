@@ -11,15 +11,16 @@ import { eventTime, shownDay, type OutreachPatient } from '../data/recall-outrea
 import { CALL_RESULTS, progressOf, type RecallOutreachRun } from '../hooks/use-recall-outreach';
 import { quoteSx } from './recall-outreach-styles';
 
-/** One patient of the batch: the recall on the left; what happened, and what staff do next, on the right. */
+/** One patient of the batch: the recall or the missed visit on the left; what happened, and what staff do next, on the right. */
 export default function RecallOutreachPatient({ patient, run, onBack }: { patient: OutreachPatient; run: RecallOutreachRun; onBack: () => void }) {
   const { state, set } = run;
   const now = progressOf(patient, state);
   const emails = now.events.filter(({ step }) => step === 'First email' || step === 'Second email').length;
-  const contactBy = patient.noEmail ? 'Phone. No email on file' : patient.bounced ? 'Phone. Email bounced' : patient.texts ? 'Email and text. Agreed to texts' : 'Email. Has not agreed to texts';
+  const contactBy = patient.missed?.procedure ? 'Phone. A missed procedure is never a message' : patient.noEmail ? 'Phone. No email on file' : patient.bounced ? 'Phone. Email bounced' : patient.texts ? 'Email and text. Agreed to texts' : 'Email. Has not agreed to texts';
   const facts: [string, string][] = [
     ...patient.recalls.flatMap(({ ref, type, overdue }): [string, string][] => [[`Recall ${ref}`, type], ['Was due', shownDay(-overdue)]]),
-    ['Provider', patient.recalls[0].provider],
+    ...(patient.missed ? [['Missed visit', patient.missed.visit], ['Missed on', shownDay(-patient.missed.daysAgo)], ['New time booked', 'No']] as [string, string][] : []),
+    ['Provider', patient.recalls[0]?.provider ?? patient.missed?.provider ?? ''],
     ['Contact by', contactBy],
     ['Reminders', now.status === 'out' ? 'Off, asked to stop' : 'Allowed'],
     ['Messages in 30 days', `${emails} of 3 allowed`],
@@ -34,9 +35,9 @@ export default function RecallOutreachPatient({ patient, run, onBack }: { patien
         <Box sx={{ ml: 'auto', flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
       </Box>
       <Box sx={[agentBodySx, visitBodySx] as never}>
-        <Box component="section" aria-label="Recall" sx={agentPanelSx}>
+        <Box component="section" aria-label={patient.recalls.length ? 'Recall' : 'Missed visit'} sx={agentPanelSx}>
           <Box sx={agentScrollSx}>
-            <Typography component="h3" sx={headingSx}>Recall</Typography>
+            <Typography component="h3" sx={headingSx}>{patient.recalls.length ? 'Recall' : 'Missed visit'}</Typography>
             <Box component="dl" sx={factsSx}>
               {facts.map(([label, value], i) => <div key={`${label} ${i}`}><dt>{label}</dt><dd>{value}</dd></div>)}
             </Box>

@@ -8,16 +8,40 @@ import { palette } from '../../../theme/palette';
 import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import AiAgentDrawer from '../components/ai-agent-drawer';
-import type { AgentMode, AiAgent } from '../data/ai-agents';
-import { MODE_LABEL, useAiAgents, waitingSteps } from '../hooks/use-ai-agents';
-import { fileAlone } from '../../referrals/hooks/use-fax-agent';
-import { sendAlone } from '../../schedule/hooks/use-coverage-run';
+import type { AgentMode, AiAgent, AloneItem } from '../data/ai-agents';
+import { brokenOf, connectionsOf, lateNote, lateOf, MODE_LABEL, reviewOf, sampleAlone, useAiAgents, waitingSteps, withRules } from '../hooks/use-ai-agents';
+import { aloneRows as faxRows, fileAlone, sendersNow, setSenderNote } from '../../referrals/hooks/use-fax-agent';
+import { aloneRows as estimateRows, sendAlone } from '../../schedule/hooks/use-coverage-run';
 
 /** What an agent finishes the moment the approvals are taken away: everything waiting that passes its rule. */
-const ALONE: Record<string, () => string> = {
-  fax: () => { const count = fileAlone(); return count ? ` It filed ${count} waiting ${count === 1 ? 'fax' : 'faxes'} that matched one chart.` : ''; },
-  insurance: () => { const count = sendAlone(); return count ? ` It sent ${count} waiting ${count === 1 ? 'estimate' : 'estimates'} with every amount known.` : ''; },
+const ALONE: Record<string, (limit: number) => string> = {
+  fax: (limit) => { const count = fileAlone(limit); return count ? ` It filed ${count} waiting ${count === 1 ? 'fax' : 'faxes'} that passed its checks.` : ''; },
+  insurance: (limit) => { const count = sendAlone(limit); return count ? ` It sent ${count} waiting ${count === 1 ? 'estimate' : 'estimates'} with every amount known.` : ''; },
 };
+
+/** The agents whose own screen acts alone: what they did, read when the page is drawn so it is right after a change there. */
+const OWN_ROWS: Record<string, () => AloneItem[]> = { fax: () => faxRows(), insurance: () => estimateRows() };
+/** What an agent did alone today. The others have sample items once they are saved as Fully autonomous. */
+const aloneOf = (agent: AiAgent) => OWN_ROWS[agent.id]?.() ?? sampleAlone(agent);
+
+/** Under the mode: how much of the agent's own work still waits for a person to look at it. */
+function Unseen({ agent }: { agent: AiAgent }) {
+  const count = aloneOf(agent).filter(({ looked }) => !looked).length;
+  return count ? <Box sx={{ mt: 0.5, fontSize: 13, color: palette.neutral['60'], ...wrapSx }}>{count} done alone, not looked at yet</Box> : null;
+}
+
+/** Under the mode: a connection that is down, or a sign-in that ends soon. Nothing while all of them work. */
+function Connection({ agent }: { agent: AiAgent }) {
+  const down = brokenOf(agent.id);
+  const rows = connectionsOf(agent, {});
+  const soon = rows.find(({ state }) => state === 'soon');
+  const unsigned = rows.find(({ state }) => state === 'unsigned');
+  const late = lateOf(agent.id);
+  if (late) return <Box sx={{ mt: 0.5, fontSize: 13, fontWeight: 600, color: palette.warning['70'], ...wrapSx }}>{lateNote(late, reviewOf(agent))}</Box>;
+  if (unsigned) return <Box sx={{ mt: 0.5, fontSize: 13, color: palette.negative['70'], ...wrapSx }}>{unsigned.name}: no signed agreement</Box>;
+  if (down) return <Box sx={{ mt: 0.5, fontSize: 13, fontWeight: 600, color: palette.negative['70'], ...wrapSx }}>{down.name} is not connected</Box>;
+  return soon ? <Box sx={{ mt: 0.5, fontSize: 13, color: palette.warning['70'], ...wrapSx }}>{soon.name}: sign-in ends in {soon.endsIn} days</Box> : null;
+}
 
 function ModePill({ mode }: { mode: AgentMode }) {
   if (mode === 'autonomous') return <AgentPill tone="info" label={MODE_LABEL.autonomous} />;
@@ -39,11 +63,11 @@ const columns = (onManage: (agent: AiAgent) => void): DataTableColumn<AiAgent>[]
       <>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, fontWeight: 600 }}>{agent.name}{agent.nextPhase ? <TonePill tone="neutral" label="Next phase" /> : null}</Box>
         <Box sx={{ fontSize: 13, color: palette.neutral['60'], ...wrapSx }}>{agent.summary}</Box>
-        <Box sx={{ display: { sm: 'none' }, mt: 0.5 }}><ModePill mode={agent.mode} /></Box>
+        <Box sx={{ display: { sm: 'none' }, mt: 0.5 }}><ModePill mode={agent.mode} /><Unseen agent={agent} /><Connection agent={agent} /></Box>
       </>
     ),
   },
-  { id: 'mode', label: 'How It Runs', width: '15%', render: (agent) => <ModePill mode={agent.mode} /> },
+  { id: 'mode', label: 'How It Runs', width: '15%', render: (agent) => <><ModePill mode={agent.mode} /><Unseen agent={agent} /><Connection agent={agent} /></> },
   {
     id: 'waits',
     label: 'Staff Approve',
@@ -54,7 +78,16 @@ const columns = (onManage: (agent: AiAgent) => void): DataTableColumn<AiAgent>[]
       return steps.length ? steps.map((step) => <Box key={step.name} sx={wrapSx}>{step.name}</Box>) : 'Nothing';
     },
   },
-  { id: 'unfinished', label: 'Unfinished Items To', width: '16%', render: (agent) => (agent.mode === 'off' ? '-' : agent.unfinishedTo) },
+  {
+    id: 'unfinished',
+    label: 'Unfinished Items To',
+    width: '16%',
+    render: (agent) => {
+      if (agent.mode === 'off') return '-';
+      const { reviewTo, lookWithin } = reviewOf(agent);
+      return agent.mode === 'autonomous' ? <>{agent.unfinishedTo}<Box sx={{ fontSize: 13, color: palette.neutral['60'], ...wrapSx }}>{reviewTo} looks within {lookWithin}</Box></> : agent.unfinishedTo;
+    },
+  },
   { id: 'where', label: 'Works In', width: '19%', render: (agent) => <Box sx={wrapSx}>{agent.worksIn}</Box> },
   {
     id: 'action',
@@ -75,7 +108,7 @@ const columns = (onManage: (agent: AiAgent) => void): DataTableColumn<AiAgent>[]
  */
 export default function AiAgentsPage() {
   const navigate = useNavigate();
-  const { agents, save } = useAiAgents();
+  const { agents, save, down, setBroken, late, showLate , look } = useAiAgents();
   const [openId, setOpenId] = useState('');
   const { showSuccess, snackbar } = useSnackbar();
   const theme = useTheme();
@@ -109,11 +142,23 @@ export default function AiAgentsPage() {
         <AiAgentDrawer
           key={open.id}
           agent={open}
+          down={down}
+          onBreak={(name) => setBroken(open.id, name)}
+          alone={withRules(open, aloneOf(open))}
+          onLook={OWN_ROWS[open.id] ? undefined : look}
+          late={late[open.id]}
+          onLate={open.aloneLabel ? () => {
+            if (showLate(open.id) !== 'returned') return;
+            setOpenId('');
+            showSuccess(`${open.name} was set back to With staff: nobody looked at its work in time.`);
+          } : undefined}
+          senders={open.id === 'fax' ? sendersNow() : undefined}
+          onNote={open.id === 'fax' ? setSenderNote : undefined}
           onClose={() => setOpenId('')}
           onSave={(choice) => {
             save(open.id, choice);
             setOpenId('');
-            const did = choice.mode === 'autonomous' && open.mode !== 'autonomous' ? ALONE[open.id]?.() ?? '' : '';
+            const did = choice.mode === 'autonomous' && open.mode !== 'autonomous' ? ALONE[open.id]?.(choice.dailyLimit) ?? '' : '';
             showSuccess(`${open.name} is now set to: ${MODE_LABEL[choice.mode]}.${did}`);
           }}
         />

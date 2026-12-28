@@ -55,8 +55,8 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
         </>
       ),
     },
-    { id: 'type', label: 'Due for', width: '23%', render: ({ patient: { recalls } }) => (recalls.length > 1 ? `${recalls.length} recalls` : recalls[0].type) },
-    { id: 'provider', label: 'Provider', width: '15%', render: ({ patient }) => patient.recalls[0].provider },
+    { id: 'type', label: 'Due for', width: '23%', render: ({ patient: { recalls, missed } }) => (recalls.length > 1 ? `${recalls.length} recalls` : recalls[0]?.type ?? `Missed ${missed?.visit.toLowerCase()}`) },
+    { id: 'provider', label: 'Provider', width: '15%', render: ({ patient }) => patient.recalls[0]?.provider ?? patient.missed?.provider },
     { id: 'step', label: 'Last step', width: '11%', render: ({ now }) => now.step },
     { id: 'latest', label: 'Latest', width: '19%', render: ({ now }) => now.latest },
     { id: 'status', label: 'Agent', width: '13%', render: ({ now }) => <AgentPill {...OUTREACH_BADGE[now.status]} /> },

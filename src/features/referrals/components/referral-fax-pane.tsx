@@ -291,7 +291,7 @@ export default function ReferralFaxPane({
   const agentState = agent.status(fax);
   const names = agentState === 'working' ? [] : faxPatientNames(fax);
   // Filed by the agent: processing or rejecting it again would file it twice.
-  const agentFiled = agentState === 'done' || agentState === 'part';
+  const agentFiled = agentState === 'done' || agentState === 'alone' || agentState === 'part';
   const undecided = fax.patients.some((entry) => !isDecided(entry));
   // Rejected — every patient in it turned down: nothing is left to act on.
   const rejected = fax.patients.length > 0 && fax.patients.every((entry) => entry.rejected_at);

@@ -11,9 +11,9 @@ import {
 import { noteSx, visitCardSx, visitHeadSx } from '../../schedule/components/coverage-run-styles';
 import { SETUP_STEPS, type SetupStep } from '../constants/recall-outreach';
 import {
-  CALL_DAY, CLINIC_EMAILS, CLINIC_TEXT, FIRST_NAME, LEAVE_OUT_RULES, SECOND_EMAIL_DAY, shownDay, type EmailKey, type OutreachPatient,
+  CALL_DAY, CLINIC_EMAILS, CLINIC_TEXT, TEXT_LIMIT, FIRST_NAME, LEAVE_OUT_RULES, SECOND_EMAIL_DAY, shownDay, type EmailKey, type OutreachPatient,
 } from '../data/recall-outreach-data';
-import { emailLock, privateWord, type RecallOutreachRun } from '../hooks/use-recall-outreach';
+import { batchSize, callReason, emailLock, privateWord, type RecallOutreachRun } from '../hooks/use-recall-outreach';
 import Figures from './recall-outreach-figures';
 import { emailSx, leftOutSx, outreachBodySx, reasonSx } from './recall-outreach-styles';
 
@@ -31,10 +31,16 @@ function Patients({ run, onNext }: { run: RecallOutreachRun; onNext: () => void 
     { id: 'patient', label: 'Patient', width: '24%', render: ({ name, mrn }) => <><strong>{name}</strong><Box sx={quietSx}>MRN {mrn}</Box></> },
     {
       id: 'type', label: 'Due for', width: '36%', cellSx: { whiteSpace: 'normal' },
-      render: ({ recalls }) => <>{recalls.map(({ ref, type }) => <div key={ref}>{type}</div>)}{recalls.length > 1 ? <Box sx={quietSx}>Two recalls, one message</Box> : null}</>,
+      render: ({ recalls, missed }) => (
+        <>
+          {recalls.map(({ ref, type }) => <div key={ref}>{type}</div>)}
+          {missed ? <div>Missed {missed.visit.toLowerCase()} on {shownDay(-missed.daysAgo)}</div> : null}
+          {recalls.length + (missed ? 1 : 0) > 1 ? <Box sx={quietSx}>{missed ? 'A recall and a missed visit' : 'Two recalls'}, one message</Box> : null}
+        </>
+      ),
     },
-    { id: 'due', label: 'Was due', width: '15%', render: ({ recalls }) => shownDay(-recalls[0].overdue) },
-    { id: 'how', label: 'How', width: '25%', cellSx: { whiteSpace: 'normal' }, render: ({ noEmail }) => <>{noEmail ? 'Call task' : 'Email'}<Box sx={quietSx}>{noEmail ? 'No email on file' : 'Then a call if there is no reply'}</Box></> },
+    { id: 'due', label: 'Was due', width: '15%', render: ({ recalls, missed }) => shownDay(-(recalls[0]?.overdue ?? missed?.daysAgo ?? 0)) },
+    { id: 'how', label: 'How', width: '25%', cellSx: { whiteSpace: 'normal' }, render: (patient) => <>{callReason(patient) ? 'Call task' : 'Email'}<Box sx={quietSx}>{callReason(patient) || 'Then a call if there is no reply'}</Box></> },
   ];
   return (
     <>
@@ -106,7 +112,7 @@ function Message({ run, onNext }: { run: RecallOutreachRun; onNext: () => void }
               />
             </div>
             <Typography sx={quietSx}>{key === 'first' ? 'Goes out when you approve.' : `Goes out on ${shownDay(SECOND_EMAIL_DAY)}, only to patients who have not booked.`}</Typography>
-            {key === 'second' ? <Typography sx={quietSx}>Patients who agreed to texts also get this text that day: “{CLINIC_TEXT}”</Typography> : null}
+            {key === 'second' ? <Typography sx={quietSx}>Patients who agreed to texts also get this text that day: “{CLINIC_TEXT}” ({CLINIC_TEXT.length} of {TEXT_LIMIT} characters: one text message.)</Typography> : null}
             <div>
               <CustomLabel label="Subject" />
               <CustomInput name="outreach-subject" ariaLabel="Subject" placeholder="Subject" value={email.subject} onChange={(event) => put({ subject: event.target.value })} />
@@ -160,7 +166,7 @@ function Approve({ run, onApprove }: { run: RecallOutreachRun; onApprove: () => 
   const locked = contacted.length ? emailLock(state) : 'Nobody is selected.';
   const plan = [
     ...(emailed.length ? [{ day: 0, what: 'First email, now', who: plural(emailed.length, 'patient') }] : []),
-    ...(called.length ? [{ day: 0, what: 'Call task for the front desk', who: `${plural(called.length, 'patient')} with no email` }] : []),
+    ...(called.length ? [{ day: 0, what: 'Call task for the front desk', who: `${plural(called.length, 'patient')} with no email, or who missed a procedure` }] : []),
     ...(emailed.length ? [
       { day: SECOND_EMAIL_DAY, what: 'Second email', who: 'Only patients who have not booked' },
       { day: SECOND_EMAIL_DAY, what: 'Text message', who: `Of those, only patients who agreed to texts (${emailed.filter(({ texts }) => texts).length} in this batch)` },
@@ -180,7 +186,7 @@ function Approve({ run, onApprove }: { run: RecallOutreachRun; onApprove: () => 
             <Typography component="h3" sx={titleSx}>What you are approving</Typography>
             <Figures items={[[emailed.length, 'get an email'], [called.length, 'get a call from staff'], [people.length - contacted.length, 'left out']]} />
             <DataTable columns={columns} rows={plan} getRowKey={({ day, what }) => `${day} ${what}`} tableLayout="fixed" minWidth={560} ariaLabel="What happens and when" />
-            <Typography sx={quietSx}>One approval covers the whole batch. You can stop it at any time. The 7-day gaps are sample values. This version sends email only, not text messages.</Typography>
+            <Typography sx={quietSx}>One approval covers the whole batch. You can stop it at any time. The 7-day gaps are sample values.</Typography>
           </Box>
         </Box>
         <Box component="section" aria-label="When the agent stops" sx={agentPanelSx}>
@@ -189,7 +195,7 @@ function Approve({ run, onApprove }: { run: RecallOutreachRun; onApprove: () => 
               <Typography component="h3" sx={titleSx}>The agent stops when</Typography>
               <Box sx={effectsSx}>
                 <ul>
-                  <li><strong>The patient books.</strong> The recall closes.</li>
+                  <li><strong>The patient books.</strong> The recall or the missed visit closes.</li>
                   <li><strong>The patient opts out.</strong> All reminders stop.</li>
                   <li><strong>The email bounces.</strong> The front desk gets a call task.</li>
                   <li><strong>The patient writes to us.</strong> A nurse gets a task. The agent never answers.</li>
@@ -225,7 +231,7 @@ export default function RecallOutreachSetup({
       <Box sx={visitHeadSx}>
         <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to recalls</CustomButton>
         <Typography component="h2" sx={titleSx}>New outreach</Typography>
-        <Box component="span" sx={{ ...quietSx, flex: 1 } as never}>{plural(run.batch.recallCount, 'recall')}, {plural(run.batch.people.length, 'patient')}</Box>
+        <Box component="span" sx={{ ...quietSx, flex: 1 } as never}>{batchSize(run.batch)}, {plural(run.batch.people.length, 'patient')}</Box>
         <Box sx={{ flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
         <PillTabs value={step} options={SETUP_STEPS} onChange={onStep} ariaLabel="Outreach steps" />
       </Box>

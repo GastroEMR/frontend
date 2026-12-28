@@ -13,8 +13,8 @@ import { buttonMd } from '../../referrals/components/referral-control-styles';
 import { agentScrollSx, headingSx, quietSx, titleSx } from '../../referrals/components/referral-fax-agent-styles';
 import { visitCardSx, visitHeadSx } from '../../schedule/components/coverage-run-styles';
 import { isSetupStep } from '../constants/recall-outreach';
-import { LIST_BUILT } from '../data/recall-outreach-data';
-import { OUTREACH_PATIENTS, useRecallOutreach } from '../hooks/use-recall-outreach';
+import { LIST_BUILT, MISSED } from '../data/recall-outreach-data';
+import { batchSize, OUTREACH_PATIENTS, useRecallOutreach } from '../hooks/use-recall-outreach';
 import RecallOutreachBatch from './recall-outreach-batch';
 import RecallOutreachPatient from './recall-outreach-patient';
 import RecallOutreachSetup from './recall-outreach-setup';
@@ -26,9 +26,12 @@ export const OUTREACH_PARAM = 'outreach';
 
 const ALL_TYPES = 'all';
 const TYPES = [...new Set(OUTREACH_PATIENTS.flatMap(({ recalls }) => recalls.map(({ type }) => type)))].sort();
+/** Missed visits are not recalls, so they are one more choice after the recall types. */
+const HAS_MISSED = OUTREACH_PATIENTS.some(({ missed }) => missed);
 
 const PREPARE_STEPS = [
   'Finding overdue recalls',
+  'Finding missed visits with no new time',
   'Checking who already has a visit booked',
   'Checking opt-outs and provider notes',
   'Checking the message limit for each patient',
@@ -50,7 +53,8 @@ function Working({ name, onBack, ...work }: { name: string; onBack: () => void }
 }
 
 /**
- * Recall outreach: the agent's overdue list above the recalls (`children`), the setup of a batch, and its progress.
+ * Recall outreach: the agent's list above the recalls (`children`), the setup of a batch, and its progress. The list is
+ * the overdue recalls and the missed visits that still have no new time: one batch, so nobody gets two messages.
  * A design on sample recalls (`data/recall-outreach-data.ts`): approving here changes these screens only.
  */
 export default function RecallOutreach({ children, onSuccess }: { children: ReactNode; onSuccess: (message: string) => void }) {
@@ -121,11 +125,11 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
     <Box sx={outreachSx}>
       <Box component="section" aria-label="Recall outreach agent" sx={barSx}>
         <Box sx={barTextSx}>
-          <Typography component="h2" sx={headingSx}>{state.approvedAt ? 'Recall outreach batch' : 'Overdue recalls, ready to review'}</Typography>
+          <Typography component="h2" sx={headingSx}>{state.approvedAt ? 'Recall outreach batch' : HAS_MISSED ? 'Overdue recalls and missed visits, ready to review' : 'Overdue recalls, ready to review'}</Typography>
           <Typography sx={quietSx}>
             {state.approvedAt
               ? `You approved a batch for ${batch.contacted.length} patients on ${formatDateTime(state.approvedAt)}.`
-              : `The agent built this list on ${LIST_BUILT} at 06:00 AM and builds a new one every week. Nothing is sent until you approve. The batch is every overdue recall of the type chosen here: the table's filters only change what you see.`}
+              : `The agent built this list on ${LIST_BUILT} at 06:00 AM and builds a new one every week. Nothing is sent until you approve. The batch is every overdue recall of the type chosen here${HAS_MISSED ? ', and every missed visit that still has no new time' : ''}: the table's filters only change what you see.`}
           </Typography>
         </Box>
         <TonePill tone="neutral" label="Simulated" />
@@ -138,19 +142,19 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
               <CustomSelect
                 name="outreach-type"
                 ariaLabel="Due for"
-                placeholder="All recall types"
+                placeholder={HAS_MISSED ? 'All recalls and missed visits' : 'All recall types'}
                 height={38}
                 fontSize="14px"
                 enableDeselect={false}
                 searchable={false}
                 value={state.type || ALL_TYPES}
-                items={[{ value: ALL_TYPES, label: 'All recall types' }, ...TYPES.map((type) => ({ value: type, label: type }))]}
+                items={[{ value: ALL_TYPES, label: HAS_MISSED ? 'All recalls and missed visits' : 'All recall types' }, ...[...TYPES, ...(HAS_MISSED ? [MISSED] : [])].map((type) => ({ value: type, label: type }))]}
                 onChange={({ target }) => set({ type: target.value === ALL_TYPES ? '' : target.value, off: {}, prepared: false })}
               />
             </Box>
             <PermissionGate permission="tasks.generate_recall_letters">
               <CustomButton sx={buttonMd} onClick={() => show('patients')}>
-                {`Start outreach for ${batch.recallCount} ${batch.recallCount === 1 ? 'recall' : 'recalls'}`}
+                {`Start outreach for ${batchSize(batch)}`}
               </CustomButton>
             </PermissionGate>
           </>

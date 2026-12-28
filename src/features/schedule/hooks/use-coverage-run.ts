@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { formatDateTime } from '../../../lib/formatters';
+import type { AloneItem } from '../../settings/data/ai-agents';
 import { cashPriceOf } from '../../settings/hooks/use-estimate-rules';
 import { CHECKED_ON, SAMPLE_COVERAGE, type Benefits, type CoverageVisit } from '../data/coverage-run-data';
 
@@ -9,7 +10,7 @@ export const COVERAGE_VISITS: CoverageVisit[] = import.meta.env.VITE_USE_DUMMY_D
 
 export const HAS_COVERAGE_RUN = COVERAGE_VISITS.length > 0;
 
-export type CoverageStatus = 'review' | 'changed' | 'person' | 'waiting' | 'sent' | 'withdrawn' | 'dismissed';
+export type CoverageStatus = 'review' | 'changed' | 'person' | 'waiting' | 'sent' | 'alone' | 'withdrawn' | 'dismissed';
 
 export const FIGURES = [
   { key: 'deductible', label: 'Deductible left ($)' },
@@ -27,6 +28,10 @@ export interface CoverageState {
   tasks: Record<string, boolean>;
   /** Estimates the agent sent with no approval, while it ran fully autonomous. */
   alone: Record<string, boolean>;
+  /** When a person looked at what the agent sent alone. Until then the visit stays on the "Sent by agent" list. */
+  looked: Record<string, string>;
+  /** Sent estimates staff reported as wrong afterwards: the amount it should have been, and why. For the biller's list. */
+  wrong: Record<string, { amount: string; reason: string; at: string }>;
   /** Visits opened before, so what the agent prepared loads once. The list itself is `LIST`. */
   opened: Record<string, boolean>;
   /** When staff last had the agent check every visit again; empty = only the morning run. */
@@ -35,7 +40,7 @@ export interface CoverageState {
 
 export const LIST = 'list';
 
-export const EMPTY_COVERAGE_STATE: CoverageState = { decision: {}, decidedAt: {}, figures: {}, message: {}, tasks: {}, alone: {}, opened: {}, checkedAt: '' };
+export const EMPTY_COVERAGE_STATE: CoverageState = { decision: {}, decidedAt: {}, figures: {}, message: {}, tasks: {}, alone: {}, looked: {}, wrong: {}, opened: {}, checkedAt: '' };
 
 /** The payer's figures, or the ones staff typed in. Nothing until all of them are known: a blank is never read as 0. */
 /** The plan gave different figures when it was asked again. */
@@ -108,7 +113,8 @@ export function coverageLock(visit: CoverageVisit, state: CoverageState): string
 /** When the payers were last asked. */
 export const lastCheck = ({ checkedAt }: Pick<CoverageState, 'checkedAt'>) => (checkedAt ? formatDateTime(checkedAt) : `${CHECKED_ON} 06:00 AM`);
 
-export function coverageStatus(visit: CoverageVisit, state: CoverageState): CoverageStatus {
+/** Where the visit stands, before asking whether anyone has looked at what the agent sent alone. */
+function decided(visit: CoverageVisit, state: CoverageState): Exclude<CoverageStatus, 'alone'> {
   // A sent estimate is never withdrawn or changed on its own: a person approves the new amount.
   if (recheckOf(visit, state)) return state.decision[visit.id] ?? 'changed';
   if (visit.approvedBy) return 'sent';
@@ -116,9 +122,27 @@ export function coverageStatus(visit: CoverageVisit, state: CoverageState): Cove
   return state.decision[visit.id] ?? (coverageLock(visit, state) ? 'person' : 'review');
 }
 
-/** The one line the front desk reads. An amount only once a person has approved it. */
+/** Sent with nobody approving, it is `alone` until a person has looked at it. */
+export function coverageStatus(visit: CoverageVisit, state: CoverageState): CoverageStatus {
+  const status = decided(visit, state);
+  return status === 'sent' && state.alone[visit.id] && !state.looked[visit.id] ? 'alone' : status;
+}
+
+/** Estimates the agent sent alone that nobody has looked at yet: for the dashboard and Settings > AI Agents. */
+export const unseenEstimates = (state: CoverageState = kept, visits: CoverageVisit[] = COVERAGE_VISITS) => visits.filter((visit) => coverageStatus(visit, state) === 'alone').length;
+
+/** Why a report of a wrong estimate can't be saved; empty once it can. */
+export const wrongLock = (amount: string) => (/^\d+(\.\d{1,2})?$/.test(amount.trim()) ? '' : 'Enter the amount it should have been, in dollars, such as 80 or 79.50.');
+
+/** Every sent estimate staff reported as wrong: what went out, what it should have been, and why. Newest first. */
+export const wrongEstimates = (state: CoverageState = kept, visits: CoverageVisit[] = COVERAGE_VISITS) => visits
+  .filter(({ id }) => state.wrong[id])
+  .map((visit) => ({ id: visit.id, name: visit.name, sent: amountOf(visit, state), right: money(Number(state.wrong[visit.id].amount)), reason: state.wrong[visit.id].reason, at: state.wrong[visit.id].at }))
+  .sort((a, b) => b.at.localeCompare(a.at));
+
+/** The one line the front desk reads. An amount only once it is sent: approved by a person, or by the agent's rule when it runs alone. */
 export function deskLineOf(visit: CoverageVisit, state: CoverageState): string {
-  const status = coverageStatus(visit, state);
+  const status = decided(visit, state);
   if (status === 'sent') return `Expect ${amountOf(visit, state)} from the patient. ${visit.desk}`;
   if (status === 'changed') return `Expect ${amountOf(visit, { ...state, checkedAt: '' })} from the patient, as sent. The plan gave new figures since, and the new amount is not approved yet.`;
   if (visit.stop) return `No amount yet. ${visit.desk}`;
@@ -131,13 +155,28 @@ export function deskLineOf(visit: CoverageVisit, state: CoverageState): string {
 // Kept while the app is open, so visiting a chart and coming back does not undo an approval. A refresh starts over.
 let kept = EMPTY_COVERAGE_STATE;
 
+/** Estimates the agent sent with nobody approving. A person's later decision takes one off this count. */
+export const aloneToday = (state: CoverageState = kept) => Object.values(state.alone).filter(Boolean).length;
+
+/** A warning a person has to read first: a second plan, a yearly maximum to confirm, another payer. Good news is not one. */
+export const openWarning = ({ notes = [] }: Pick<CoverageVisit, 'notes'>) => notes.some(({ good }) => !good);
+
+/** The waiting estimates the agent may send alone now: every amount known and no warning open, up to what is left of the day's limit. */
+export const aloneEstimates = (visits: CoverageVisit[], state: CoverageState, limit: number) =>
+  visits.filter((visit) => coverageStatus(visit, state) === 'review' && !openWarning(visit)).slice(0, Math.max(0, limit - aloneToday(state)));
+
+/** A row per estimate the agent sent alone, with the step whose rule let it: the review list in Settings > AI Agents. No patient names. */
+export const aloneRows = (state: CoverageState = kept, visits: CoverageVisit[] = COVERAGE_VISITS): AloneItem[] => visits
+  .filter(({ id }) => state.alone[id])
+  .map((visit) => ({ id: visit.id, what: `Sent the estimate for a visit: ${visit.type.toLowerCase()}`, step: 'Send the estimate to the patient', at: state.decidedAt[visit.id], looked: coverageStatus(visit, state) !== 'alone' }));
+
 /**
  * Fully autonomous (Settings > AI Agents): sends every estimate that passes the rule with no approval, and says how
  * many. The rule is the one that unlocks Send for staff: the plan answered and every amount is known.
  */
-export function sendAlone(): number {
+export function sendAlone(limit = Infinity): number {
   const now = dayjs().toISOString();
-  const ready = COVERAGE_VISITS.filter((visit) => coverageStatus(visit, kept) === 'review');
+  const ready = aloneEstimates(COVERAGE_VISITS, kept, limit);
   for (const { id } of ready) {
     kept = { ...kept, decision: { ...kept.decision, [id]: 'sent' }, decidedAt: { ...kept.decidedAt, [id]: now }, alone: { ...kept.alone, [id]: true } };
   }
@@ -158,9 +197,15 @@ export function useCoverageRun() {
       setState(kept);
     },
     decide: (visit: CoverageVisit, decision: 'sent' | 'withdrawn' | 'dismissed' | undefined) => {
+      // From here on a person decided, whatever the agent did alone before.
+      kept = { ...kept, alone: { ...kept.alone, [visit.id]: false } };
       put('decision', visit.id, decision);
       put('decidedAt', visit.id, dayjs().toISOString());
     },
+    /** A person has seen what the agent sent alone and leaves it as it is. */
+    look: (visit: CoverageVisit) => put('looked', visit.id, dayjs().toISOString()),
+    /** Staff found out the estimate was wrong. It stays sent: the report is for the biller and the rules. */
+    reportWrong: (visit: CoverageVisit, amount: string, reason: string) => put('wrong', visit.id, { amount: amount.trim(), reason, at: dayjs().toISOString() }),
   };
 }
 

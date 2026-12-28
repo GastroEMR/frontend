@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PATIENTS, PROVIDERS } from '../../../dummy-data/data/people';
+import { APPOINTMENT_TYPES } from '../../../dummy-data/data/schedule';
 import { RECALL_TYPES } from '../../../dummy-data/data/settings';
-import { CLINIC_EMAILS, SAMPLE_DAYS, SAMPLE_OUTREACH } from '../data/recall-outreach-data';
-import { batchOf, emailLock, EMPTY_OUTREACH_STATE, HAS_RECALL_OUTREACH, privateWord, progressOf, type OutreachState } from './use-recall-outreach';
+import { CLINIC_EMAILS, CLINIC_TEXT, MISSED, MISSED_MAX_DAYS, SAMPLE_DAYS, SAMPLE_OUTREACH, TEXT_LIMIT } from '../data/recall-outreach-data';
+import { batchOf, callReason, emailLock, EMPTY_OUTREACH_STATE, HAS_RECALL_OUTREACH, privateWord, progressOf, type OutreachState } from './use-recall-outreach';
 
 const state = (part: Partial<OutreachState> = {}): OutreachState => ({ ...EMPTY_OUTREACH_STATE, ...part });
 const patient = (id: string) => SAMPLE_OUTREACH.find((row) => row.id === id)!;
@@ -26,13 +27,32 @@ describe('recall outreach agent design', () => {
         expect(RECALL_TYPES.map(({ name }) => name)).toContain(type);
         expect(PROVIDERS.map(({ name }) => name)).toContain(provider);
       });
+      if (row.missed) {
+        expect(APPOINTMENT_TYPES.map(({ name }) => name)).toContain(row.missed.visit);
+        expect(PROVIDERS.map(({ name }) => name)).toContain(row.missed.provider);
+      }
     });
   });
 
   it('contacts only the patients no rule leaves out, and sends one message for two recalls', () => {
     const batch = batchOf(SAMPLE_OUTREACH, state());
-    expect([batch.recallCount, batch.people.length, batch.emailed.length, batch.called.length, batch.leftOut.length]).toEqual([12, 11, 7, 1, 3]);
+    expect([batch.recallCount, batch.people.length, batch.emailed.length, batch.called.length, batch.leftOut.length]).toEqual([12, 16, 8, 3, 5]);
     expect(batch.contacted.filter(({ id }) => id === 'isaac')).toHaveLength(1);
+  });
+
+  it('adds missed visits with no new time to the same batch', () => {
+    const batch = batchOf(SAMPLE_OUTREACH, state());
+    expect(batch.missedCount).toBe(6);
+    // A missed visit and an overdue recall are still one patient, so one message.
+    expect(batch.contacted.filter(({ id }) => id === 'aisha')).toHaveLength(1);
+    // A missed procedure is a call from a person, never a message.
+    expect(batch.called.map(({ id }) => id)).toContain('omar');
+    expect(batch.emailed.map(({ id }) => id)).not.toContain('omar');
+    expect(progressOf(patient('omar'), state({ day: 15 })).events.map(({ text }) => text).join(' ')).not.toContain('email');
+    const missed = batchOf(SAMPLE_OUTREACH, state({ type: MISSED }));
+    expect(missed.people.map(({ id }) => id).sort()).toEqual(['aisha', 'beatrice', 'omar', 'philip', 'victor', 'walter']);
+    expect([missed.recallCount, missed.missedCount]).toEqual([0, 6]);
+    expect(batchOf(SAMPLE_OUTREACH, state({ type: 'IBD follow-up' })).missedCount).toBe(0);
   });
 
   it('never contacts someone staff unticked or a filter hides', () => {
@@ -46,13 +66,15 @@ describe('recall outreach agent design', () => {
     expect(privateWord({ subject: 'Your Colonoscopy', body: 'Call us.' })).toBe('Colonoscopy');
     expect(emailLock({ emails: { ...CLINIC_EMAILS, second: { subject: 'Time for your screening', body: 'Call us.' } } })).not.toBe('');
     expect(emailLock({ emails: { ...CLINIC_EMAILS, first: { subject: ' ', body: 'Call us.' } } })).not.toBe('');
+    // A field name still in the text was never filled in: the batch does not go out.
+    expect(emailLock({ emails: { ...CLINIC_EMAILS, first: { subject: 'A reminder', body: 'Hello [first name], your visit was on [Visit date]. Call us.' } } })).toContain('[Visit date]');
   });
 
   it('follows the batch over the three sample days', () => {
     const [first, second, third] = SAMPLE_DAYS.map((day) => statuses(day));
-    expect([count(first, 'sent'), count(first, 'call')]).toEqual([6, 2]);
-    expect(['booked', 'person', 'call', 'waiting', 'out'].map((status) => count(second, status))).toEqual([3, 1, 2, 1, 1]);
-    expect(['booked', 'call', 'noanswer', 'out'].map((status) => count(third, status))).toEqual([5, 1, 1, 1]);
+    expect([count(first, 'sent'), count(first, 'call')]).toEqual([7, 4]);
+    expect(['booked', 'person', 'call', 'waiting', 'out'].map((status) => count(second, status))).toEqual([4, 1, 4, 1, 1]);
+    expect(['booked', 'call', 'noanswer', 'out'].map((status) => count(third, status))).toEqual([6, 3, 1, 1]);
   });
 
   it('sends nothing after a booking or an opt-out', () => {
@@ -62,7 +84,7 @@ describe('recall outreach agent design', () => {
   });
 
   it('stops the emails with the batch, and leaves the call tasks open', () => {
-    expect([count(statuses(0, { halted: true }), 'halted'), count(statuses(0, { halted: true }), 'call')]).toEqual([6, 2]);
+    expect([count(statuses(0, { halted: true }), 'halted'), count(statuses(0, { halted: true }), 'call')]).toEqual([7, 4]);
   });
 
   it('shows a logged call from its own day on, in place of the sample', () => {
@@ -72,5 +94,20 @@ describe('recall outreach agent design', () => {
     expect(later.status).toBe('out');
     expect(later.step).toBe('Call');
     expect(later.events.some(({ text }) => text.includes('booked'))).toBe(false);
+  });
+
+  it('stops chasing an old missed visit, and calls after a second miss in a row', () => {
+    const philip = patient('philip');
+    const old = { ...philip, id: 'old', missed: { ...philip.missed!, daysAgo: MISSED_MAX_DAYS + 1 } };
+    expect(batchOf([old], state()).leftOut.map(({ leftOut }) => leftOut?.why)).toEqual([`The missed visit is older than ${MISSED_MAX_DAYS} days`]);
+    // With a recall too, the patient is contacted for the recall and the old missed visit is dropped.
+    const both = batchOf([{ ...old, recalls: patient('aisha').recalls }], state());
+    expect(both.contacted.map(({ missed }) => missed)).toEqual([undefined]);
+    expect(callReason({ missed: { ...philip.missed!, again: true } })).toBe('Missed two visits in a row');
+  });
+
+  it('keeps the text to one message that names no visit', () => {
+    expect(CLINIC_TEXT.length).toBeLessThanOrEqual(TEXT_LIMIT);
+    expect(privateWord({ subject: '', body: CLINIC_TEXT })).toBe('');
   });
 });

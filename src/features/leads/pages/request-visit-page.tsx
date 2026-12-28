@@ -16,8 +16,8 @@ import { useLeadsRegisterCreate } from '../../../sdk/leads';
 import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
-import { CLINIC, EMERGENCY_SIGNS, PLANS, PROMPT_SIGNS, VISIT_TYPES, WANTS, YES_NO, type Answers } from '../data/screening-data';
-import { useScreening } from '../hooks/use-screening';
+import { CLINIC, EMERGENCY_SIGNS, HOLD, officeFor, openTimes, PICKED, PLANS, PROMPT_SIGNS, shownTime, VISIT_TYPES, WANTS, YES_NO, type Answers } from '../data/screening-data';
+import { offersTimes, useScreening } from '../hooks/use-screening';
 import { doneCheckSx, doneSx, nameRowSx, registerCardSx, registerHeadingSx, registerPageSx, registerSubtitleSx } from './lead-register-page-styles';
 
 const whoSchema = z.object({ firstName: required('First Name'), lastName: required('Last Name'), phone: requiredPhone() });
@@ -34,6 +34,7 @@ const choiceSx = (on: boolean) => ({
   '&:focus-visible': { outline: `2px solid ${palette.primary.main}`, outlineOffset: 2 },
 });
 const stackSx = { display: 'flex', flexDirection: 'column', gap: 2 };
+const NO_TIME = 'None of these work. Call me';
 const listSx = { m: 0, pl: 2.5, fontSize: 14, lineHeight: 1.7, color: palette.text.primary };
 
 /** One question with its answers as large buttons; `many` lets several be on. */
@@ -50,7 +51,8 @@ function Choices({ label, options, value, onPick }: { label: ReactNode; options:
 
 /**
  * "Request a visit": the page a phone opens from the QR card or a referring office's link. The Referral Screening
- * Agent asks the first questions and saves a lead; it books nothing and gives no medical advice. A design on the dummy
+ * Agent asks the first questions and saves a lead; it books nothing and gives no medical advice. For an office visit
+ * with no warning answer the patient may pick an open time, which is held until staff confirm it. A design on the dummy
  * data only: the route does not exist on the real API.
  */
 export default function RequestVisitPage() {
@@ -65,22 +67,29 @@ export default function RequestVisitPage() {
   const [who, setWho] = useState<Who>();
   const [answers, setAnswers] = useState<Answers>({});
   const [wants, setWants] = useState(WANTS[0]);
+  // Open times, for an office visit with no warning answer. '' is "none of these work": the clinic calls, as before.
+  const [times] = useState(() => openTimes());
+  const [picked, setPicked] = useState(times[0]);
+  const canPick = offersTimes({ visit, answers });
   const whoForm = useForm<Who>({ resolver: zodResolver(whoSchema), defaultValues: { firstName: '', lastName: '', phone: '' } });
   const moreForm = useForm<More>({ resolver: zodResolver(moreSchema), defaultValues: { dob: '', email: '' } });
 
   /** Saves the lead as it stands, so a page closed half way still leaves someone to call. */
-  const store = (person: Who, next: Answers, more: Partial<More> & { wants?: string } = {}) => {
+  const office = officeFor(params.get('o'), params.get('from'));
+  const store = (person: Who, next: Answers, more: Partial<More> & { wants?: string; picked?: string } = {}) => {
     const dob = more.dob ? dayjs(more.dob).format('YYYY-MM-DD') : '';
     const email = more.email ?? '';
     save({
-      phone: person.phone, first: person.firstName, last: person.lastName, dob, email, received, visit, answers: next, wants: more.wants,
-      ...(params.get('from') === 'link' ? { source: 'Referral link', office: 'Northgate Primary Care' } : { source: 'QR card', office: 'Lakeside Family Medicine' }),
+      phone: person.phone, first: person.firstName, last: person.lastName, dob, email, received, visit, answers: next, wants: more.wants, picked: more.picked,
+      source: office.source, office: office.name,
     });
     return register
       .mutateAsync({ data: { first_name: person.firstName, last_name: person.lastName, dob, phone: person.phone, email } })
       .then(() => queryClient.invalidateQueries())
       .catch((error) => showError(describeApiError(error, 'Could not save your request. Please call us.')));
   };
+
+  const held = canPick ? picked : '';
 
   const answer = (next: Answers, to: Step) => {
     setAnswers(next);
@@ -171,21 +180,31 @@ export default function RequestVisitPage() {
         {step === 'sending' ? <AgentWorking title="Saving your answers" steps={['Saving your answers', 'Checking what else we need']} onDone={() => setStep('when')} /> : null}
 
         {step === 'when' ? (
-          <Box component="form" noValidate sx={stackSx} onSubmit={moreForm.handleSubmit((values) => { if (who) void store(who, answers, { ...values, wants }); setStep('done'); })}>
+          <Box component="form" noValidate sx={stackSx} onSubmit={moreForm.handleSubmit((values) => { if (who) void store(who, answers, { ...values, wants: held ? PICKED : wants, picked: held || undefined }); setStep('done'); })}>
             <Typography component="h1" sx={registerHeadingSx}>Last step</Typography>
-            <Choices label="When would you like to come?" options={WANTS} value={[wants]} onPick={setWants} />
+            {canPick ? (
+              <Choices
+                label={`Pick a time with ${CLINIC.provider}`}
+                options={[...times.map(shownTime), NO_TIME]}
+                value={[picked ? shownTime(picked) : NO_TIME]}
+                onPick={(option) => setPicked(times.find((time) => shownTime(time) === option) ?? '')}
+              />
+            ) : null}
+            {held ? <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>We keep this time for you for {HOLD}. It is yours once our team confirms it by text.</Typography> : <Choices label="When would you like to come?" options={WANTS} value={[wants]} onPick={setWants} />}
             <Box><CustomLabel label="Date of Birth" /><RHFDatePicker<More> name="dob" control={moreForm.control} maxDate={dayjs()} /></Box>
             <Box><CustomLabel label="Email Address" /><RHFInput<More> name="email" control={moreForm.control} placeholder="Enter email address" isEmail bgWhite /></Box>
-            <CustomButton type="submit">Send request</CustomButton>
+            <CustomButton type="submit">{held ? 'Ask for this time' : 'Send request'}</CustomButton>
           </Box>
         ) : null}
 
         {step === 'done' ? (
           <Box sx={doneSx}>
             <CheckIcon sx={doneCheckSx} />
-            <Typography component="h1" sx={registerHeadingSx}>Request received</Typography>
+            <Typography component="h1" sx={registerHeadingSx}>{held ? 'Time requested' : 'Request received'}</Typography>
             <Typography sx={[registerSubtitleSx, { mt: 0 }] as never}>
-              Thank you, {who?.firstName}. This is a request, not a booked visit: our team will call you to agree a time. If you feel worse, call {call}, or 911 in an emergency.
+              {held
+                ? <>Thank you, {who?.firstName}. We are keeping {shownTime(held)} with {CLINIC.provider} for you. It is not booked yet: our team checks your request and texts you to confirm, within {HOLD}. If you feel worse, call {call}, or 911 in an emergency.</>
+                : <>Thank you, {who?.firstName}. This is a request, not a booked visit: our team will call you to agree a time. If you feel worse, call {call}, or 911 in an emergency.</>}
             </Typography>
           </Box>
         ) : null}

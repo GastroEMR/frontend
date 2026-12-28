@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PATIENTS } from '../../../dummy-data/data/people';
 import { NEW_CHART, SAMPLE_AGENT_FAXES } from '../data/fax-agent-data';
-import { agentStatus, EMPTY_AGENT_STATE, effectsOf, filingSteps, filedTo, HAS_FAX_AGENT, lockReason, readingSteps, resultsOf, type AgentState, retypedFax } from './use-fax-agent';
+import { agentStatus, aloneBatch, aloneChoice, aloneRows, filedFor, EMPTY_AGENT_STATE, sendersNow, unseenFaxes, watchedSender, effectsOf, filingSteps, filedTo, HAS_FAX_AGENT, lockReason, readingSteps, resultsOf, type AgentState, retypedFax } from './use-fax-agent';
 
 const fax = (id: string) => SAMPLE_AGENT_FAXES.find((row) => row.id === id)!;
 const state = (part: Partial<AgentState>): AgentState => ({ ...EMPTY_AGENT_STATE, ...part });
@@ -77,5 +77,79 @@ describe('fax agent design', () => {
     expect(PATIENTS.some(({ mrn }) => mrn === '10290')).toBe(true);
     expect(filedTo(fax('AGENT-STAT'), nora, state({}))).toBeUndefined();
     expect(filedTo(fax('AGENT-STAT'), nora, state({ decision: { [nora.id]: 'done' }, choice: { [nora.id]: NEW_CHART } }))).toBeUndefined();
+  });
+
+  it('creates a chart alone only for a referral with a birth date and no chart that looks similar', () => {
+    const clean = fax('AGENT-NEW');
+    const [nina] = clean.patients;
+    expect(aloneChoice(clean, nina)).toBe(NEW_CHART);
+    expect(lockReason(nina, state({ choice: { nina: NEW_CHART } }))).toBe('');
+    expect(aloneChoice({ ...clean, type: 'Patient records' }, nina)).toBeUndefined();
+    expect(aloneChoice(clean, { ...nina, extracted: { ...nina.extracted, dob: '' } })).toBeUndefined();
+    // A chart with the same last name is on offer, and a field is unsure: a person decides.
+    expect(lockReason(nora, state({ choice: { nora: '10241' } }))).not.toBe('');
+    // An urgent fax alerts staff and always waits for a person, whatever it matches.
+    expect(aloneChoice(fax('AGENT-STAT'), nora)).toBeUndefined();
+    expect(aloneChoice({ ...clean, alert: 'Marked STAT by the sender.' }, nina)).toBeUndefined();
+  });
+
+  it('files alone to the one matching chart, and leaves two possible charts to a person', () => {
+    const labs = fax('AGENT-LABS');
+    expect(labs.patients.map((patient) => aloneChoice(labs, patient))).toEqual(['10297', '10304']);
+    expect(aloneChoice(fax('AGENT-AUTH'), fax('AGENT-AUTH').patients[0])).toBeUndefined();
+  });
+
+  it('never files alone a fax from a sender staff keep correcting', () => {
+    const auth = fax('AGENT-AUTH');
+    expect(watchedSender(auth)).toMatchObject({ corrected: 3 });
+    auth.patients.forEach((patient) => expect(aloneChoice(auth, patient)).toBeUndefined());
+    expect(watchedSender(fax('AGENT-NEW'))).toBeUndefined();
+  });
+
+  it('counts a type staff correct against the sender, and stops filing alone at three', () => {
+    const labs = fax('AGENT-LABS');
+    expect(sendersNow(EMPTY_AGENT_STATE, SAMPLE_AGENT_FAXES).find(({ number }) => number === labs.number)).toBeUndefined();
+    const once = state({ retyped: { [labs.id]: 'Patient records' } });
+    expect(sendersNow(once, SAMPLE_AGENT_FAXES).find(({ number }) => number === labs.number)).toMatchObject({ corrected: 1 });
+    expect(watchedSender(labs, once, SAMPLE_AGENT_FAXES)).toBeUndefined();
+    // Staff's note for a sender is kept with it.
+    expect(sendersNow(EMPTY_AGENT_STATE, SAMPLE_AGENT_FAXES).find(({ from }) => from === 'Valley Internal Medicine')?.note).toContain('page 2');
+  });
+
+  it('files alone only up to what is left of the daily limit, oldest first', () => {
+    const all = aloneBatch(SAMPLE_AGENT_FAXES, EMPTY_AGENT_STATE, 25);
+    expect(all.length).toBeGreaterThan(1);
+    expect(aloneBatch(SAMPLE_AGENT_FAXES, EMPTY_AGENT_STATE, 1)).toEqual([[...all].sort((a, b) => a.received.localeCompare(b.received))[0]]);
+    expect(aloneBatch(SAMPLE_AGENT_FAXES, EMPTY_AGENT_STATE, 0)).toEqual([]);
+  });
+
+  it('marks a fax the agent filed alone until a person has looked at it', () => {
+    const alone = state({ decision: { nina: 'done' }, choice: { nina: NEW_CHART }, alone: { nina: true } });
+    expect(agentStatus(fax('AGENT-NEW'), alone)).toBe('alone');
+    expect(unseenFaxes(alone, SAMPLE_AGENT_FAXES)).toBe(1);
+    expect(agentStatus(fax('AGENT-NEW'), { ...alone, looked: { nina: '2026-01-05T10:00:00Z' } })).toBe('done');
+    // A person approved it: there is nothing to look at afterwards.
+    expect(agentStatus(fax('AGENT-NEW'), state({ decision: { nina: 'done' }, choice: { nina: NEW_CHART } }))).toBe('done');
+    expect(unseenFaxes(state({}), SAMPLE_AGENT_FAXES)).toBe(0);
+  });
+
+  it('gives the review list a row per fax filed alone, with the step that allowed it and no patient name', () => {
+    const alone = state({ decision: { nina: 'done' }, choice: { nina: NEW_CHART }, alone: { nina: true }, decidedAt: { nina: '2026-01-05T09:00:00Z' } });
+    const [row, ...rest] = aloneRows(alone, SAMPLE_AGENT_FAXES);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ id: 'AGENT-NEW', step: 'Create a new patient', at: '2026-01-05T09:00:00Z', looked: false });
+    expect(row.what).not.toContain(fax('AGENT-NEW').patients[0].name);
+    expect(aloneRows({ ...alone, looked: { nina: '2026-01-05T10:00:00Z' } }, SAMPLE_AGENT_FAXES)[0].looked).toBe(true);
+  });
+
+  it('lists what is filed to one chart for the scribe, newest first', () => {
+    const filed = [{ mrn: '1', received: '2026-01-01T10:00:00Z' }, { mrn: '2', received: '2026-01-03T10:00:00Z' }, { mrn: '1', received: '2026-01-02T10:00:00Z' }] as ReturnType<typeof filedFor>;
+    expect(filedFor('1', filed).map(({ received }) => received)).toEqual(['2026-01-02T10:00:00Z', '2026-01-01T10:00:00Z']);
+  });
+
+  it('says before approval whether the patient is reminded to book', () => {
+    expect(effectsOf(nora, state({})).join()).toContain('Reminds the patient to book');
+    expect(effectsOf(fax('AGENT-NEW').patients[0], state({})).join()).toContain('No reminder to book');
+    expect(resultsOf(fax('AGENT-DONE').patients[0], state({})).join()).toContain('Reminder to book');
   });
 });

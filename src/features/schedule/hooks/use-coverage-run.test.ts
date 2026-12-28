@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_COVERAGE } from '../data/coverage-run-data';
-import { amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, HAS_COVERAGE_RUN, lastCheck, shareOf, sharesOf, type CoverageState } from './use-coverage-run';
+import { aloneEstimates, aloneRows, openWarning, amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, unseenEstimates, wrongEstimates, wrongLock, HAS_COVERAGE_RUN, lastCheck, shareOf, sharesOf, type CoverageState } from './use-coverage-run';
 
 const visit = (id: string) => SAMPLE_COVERAGE.find((row) => row.id === id)!;
 const state = (part: Partial<CoverageState> = {}): CoverageState => ({ ...EMPTY_COVERAGE_STATE, ...part });
@@ -73,6 +73,30 @@ describe('insurance and estimate agent design', () => {
     expect(deskLineOf(visit('victor'), state())).toBe('No amount yet. Coverage ended. Ask for a new insurance card.');
   });
 
+  it('keeps a list of estimates staff reported as wrong, for the biller', () => {
+    expect(wrongLock('45')).toBe('');
+    expect(wrongLock('45.5')).toBe('');
+    expect(wrongLock('')).not.toBe('');
+    expect(wrongLock('about 50')).not.toBe('');
+    expect(wrongEstimates(state(), SAMPLE_COVERAGE)).toEqual([]);
+    const reported = state({ decision: { hannah: 'sent' }, wrong: { hannah: { amount: '80', reason: 'A code was missing', at: '2026-01-05T10:00:00Z' } } });
+    expect(wrongEstimates(reported, SAMPLE_COVERAGE)).toEqual([expect.objectContaining({ name: visit('hannah').name, right: '$80', reason: 'A code was missing', sent: amountOf(visit('hannah'), reported) })]);
+  });
+
+  it('marks an estimate the agent sent alone until a person has looked at it', () => {
+    const alone = state({ decision: { hannah: 'sent' }, alone: { hannah: true } });
+    expect(coverageStatus(visit('hannah'), alone)).toBe('alone');
+    expect(unseenEstimates(alone, SAMPLE_COVERAGE)).toBe(1);
+    // It went out, so the front desk has its amount either way.
+    expect(deskLineOf(visit('hannah'), alone)).toBe(deskLineOf(visit('hannah'), state({ decision: { hannah: 'sent' } })));
+    expect(coverageStatus(visit('hannah'), { ...alone, looked: { hannah: '2026-01-05T10:00:00Z' } })).toBe('sent');
+    expect(coverageStatus(visit('hannah'), state({ decision: { hannah: 'sent' } }))).toBe('sent');
+    // The review list in Settings > AI Agents: a row per estimate, with the step that allowed it and no patient name.
+    expect(aloneRows(alone, SAMPLE_COVERAGE)).toEqual([expect.objectContaining({ id: 'hannah', step: 'Send the estimate to the patient', looked: false })]);
+    expect(aloneRows(alone, SAMPLE_COVERAGE)[0].what).not.toContain('Hannah');
+    expect(unseenEstimates(state(), SAMPLE_COVERAGE)).toBe(0);
+  });
+
   it('marks a sent estimate as changed when the plan answers differently, and withdraws nothing', () => {
     const eleanor = visit('eleanor');
     const before = amountOf(eleanor, state());
@@ -84,5 +108,14 @@ describe('insurance and estimate agent design', () => {
     expect(coverageStatus(eleanor, { ...again, decision: { eleanor: 'sent' } })).toBe('sent');
     // A visit whose answer did not change stays where it was.
     expect(coverageStatus(visit('hannah'), again)).toBe(coverageStatus(visit('hannah'), state()));
+  });
+
+  it('never sends an estimate alone while a warning is open, and stops at the daily limit', () => {
+    const alone = aloneEstimates(SAMPLE_COVERAGE, state(), 25);
+    expect(alone.length).toBeGreaterThan(0);
+    expect(alone.some(openWarning)).toBe(false);
+    // The follow-up period and workers' compensation warnings are on these two.
+    ['omar', 'grace'].forEach((id) => expect(alone.map((row) => row.id)).not.toContain(id));
+    expect(aloneEstimates(SAMPLE_COVERAGE, state(), 1)).toEqual([alone[0]]);
   });
 });

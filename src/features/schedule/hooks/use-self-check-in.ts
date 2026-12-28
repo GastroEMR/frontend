@@ -2,17 +2,18 @@ import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { TIME_FORMAT } from '../../../lib/formatters';
 import type { AgentPill } from '../../referrals/components/referral-badges';
-import { SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
+import { FORMS, INTAKE_FORMS, SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
 export const CHECK_INS: CheckInVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_CHECK_INS : [];
 
 export const HAS_SELF_CHECK_IN = CHECK_INS.length > 0;
 
-export type SelfCheckInStatus = 'help' | 'approve' | 'arrived' | 'ready' | 'waiting' | 'done';
+export type SelfCheckInStatus = 'help' | 'unsent' | 'approve' | 'arrived' | 'ready' | 'waiting' | 'done';
 
 export const SELF_CHECK_IN_BADGE: Record<SelfCheckInStatus, Parameters<typeof AgentPill>[0]> = {
   help: { label: 'Needs front desk', tone: 'critical' },
+  unsent: { label: 'Link not sent', tone: 'critical' },
   approve: { label: 'New card to approve', tone: 'warning' },
   arrived: { label: 'Arrived, nurse check needed', tone: 'success' },
   ready: { label: 'Done at home', tone: 'info' },
@@ -42,7 +43,40 @@ export function statusOf(visit: CheckInVisit, progress: Progress = visit.checkIn
   if (progress.help && !progress.helped) return 'help';
   if (progress.card === 'new' && progress.finished && !progress.cardDecision) return 'approve';
   if (progress.arrived) return 'arrived';
-  return progress.finished ? 'ready' : 'waiting';
+  if (progress.finished) return 'ready';
+  // Held back by the message check, until staff send it or the patient starts on the tablet.
+  return progress.unsent && !progress.from ? 'unsent' : 'waiting';
+}
+
+/**
+ * What check-in asks the patient to pay: the estimate staff approved for the visit. Nothing while no estimate is
+ * approved, or once the patient shows a new card, because the estimate was made for the plan on file. Then the
+ * payment waits for the desk, with no amount.
+ */
+export const amountDue = (visit: Pick<CheckInVisit, 'estimate'>, progress: Pick<Progress, 'card'>) => (progress.card === 'new' ? undefined : visit.estimate?.amount);
+
+export type ItemId = 'id' | 'card' | 'card2' | 'forms' | 'intake' | 'pay';
+export interface CheckInItem { id: ItemId; name: string; state: string; done: boolean }
+
+/**
+ * The link's list: one row per thing to do, each with its own state, in any order. A patient can stop after one and
+ * come back. Nothing to pay on the phone (no approved estimate, or a new card) counts as done: it waits for the desk.
+ * A second plan on the chart adds its card, and a first visit adds the new patient forms.
+ */
+export function itemsOf(visit: Pick<CheckInVisit, 'estimate' | 'secondPlan' | 'newPatient'>, progress: Progress, newCard = progress.card === 'new'): CheckInItem[] {
+  const signed = progress.signed?.length ?? 0;
+  const filled = progress.intake?.length ?? 0;
+  // The patient may say the insurance changed before the new card is photographed.
+  const due = amountDue(visit, { card: newCard ? 'new' : undefined });
+  const paid = progress.copay === 'paid' ? `${due} paid` : progress.copay === 'desk' ? 'Pays at the front desk' : '';
+  return [
+    { id: 'id', name: 'Photo ID', done: Boolean(progress.photoId), state: progress.photoId ? 'Photographed' : 'Not done yet' },
+    { id: 'card', name: 'Insurance card', done: Boolean(progress.card), state: progress.card ? (progress.card === 'new' ? 'New card photographed' : 'Photographed') : 'Not done yet' },
+    ...(visit.secondPlan ? [{ id: 'card2' as const, name: 'Second insurance card', done: Boolean(progress.card2), state: progress.card2 ? 'Photographed' : `${visit.secondPlan}. Not done yet` }] : []),
+    { id: 'forms', name: 'Forms to sign', done: signed >= FORMS.length, state: `${signed} of ${FORMS.length} signed` },
+    ...(visit.newPatient ? [{ id: 'intake' as const, name: 'New patient forms', done: filled >= INTAKE_FORMS.length, state: `${filled} of ${INTAKE_FORMS.length} filled in` }] : []),
+    { id: 'pay', name: 'Payment', done: !due || Boolean(paid), state: due ? paid || `${due} due` : 'At the front desk' },
+  ];
 }
 
 export interface Identity { last: string; dob: string; phone4: string }

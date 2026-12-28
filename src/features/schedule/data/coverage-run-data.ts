@@ -240,7 +240,10 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       ['Coverage', 'Active'], ['Plan', 'Northstar Insurance PPO'], ['Member ID', 'NSI4402917'], ['Network', 'In network'], ['Deductible left', '$0'],
       ['Coinsurance', '20%'], ['Copay', '$30 per visit'], ['Yearly maximum left', '$0 of $5,000', true], ...NOT_NEEDED,
     ],
-    notes: [{ title: 'Yearly maximum reported as met', text: 'This figure can be out of date. Confirm it with the plan before telling the patient they owe nothing.', task: 'billing' }],
+    notes: [
+      { title: 'Yearly maximum reported as met', text: 'This figure can be out of date. Confirm it with the plan before telling the patient they owe nothing.', task: 'billing' },
+      { title: "Workers' compensation may be the payer", text: 'The referral says the complaint began after an injury at work. If that is so, the health plan is not billed. Billing should ask the patient before this goes out.', task: 'billing' },
+    ],
     benefits: { deductible: 0, coinsurance: 20, copay: 30, yearlyMax: 0 },
     lines: [FOLLOW_UP],
     desk: 'The payer reports the yearly maximum as met.',
@@ -253,7 +256,10 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       ['Coverage', 'Active'], ['Plan', 'Medicare Part B'], ['Second insurance', 'On file, not checked', true], ['Network', 'Accepts Medicare'], ['Deductible left', '$257'],
       ['Coinsurance', '20%'], ['Copay', 'None'], ['Yearly maximum left', 'No yearly maximum'], ...NOT_NEEDED,
     ],
-    notes: [{ title: 'A second plan may pay this', text: 'The amount below is from Medicare alone. Billing should check the second plan before it goes out.', task: 'billing' }],
+    notes: [
+      { title: 'A second plan may pay this', text: 'The amount below is from Medicare alone. Billing should check the second plan before it goes out.', task: 'billing' },
+      { title: 'A follow-up period may change the price', text: 'Her colonoscopy was 6 days ago. A visit inside the follow-up period of a procedure is often not billed on its own. Billing should confirm before this goes out.', task: 'billing' },
+    ],
     benefits: { deductible: 257, coinsurance: 20, copay: 0, yearlyMax: null },
     lines: [FOLLOW_UP],
     desk: 'A second plan may pay this. Check before collecting.',

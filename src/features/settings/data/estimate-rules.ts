@@ -34,7 +34,27 @@ export interface EstimateRules {
   /** At the yearly maximum: collect nothing and ask the biller to verify, or still collect the visit copay. */
   atMaximum: 'nothing' | 'copay';
   blocks: WarningId[];
+  /** The procedure codes usually billed for each kind of visit, so a booked visit can be priced before staff code it. */
+  codes: Record<VisitKind, string>;
 }
+
+/**
+ * A price list as the reader got it from a scan. It is shown beside the file before it is used: a letter read for a
+ * digit would otherwise price every estimate wrong. Nothing is used until a person from billing confirms it.
+ */
+export interface ImportRow { id: string; code: string; price: string }
+export const SAMPLE_IMPORT: { file: string; inUse: string; rows: ImportRow[] } = {
+  file: 'Blue Horizon Health 2027 fee schedule (scan).pdf',
+  inUse: 'the list confirmed on 09-02-2026',
+  rows: [
+    { id: '1', code: '45378', price: '412.00' },
+    // The letter O read for a zero, and a digit the reader could not make out.
+    { id: '2', code: '45380', price: '48O.00' },
+    { id: '3', code: '43235', price: '298.00' },
+    { id: '4', code: '4323?', price: '341.00' },
+    { id: '5', code: '99204', price: '187.00' },
+  ],
+};
 
 export const SAMPLE_RULES: EstimateRules = {
   // Rosa Delgado's visit on the coverage run has the first one (`features/schedule/data/coverage-run-data.ts`).
@@ -44,4 +64,5 @@ export const SAMPLE_RULES: EstimateRules = {
   copay: { Colonoscopy: 'Outpatient surgery copay', EGD: 'Outpatient surgery copay', 'Clinic visit': 'Specialist visit copay' },
   atMaximum: 'nothing',
   blocks: ['figure', 'price', 'inactive', 'authorization', 'referral'],
+  codes: { Colonoscopy: '45378, 45380', EGD: '43235, 43239', 'Clinic visit': '99204' },
 };

@@ -9,6 +9,8 @@ import { TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import { COPAY_TYPES, OTHER_BILLERS, VISIT_KINDS, WARNINGS, type CopayType, type EstimateRules, type OtherBiller, type VisitKind, type WarningId } from '../data/estimate-rules';
 import { rulesLock, useEstimateRules } from '../hooks/use-estimate-rules';
+import { wrongEstimates } from '../../schedule/hooks/use-coverage-run';
+import PriceImport from '../components/price-import';
 import { footSx, headingSx, matrixSx, quietSx, rowSx, scrollSx, sectionSx, sheetSx } from './estimate-rules-styles';
 
 /** The simulated wait for a save. */
@@ -44,6 +46,7 @@ export default function EstimateRulesPage() {
   const set = (part: Partial<EstimateRules>) => setRules({ ...rules, ...part });
   const unchanged = JSON.stringify(rules) === JSON.stringify(saved);
   const lock = rulesLock(rules);
+  const wrong = wrongEstimates();
 
   const submit = () => {
     setTried(true);
@@ -69,6 +72,17 @@ export default function EstimateRulesPage() {
 
       <Box component="form" noValidate sx={sheetSx} onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <Box sx={scrollSx}>
+          <Section title="Codes for each kind of visit" why="A visit booked before staff code it is priced with these. Codes staff enter on the appointment always win.">
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 1.5 }}>
+              {VISIT_KINDS.map((kind) => (
+                <Box key={kind}>
+                  <CustomLabel label={kind} />
+                  <CustomInput name={`codes-${kind}`} placeholder="CPT codes, with a comma between" value={rules.codes[kind]} bgWhite hasError={tried && !/^\d{5}(\s*,\s*\d{5})*$/.test(rules.codes[kind].trim())} onChange={(event) => set({ codes: { ...rules.codes, [kind]: event.target.value } })} />
+                </Box>
+              ))}
+            </Box>
+          </Section>
+
           <Section title="Cash items" why="Not covered by any plan. The patient pays the practice a flat price, and the deductible and yearly maximum do not apply.">
             {rules.cash.map((item, i) => (
               <Box key={item.id} sx={rowSx}>
@@ -148,6 +162,18 @@ export default function EstimateRulesPage() {
                 <CustomCheckbox key={warning.id} label={warning.label} checked={rules.blocks.includes(warning.id)} onChange={(on) => toggleBlock(warning.id, on)} />
               ))}
             </Box>
+          </Section>
+
+          <Section title="Price list from a scan" why="A price list often arrives as a scan. The agent shows what it read, row by row, before any estimate uses it. A person from billing corrects what was misread and confirms.">
+            <PriceImport />
+          </Section>
+
+          <Section title="Estimates reported as wrong" why="Staff report a sent estimate that turned out wrong, on the Coverage run. Read these each week and change the rules above where one keeps coming back.">
+            {wrong.length ? (
+              <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1, fontSize: 14, color: palette.neutral['80'] }}>
+                {wrong.map((row) => <li key={row.id}><strong>{row.name}</strong>: sent {row.sent}, should have been {row.right}. {row.reason}.</li>)}
+              </Box>
+            ) : <Typography sx={quietSx}>None reported.</Typography>}
           </Section>
         </Box>
 

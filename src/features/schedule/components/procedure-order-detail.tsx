@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Box, Typography } from '@mui/material';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { CustomButton, MaterialSymbol } from '../../../components/common';
 import dayjs from '../../../lib/dayjs';
 import { DATE_FORMAT, formatDate, formatDateTime, TIME_FORMAT } from '../../../lib/formatters';
@@ -11,8 +11,8 @@ import { buttonMd } from '../../referrals/components/referral-control-styles';
 import {
   agentBodySx, agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, historySx, quietSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
-import { HOSPITAL_PLACE, PROCEDURE_PLACE, PROCEDURES, REPLY_DAYS, type ProcedureOrder } from '../data/procedure-orders-data';
-import { authOf, isCleared, ORDER_BADGE, orderHistory, type OrdersRun, type OrderStatus } from '../hooks/use-procedure-orders';
+import { CLEARANCE_DAYS, HOSPITAL_PLACE, packetFor, PREP_STEPS, PROCEDURE_PLACE, PROCEDURES, REPLY_DAYS, type ProcedureOrder } from '../data/procedure-orders-data';
+import { authOf, clearanceOf, isCleared, ORDER_BADGE, orderHistory, packetOf, type OrdersRun, type OrderStatus } from '../hooks/use-procedure-orders';
 import { factsSx, noteSx, visitCardSx, visitHeadSx } from './coverage-run-styles';
 
 const TITLE: Record<OrderStatus, [title: string, text: string]> = {
@@ -22,6 +22,7 @@ const TITLE: Record<OrderStatus, [title: string, text: string]> = {
   ready: ['Times are ready to send', 'Check the room, the provider and the days to prepare. The patient can book only the times you send.'],
   offered: ['Waiting for the patient to pick', `If there is no answer in ${REPLY_DAYS} days, the front desk gets a call task.`],
   noreply: ['No reply, so someone needs to call', 'The offered times are still open. The link still works if the patient picks one now.'],
+  answer: ['An answer needs a clinician', 'The patient answered a packet question in a way a clinician has to read before the visit. The agent never answers it, and does not move or cancel the visit.'],
   prep: ['Booked, but the prep is not read', 'A procedure without the prep is cancelled on the day, so the agent asked a nurse to call.'],
   booked: ['The patient picked a time', 'It is on the schedule.'],
 };
@@ -33,6 +34,9 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
   const progress = run.progressOf(order);
   const times = run.timesOf(order);
   const status = run.statusOf(order);
+  const packet = packetOf(progress, packetFor(order.type));
+  const clearance = clearanceOf(order, progress);
+  const navigate = useNavigate();
   // The agent carrying out what staff just clicked. What they decided is saved already.
   const [working, setWorking] = useState<'finding' | 'sending'>();
   const { id, name, type, risks, provider } = order;
@@ -148,12 +152,18 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                     <span>The agent opened a task for the {status === 'prep' ? 'nurse' : 'front desk'}{order.task && !run.state.log[id] ? <>: <Box component={Link} to="/task-management" sx={{ fontWeight: 600, color: 'inherit' }}>{order.task}</Box></> : null}</span>
                   </Box>
                 ) : null}
+                {clearance?.late ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>The {clearance.from.toLowerCase()} clearance is still open</strong>It was due {formatDate(clearance.due)}. The agent opened a task for the nurse to get it. It does not move or cancel the visit: a clinician decides that.</div></Box> : null}
                 {status === 'noreply' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>Call {name}</strong>{order.phone}. Offer the times below, or ask when suits.</div></Box> : null}
                 {progress.booked ? (
                   <Box component="dl" sx={factsSx}>
                     <div><dt>When</dt><dd>{dayjs(progress.booked.start).format(`ddd, ${DATE_FORMAT}, ${TIME_FORMAT}`)}</dd></div>
                     <div><dt>Where</dt><dd>{progress.booked.place}, {progress.booked.room}</dd></div>
                     <div><dt>Prep instructions</dt><dd data-flagged={!progress.prepRead || undefined}>{progress.prepRead ? 'Read or explained' : 'Not read yet'}</dd></div>
+                    <div><dt>Packet</dt><dd data-flagged={packet.flagged.length > 0 && !progress.packetRead || undefined}>{packet.done} of {packet.total} done{packet.flagged.length ? `. Answered ${packet.flagged[0].flag} to: ${packet.flagged.map(({ text }) => text).join(' ')}` : ''}{progress.packetRead ? ' Read by a clinician' : ''}</dd></div>
+                    {progress.packet?.words ? <div><dt>In their own words</dt><dd>{progress.packet.words}</dd></div> : null}
+                    <div><dt>Prep steps</dt><dd>{progress.prepDone?.length ?? 0} of {PREP_STEPS[type].length} ticked by the patient</dd></div>
+                    {order.followUp ? <div><dt>{order.followUp.type}</dt><dd data-flagged={progress.followUp === 'call' || undefined}>{progress.followUp === 'call' ? 'The patient will arrange it later. Task for the front desk' : progress.followUp ? `${dayjs(progress.followUp).format(`ddd, ${DATE_FORMAT}, ${TIME_FORMAT}`)}, ${order.followUp.place}. Booked by the patient with the procedure` : `Offered with the procedure, ${order.followUp.days} days after. Not picked yet`}</dd></div> : null}
+                    {clearance ? <div><dt>Outside clearance</dt><dd data-flagged={clearance.late || undefined}>{clearance.from}: {clearance.received ? `received ${formatDateTime(clearance.received)}` : `not received. Due ${formatDate(clearance.due)}, ${CLEARANCE_DAYS} working days before`}</dd></div> : null}
                     <div><dt>Prep reminders</dt><dd>72, 24 and 12 hours before</dd></div>
                     <div><dt>Privacy and insurance forms</dt><dd>Go with the check-in link, the day before</dd></div>
                     <div><dt>Procedure and sedation consent</dt><dd>Signed with the clinician on the day. The agent never collects it</dd></div>
@@ -185,11 +195,26 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                   {status === 'person' && progress.stopped ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { stopped: undefined, offered: undefined, offeredAt: undefined }, 'You asked the agent to look again'); onSuccess('The agent is looking again.'); }}>Look for times again</CustomButton> : null}
                   {status === 'person' && !progress.stopped ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { authUntil: inDays(45) }, 'You recorded that the plan extended the authorization'); setWorking('finding'); }}>The plan extended the authorization</CustomButton> : null}
                   {status === 'ready' ? <CustomButton sx={buttonMd} onClick={() => send('You approved the times and the agent sent them')}>Approve and send times</CustomButton> : null}
+                  {status === 'ready' ? (
+                    <CustomButton
+                      variant="outline"
+                      sx={buttonMd}
+                      onClick={() => {
+                        // The patient is still in the office: they pick on the tablet and leave with a date. No text goes out.
+                        run.record(order, { offered: times.map((slot) => slot.id), offeredAt: dayjs().toISOString(), failed: false }, 'You approved the times and opened them on the office tablet. No text was sent');
+                        navigate(`/pick-a-time?order=${id}&at=office`);
+                      }}
+                    >
+                      Patient is here: pick on the tablet
+                    </CustomButton>
+                  ) : null}
+                  {clearance && !clearance.received ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { clearanceAt: dayjs().toISOString() }, `You recorded that the ${clearance.from.toLowerCase()} clearance arrived`); onSuccess('Clearance recorded.'); }}>The clearance arrived</CustomButton> : null}
                   {status === 'failed' ? <CustomButton sx={buttonMd} onClick={() => send('You checked the number. The agent sent the times again')}>I checked the number, send again</CustomButton> : null}
+                  {status === 'answer' ? <CustomButton sx={buttonMd} onClick={() => { run.record(order, { packetRead: dayjs().toISOString() }, 'A clinician read the flagged answer'); onSuccess('Answer marked as read by a clinician.'); }}>Clinician: I read the answer</CustomButton> : null}
                   {status === 'prep' ? <CustomButton sx={buttonMd} onClick={() => { run.record(order, { prepRead: true }, 'You went through the prep with the patient by phone'); onSuccess('Prep marked as explained.'); }}>I went through the prep by phone</CustomButton> : null}
                   {status === 'offered' || status === 'noreply' ? <Link to={`/pick-a-time?order=${id}`}><CustomButton sx={buttonMd}>Open the patient page</CustomButton></Link> : null}
                   {status === 'noreply' ? <CustomButton variant="outline" sx={buttonMd} onClick={() => send('You called. The agent sent the times again')}>I called, send them again</CustomButton> : null}
-                  {status === 'booked' || status === 'prep' ? <Link to={`/schedule/appointments?date=${dayjs(progress.booked?.start).format('YYYY-MM-DD')}`}><CustomButton sx={buttonMd}>See it in Appointments</CustomButton></Link> : null}
+                  {status === 'booked' || status === 'prep' || status === 'answer' ? <Link to={`/schedule/appointments?date=${dayjs(progress.booked?.start).format('YYYY-MM-DD')}`}><CustomButton sx={buttonMd}>See it in Appointments</CustomButton></Link> : null}
                 </Box>
               )}
             </>

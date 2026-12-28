@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
+import { emptyFields } from '../../../lib/merge-fields';
 import {
-  CLINIC_EMAILS, SAMPLE_OUTREACH, type Email, type EmailKey, type OutreachEvent, type OutreachPatient, type OutreachStage, type OutreachStatus,
+  CLINIC_EMAILS, FIRST_NAME, MISSED, MISSED_MAX_DAYS, SAMPLE_OUTREACH, type Email, type EmailKey, type OutreachEvent, type OutreachPatient, type OutreachStage, type OutreachStatus,
 } from '../data/recall-outreach-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
@@ -37,11 +38,27 @@ export const EMPTY_OUTREACH_STATE: OutreachState = {
   type: '', off: {}, emails: CLINIC_EMAILS, prepared: false, approvedAt: '', day: 0, halted: false, calls: {}, closed: {}, taken: false,
 };
 
-/** The batch: whoever has a recall of the chosen type, with those recalls only. A patient with two recalls is one row, so gets one message. */
+/** Why this patient gets a call from a person and no message; empty when the agent may write. */
+export const callReason = ({ noEmail, missed }: Pick<OutreachPatient, 'noEmail' | 'missed'>) =>
+  (noEmail ? 'No email on file' : missed?.procedure ? 'Missed a procedure' : missed?.again ? 'Missed two visits in a row' : '');
+
+/**
+ * The batch: whoever has a recall of the chosen type or, for `MISSED`, a missed visit with no new time, with those
+ * only. A patient with two recalls, or a recall and a missed visit, is one row, so gets one message.
+ */
 export function batchOf(patients: OutreachPatient[], state: OutreachState) {
   const people = patients
-    .map((patient) => ({ ...patient, recalls: patient.recalls.filter(({ type }) => !state.type || type === state.type) }))
-    .filter(({ recalls }) => recalls.length);
+    .map((patient) => {
+      const recalls = patient.recalls.filter(({ type }) => !state.type || type === state.type);
+      const missed = !state.type || state.type === MISSED ? patient.missed : undefined;
+      // An old missed visit is not chased. With a recall the patient is still contacted for that; without one they are left out, with the reason.
+      const tooOld = Boolean(missed && missed.daysAgo > MISSED_MAX_DAYS);
+      return {
+        ...patient, recalls, missed: tooOld && recalls.length ? undefined : missed,
+        leftOut: patient.leftOut ?? (tooOld && !recalls.length ? { why: `The missed visit is older than ${MISSED_MAX_DAYS} days` } : undefined),
+      };
+    })
+    .filter(({ recalls, missed }) => recalls.length || missed);
   const allowed = people.filter(({ leftOut }) => !leftOut);
   const contacted = allowed.filter(({ id }) => !state.off[id]);
   return {
@@ -49,11 +66,17 @@ export function batchOf(patients: OutreachPatient[], state: OutreachState) {
     allowed,
     contacted,
     leftOut: people.filter(({ leftOut }) => leftOut),
-    emailed: contacted.filter(({ noEmail }) => !noEmail),
-    called: contacted.filter(({ noEmail }) => noEmail),
+    emailed: contacted.filter((patient) => !callReason(patient)),
+    called: contacted.filter(callReason),
     recallCount: people.reduce((sum, { recalls }) => sum + recalls.length, 0),
+    missedCount: people.filter(({ missed }) => missed).length,
   };
 }
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** What the batch holds, as the button and the header say it: recalls, missed visits, or both. */
+export const batchSize = ({ recallCount, missedCount }: { recallCount: number; missedCount: number }) =>
+  [recallCount || !missedCount ? plural(recallCount, 'recall') : '', missedCount ? plural(missedCount, 'missed visit') : ''].filter(Boolean).join(' and ');
 
 const PRIVATE = /\b(colonoscop\w*|endoscop\w*|egd|polyps?|barrett\S*|ibd|crohn\S*|colitis|liver|elastograph\w*|biops\w*|cancer|tumou?r|surveillance|screening|procedure|bowel)\b/i;
 
@@ -64,7 +87,10 @@ export const privateWord = ({ subject, body }: Email) => PRIVATE.exec(`${subject
 export function emailLock({ emails }: Pick<OutreachState, 'emails'>): string {
   const both = Object.values(emails);
   if (both.some(({ subject, body }) => !subject.trim() || !body.trim())) return 'Both emails need a subject and a message.';
-  return both.some(privateWord) ? 'Take out the word that says what the visit is for.' : '';
+  if (both.some(privateWord)) return 'Take out the word that says what the visit is for.';
+  // The agent fills in the first name. Any other field would reach the patient as it stands.
+  const empty = both.flatMap(({ subject, body }) => emptyFields(`${subject} ${body}`.replaceAll(FIRST_NAME, '')));
+  return empty.length ? `Take out ${empty.join(', ')}: the agent can only fill in ${FIRST_NAME}. A message never goes out with an empty field.` : '';
 }
 
 const LOGGED: Record<CallResult, Omit<OutreachStage, 'from' | 'latest'>> = {

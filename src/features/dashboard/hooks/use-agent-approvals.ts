@@ -1,18 +1,19 @@
 import { VOICEMAILS, useVoicemail, voicemailStatus } from '../../communication/hooks/use-voicemail';
-import { AGENT_FAXES, agentStatus, useFaxAgent } from '../../referrals/hooks/use-fax-agent';
-import { COVERAGE_VISITS, coverageStatus, useCoverageRun } from '../../schedule/hooks/use-coverage-run';
+import { AGENT_FAXES, agentStatus, unseenFaxes, useFaxAgent } from '../../referrals/hooks/use-fax-agent';
+import { COVERAGE_VISITS, coverageStatus, unseenEstimates, useCoverageRun } from '../../schedule/hooks/use-coverage-run';
 import { ORDERS, useProcedureOrders } from '../../schedule/hooks/use-procedure-orders';
 import { CHECK_INS, statusOf, useSelfCheckIn } from '../../schedule/hooks/use-self-check-in';
 import { OUTREACH_PATIENTS, useRecallOutreach } from '../../tasks/hooks/use-recall-outreach';
 import { modeOf } from '../../settings/hooks/use-ai-agents';
 import type { MaterialSymbolName } from '../../../components/common';
 
-export interface AgentApproval { label: string; count: number; to: string; icon: MaterialSymbolName }
+export interface AgentApproval { label: string; count: number; to: string; icon: MaterialSymbolName; /** Done by the agent alone: nothing to approve, a person only has to look at it. */ look?: boolean }
 /** The agent of each line, as Settings > AI Agents names it. */
 type Line = AgentApproval & { agent: string };
 
 /**
- * What the agents have ready for a person to approve, one line per screen. A design on the dummy data: on the real API
+ * What the agents have ready for a person to approve, one line per screen, then what an agent did alone and nobody has
+ * looked at yet. A design on the dummy data: on the real API
  * every list is empty, so the card is not drawn.
  */
 export function useAgentApprovals(): Line[] {
@@ -30,5 +31,10 @@ export function useAgentApprovals(): Line[] {
     { agent: 'procedures', label: 'Procedure times to send', icon: 'event', to: '/schedule/procedures', count: ORDERS.filter((order) => orders.statusOf(order) === 'ready').length },
     { agent: 'check-in', label: 'New insurance cards', icon: 'how_to_reg', to: '/schedule/self-check-in', count: CHECK_INS.filter((visit) => statusOf(visit, checkIn.progressOf(visit)) === 'approve').length },
   ];
-  return lines.filter(({ agent, count }) => count > 0 && modeOf(agent) !== 'off');
+  // What was done alone still needs a person after its agent is set back to staff or turned off.
+  const unseen: Line[] = [
+    { agent: 'fax', label: 'Filed by the agent, not looked at', icon: 'visibility', to: '/referrals', count: unseenFaxes(fax), look: true },
+    { agent: 'insurance', label: 'Estimates sent by the agent, not looked at', icon: 'visibility', to: '/schedule/coverage', count: unseenEstimates(coverage), look: true },
+  ];
+  return [...lines.filter(({ agent }) => modeOf(agent) !== 'off'), ...unseen].filter(({ count }) => count > 0);
 }

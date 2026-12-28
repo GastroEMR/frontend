@@ -2,14 +2,16 @@ import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { DATE_FORMAT, formatDateTime } from '../../../lib/formatters';
 import type { AgentPill } from '../../referrals/components/referral-badges';
-import { bookedSlotOf, OPENINGS, PROCEDURES, REPLY_DAYS, SAMPLE_ORDERS, type ProcedureOrder, type Slot } from '../data/procedure-orders-data';
+import {
+  bookedSlotOf, CLEARANCE_DAYS, OPENINGS, PACKET, packetFor, PREP_STEPS, PROCEDURES, REPLY_DAYS, SAMPLE_ORDERS, type PacketItem, type ProcedureOrder, type ProcedureType, type Slot,
+} from '../data/procedure-orders-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
 export const ORDERS: ProcedureOrder[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_ORDERS : [];
 
 export const HAS_PROCEDURE_ORDERS = ORDERS.length > 0;
 
-export type OrderStatus = 'clearance' | 'person' | 'failed' | 'ready' | 'offered' | 'noreply' | 'prep' | 'booked';
+export type OrderStatus = 'clearance' | 'person' | 'failed' | 'ready' | 'offered' | 'noreply' | 'prep' | 'answer' | 'booked';
 
 /** Days after a booking before a nurse is asked to go through unread prep instructions. A sample: the clinic decides. */
 export const PREP_DAYS = 1;
@@ -22,6 +24,7 @@ export const ORDER_BADGE: Record<OrderStatus, Parameters<typeof AgentPill>[0]> =
   offered: { label: 'Waiting for patient', tone: 'neutral' },
   noreply: { label: 'No reply, call', tone: 'warning' },
   prep: { label: 'Prep not read', tone: 'warning' },
+  answer: { label: 'Answer for a clinician', tone: 'critical' },
   booked: { label: 'Booked', tone: 'success' },
 };
 
@@ -40,6 +43,16 @@ export interface OrderProgress {
   booked?: Slot;
   bookedAt?: string;
   prepRead?: boolean;
+  /** The packet: what the patient ticked or answered, by item id (`Read`, `Yes`, `No`). */
+  packet?: Record<string, string>;
+  /** When a clinician read the flagged answers. */
+  packetRead?: string;
+  /** The timed prep steps the patient ticked, by id. */
+  prepDone?: string[];
+  /** The follow-up visit the order asks for: the time the patient took with the procedure, or `call` when they will arrange it later. */
+  followUp?: string;
+  /** When the clearance from another doctor came in. */
+  clearanceAt?: string;
   /** Why a person has to take over. */
   stopped?: string;
 }
@@ -74,7 +87,38 @@ export const isCleared = (order: ProcedureOrder, progress: OrderProgress) => ({
   insurance: !order.insurance || Boolean(progress.insurance),
 });
 
+/** How far the patient is with the packet, and the answers a clinician has to read. */
+export function packetOf({ packet = {} }: Pick<OrderProgress, 'packet'>, items: PacketItem[] = PACKET) {
+  const done = items.filter(({ id }) => packet[id]).length;
+  return { done, total: items.length, complete: done === items.length, flagged: items.filter(({ id, flag }) => flag && packet[id] === flag) };
+}
+
+/** The prep steps with the moment each one is due, counted back from the visit. */
+export const prepStepsOf = (type: ProcedureType, start: string) => PREP_STEPS[type].map((step) => ({ ...step, at: dayjs(start).subtract(step.hoursBefore, 'hour').toISOString() }));
+
+const isWeekend = (date: ReturnType<typeof dayjs>) => [0, 6].includes(date.day());
+
+/** The follow-up visit offered with the procedure: 10:00 AM on the first working day that many days later. */
+export function followUpTime(start: string, days: number): string {
+  let date = dayjs(start).add(days, 'day');
+  while (isWeekend(date)) date = date.add(1, 'day');
+  return date.hour(10).minute(0).second(0).millisecond(0).toISOString();
+}
+
+/**
+ * An outside clearance for a booked order: due a few working days before the visit. Late means the due day has come
+ * and it is still open. Then staff get a task. The agent never moves or cancels the visit.
+ */
+export function clearanceOf(order: Pick<ProcedureOrder, 'clearance'>, progress: Pick<OrderProgress, 'booked' | 'clearanceAt'>, now = dayjs()) {
+  if (!order.clearance || !progress.booked) return undefined;
+  let due = dayjs(progress.booked.start).startOf('day');
+  for (let left = CLEARANCE_DAYS; left > 0;) { due = due.subtract(1, 'day'); if (!isWeekend(due)) left -= 1; }
+  return { from: order.clearance.from, due: due.toISOString(), received: progress.clearanceAt, late: !progress.clearanceAt && !now.isBefore(due) };
+}
+
 export function orderStatus(order: ProcedureOrder, progress: OrderProgress, times: Slot[]): OrderStatus {
+  // A flagged answer comes first: the agent never answers it, and the visit may depend on it.
+  if (progress.booked && packetOf(progress, packetFor(order.type)).flagged.length && !progress.packetRead) return 'answer';
   if (progress.booked) return !progress.prepRead && dayjs().diff(progress.bookedAt, 'day') >= PREP_DAYS ? 'prep' : 'booked';
   if (progress.stopped) return 'person';
   const { medical, insurance } = isCleared(order, progress);

@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
-import { CustomButton, CustomLabel } from '../../../components/common';
+import { CustomButton, CustomInput, CustomLabel } from '../../../components/common';
 import { RHFDatePicker } from '../../../components/common/rhf-wrappers';
 import dayjs from '../../../lib/dayjs';
 import { requiredDob } from '../../../lib/field-schemas';
@@ -15,8 +15,8 @@ import { useSchedulingAppointmentsCreate } from '../../../sdk/scheduling-appoint
 import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
-import { CLINIC_PHONE, PAPERWORK, PREP, PROCEDURES, type Slot } from '../data/procedure-orders-data';
-import { ORDERS, useProcedureOrders } from '../hooks/use-procedure-orders';
+import { CLINIC_PHONE, packetFor, PAPERWORK, PREP, PROCEDURES, type Slot } from '../data/procedure-orders-data';
+import { followUpTime, ORDERS, packetOf, prepStepsOf, useProcedureOrders } from '../hooks/use-procedure-orders';
 
 const dobSchema = z.object({ dob: requiredDob() });
 type DobValues = z.infer<typeof dobSchema>;
@@ -41,6 +41,17 @@ function Head({ title, children }: { title: string; children?: ReactNode }) {
   );
 }
 
+/** A packet item answered in the patient's own words. A nurse reads it; the agent does not judge it. */
+function OwnWords({ id, saved, onSave }: { id: string; saved?: string; onSave: (text: string) => void }) {
+  const [text, setText] = useState(saved ?? '');
+  return (
+    <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+      <Box sx={{ flex: 1 }}><CustomInput name={`packet-${id}`} placeholder="Type your answer" ariaLabel="Your answer" value={text} bgWhite onChange={(event) => setText(event.target.value)} /></Box>
+      <CustomButton size="md" variant={saved && saved === text.trim() ? 'primary' : 'outline'} disabled={!text.trim()} onClick={() => onSave(text.trim())}>{saved && saved === text.trim() ? 'Saved ✓' : 'Save'}</CustomButton>
+    </Box>
+  );
+}
+
 /**
  * The page a patient's private link opens: pick one of the times staff approved, then read the prep. A design on the
  * dummy data only: the route does not exist on the real API.
@@ -51,7 +62,9 @@ export default function PickATimePage() {
   const run = useProcedureOrders();
   const create = useSchedulingAppointmentsCreate();
   const queryClient = useQueryClient();
-  const [known, setKnown] = useState(false);
+  // Opened on the office tablet by staff, with the patient in front of them: who it is, is already known.
+  const office = params.get('at') === 'office';
+  const [known, setKnown] = useState(office);
   const [wrong, setWrong] = useState(false);
   const [picked, setPicked] = useState<Slot>();
   const [justGone, setJustGone] = useState(false);
@@ -62,6 +75,9 @@ export default function PickATimePage() {
   const progress = order && run.progressOf(order);
   const times = order ? run.timesOf(order) : [];
   const booked = progress?.booked;
+  const items = order ? packetFor(order.type) : [];
+  const packet = packetOf(progress ?? {}, items);
+  const followUp = order?.followUp && booked ? followUpTime(booked.start, order.followUp.days) : undefined;
   const asked = Boolean(progress?.stopped && progress.offered);
   const live = Boolean(progress?.offered && !progress.stopped);
   const phone = <Box component="a" href={`tel:${CLINIC_PHONE.replace(/\D/g, '')}`} sx={{ fontWeight: 700, whiteSpace: 'nowrap', color: palette.primary.main }}>{CLINIC_PHONE}</Box>;
@@ -110,9 +126,71 @@ export default function PickATimePage() {
           <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Forms and consent</Typography>
           <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: 15, lineHeight: 1.6 }}>{PAPERWORK.map((line) => <li key={line}>{line}</li>)}</Box>
         </Box>
-        {progress?.prepRead
-          ? <Typography role="status" sx={{ fontSize: 15, fontWeight: 600, color: palette.positive['70'] }}>Thank you. We will remind you 3 days, 1 day and 12 hours before.</Typography>
-          : <CustomButton onClick={() => run.record(order, { prepRead: true }, 'The patient read the prep instructions')}>I have read this</CustomButton>}
+        <Box sx={{ display: 'grid', gap: 1.5, p: 2, borderRadius: '10px', border: `1px solid ${palette.neutral['10']}` }}>
+          <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Please go through each line ({packet.done} of {packet.total})</Typography>
+          {items.map((item) => {
+            const answer = progress?.packet?.[item.id];
+            const set = (value: string) => {
+              const next = { ...progress?.packet, [item.id]: value };
+              const complete = items.every(({ id }) => next[id]);
+              run.record(order, { packet: next, prepRead: complete || progress?.prepRead }, item.kind === 'question' ? `The patient answered ${value} to "${item.text}"${value === item.flag ? '. The agent asked a clinician to read it' : ''}` : item.kind === 'words' ? `The patient wrote in their own words: "${value}"` : `The patient ticked "${item.text}"`);
+            };
+            if (item.kind === 'words') {
+              return (
+                <Box key={item.id} sx={{ display: 'grid', gap: 0.75 }}>
+                  <Typography sx={{ fontSize: 15, color: palette.text.primary }}>{item.text}</Typography>
+                  <OwnWords id={item.id} saved={answer} onSave={set} />
+                </Box>
+              );
+            }
+            return (
+              <Box key={item.id} sx={{ display: 'grid', gap: 0.75 }}>
+                <Typography sx={{ fontSize: 15, color: palette.text.primary }}>{item.text}</Typography>
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  {(item.kind === 'question' ? ['Yes', 'No'] : ['Read']).map((value) => (
+                    <CustomButton key={value} size="md" variant={answer === value ? 'primary' : 'outline'} aria-pressed={answer === value} onClick={() => set(value)}>{value === 'Read' ? (answer ? 'I understand ✓' : 'I understand') : value}</CustomButton>
+                  ))}
+                </Box>
+              </Box>
+            );
+          })}
+          <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>Sample wording. The clinic supplies the final text.</Typography>
+        </Box>
+        {packet.flagged.length ? <Typography role="status" sx={alertSx}>Thank you for telling us. A nurse or your doctor will call you about this before your visit. Do not change any medicine until then.</Typography> : null}
+        {packet.complete ? <Typography role="status" sx={{ fontSize: 15, fontWeight: 600, color: palette.positive['70'] }}>Thank you. We will remind you 3 days, 1 day and 12 hours before.</Typography> : null}
+        <Box sx={{ display: 'grid', gap: 1.25, p: 2, borderRadius: '10px', border: `1px solid ${palette.neutral['10']}` }}>
+          <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Your preparation, step by step ({progress?.prepDone?.length ?? 0} of {prepStepsOf(order.type, booked.start).length})</Typography>
+          {prepStepsOf(order.type, booked.start).map((prepStep) => {
+            const ticked = progress?.prepDone?.includes(prepStep.id);
+            return (
+              <Box key={prepStep.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography sx={{ fontSize: 13, fontWeight: 600, color: palette.text.secondary }}>{dayjs(prepStep.at).format(`ddd, ${DATE_FORMAT}, ${TIME_FORMAT}`)}</Typography>
+                  <Typography sx={{ fontSize: 15, color: palette.text.primary }}>{prepStep.text}</Typography>
+                </Box>
+                <CustomButton size="md" variant={ticked ? 'primary' : 'outline'} aria-pressed={Boolean(ticked)} disabled={ticked} onClick={() => run.record(order, { prepDone: [...(progress?.prepDone ?? []), prepStep.id] }, `The patient ticked the prep step "${prepStep.text}"`)}>{ticked ? 'Done ✓' : 'Done'}</CustomButton>
+              </Box>
+            );
+          })}
+          <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>Open this link again to tick each step when you do it. Sample steps and times. The clinic supplies the final ones.</Typography>
+        </Box>
+        {order.followUp && followUp ? (
+          <Box sx={{ display: 'grid', gap: 1, p: 2, borderRadius: '10px', border: `1px solid ${palette.neutral['10']}` }}>
+            <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Your {order.followUp.type.toLowerCase()} afterwards</Typography>
+            {progress?.followUp === 'call' ? <Typography sx={textSx}>You will arrange it later. We will call you after the procedure, or call {phone}.</Typography> : progress?.followUp ? (
+              <Typography role="status" sx={{ fontSize: 15, fontWeight: 600, color: palette.positive['70'] }}>Booked: {dayjs(progress.followUp).format(`dddd, ${DATE_FORMAT}, ${TIME_FORMAT}`)}, {order.followUp.place}.</Typography>
+            ) : (
+              <>
+                <Typography sx={textSx}>{order.provider} wants to see you {order.followUp.days} days after the procedure, to go through the results. We can book it now:</Typography>
+                <Typography sx={{ fontSize: 16, fontWeight: 700, color: palette.text.primary }}>{dayjs(followUp).format(`dddd, ${DATE_FORMAT}, ${TIME_FORMAT}`)}, {order.followUp.place}</Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  <CustomButton size="md" onClick={() => run.record(order, { followUp }, `The patient took the ${order.followUp!.type.toLowerCase()} offered with the procedure. The agent booked it`)}>Book this visit too</CustomButton>
+                  <CustomButton size="md" variant="outline" onClick={() => run.record(order, { followUp: 'call' }, `The patient will arrange the ${order.followUp!.type.toLowerCase()} later. The agent opened a task for the front desk`)}>I will arrange it later</CustomButton>
+                </Box>
+              </>
+            )}
+          </Box>
+        ) : null}
         <Typography sx={textSx}>Need to change it? Call {phone}.</Typography>
       </>
     );
@@ -121,7 +199,7 @@ export default function PickATimePage() {
   } else {
     body = (
       <>
-        <Head title={`Hello, ${order.name.split(' ')[0]}`}>Pick a time for your {PROCEDURES[order.type].plain} with {order.provider}.{new Set(times.map(({ place }) => place)).size > 1 ? ' The times are at two places, so please check where each one is.' : ''}</Head>
+        <Head title={`Hello, ${order.name.split(' ')[0]}`}>{office ? 'You are picking at the clinic, so no link was sent to your phone. ' : ''}Pick a time for your {PROCEDURES[order.type].plain} with {order.provider}.{new Set(times.map(({ place }) => place)).size > 1 ? ' The times are at two places, so please check where each one is.' : ''}</Head>
         {justGone ? <Typography role="alert" sx={alertSx}>Sorry, that time has just gone. {times.length ? 'These are still free.' : 'No other time is left, so we will call you.'}</Typography> : null}
         {times.map((slot) => (
           <Box key={slot.id} component="button" type="button" sx={timeSx} onClick={() => { setJustGone(false); setPicked(slot); }}>

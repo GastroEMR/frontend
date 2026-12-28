@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_SCREENINGS } from '../data/screening-data';
-import { HAS_SCREENING, leadSource, mergeScreening, needsReferralCheck, phoneKey, resultOf, screeningFor } from './use-screening';
+import { SAMPLE_AGENT_FAXES } from '../../referrals/data/fax-agent-data';
+import { OFFICES, officeFor, openTimes, SAMPLE_SCREENINGS, VISIT_TYPES } from '../data/screening-data';
+import { HAS_SCREENING, leadSource, matchDecision, mergeScreening, offersTimes, needsReferralCheck, phoneKey, referralFaxFor, requestFor, requestsFrom, resultOf, samePerson, screeningFor } from './use-screening';
+
+describe('a possible match between a request and a fax', () => {
+  it('stays open until a person says it is the same patient or another one', () => {
+    expect(matchDecision('sure', {})).toBe('same');
+    expect(matchDecision('possible', {})).toBe('open');
+    expect(matchDecision('possible', { same: '2026-01-05T10:00:00Z' })).toBe('same');
+    expect(matchDecision('sure', { other: '2026-01-05T10:00:00Z' })).toBe('other');
+  });
+});
 
 describe('referral screening design', () => {
   it('is not there without the dummy data', () => {
@@ -19,6 +29,23 @@ describe('referral screening design', () => {
     expect(resultOf({ answers: { emergency: false }, wants: 'Mornings' })).toBe('incomplete');
     expect(resultOf({ answers: { emergency: false, signs: [] }, wants: 'Mornings' })).toBe('routine');
     expect(resultOf({ answers: { emergency: false, signs: ['Blood in the stool'] }, wants: 'Mornings' })).toBe('prompt');
+  });
+
+  it('lets a patient pick a time for an office visit only, and never after a warning answer', () => {
+    const clear = { emergency: false, signs: [] };
+    expect(VISIT_TYPES.filter(({ label }) => offersTimes({ visit: label, answers: clear })).map(({ label }) => label)).toEqual(['New patient visit', 'Follow-up visit']);
+    expect(offersTimes({ visit: 'Colonoscopy screening', answers: clear })).toBe(false);
+    expect(offersTimes({ visit: 'New patient visit', answers: { emergency: false, signs: ['Blood in the stool'] } })).toBe(false);
+    expect(offersTimes({ visit: 'New patient visit', answers: { emergency: true } })).toBe(false);
+    expect(offersTimes({ visit: 'New patient visit', answers: {} })).toBe(false);
+    // Three times on working days, all in the future.
+    const times = openTimes();
+    expect(times).toHaveLength(3);
+    times.forEach((time) => expect([0, 6]).not.toContain(new Date(time).getDay()));
+    // A sample lead shows a picked time, and it is a routine office visit.
+    const picked = SAMPLE_SCREENINGS.filter((row) => row.picked);
+    expect(picked.length).toBeGreaterThan(0);
+    picked.forEach((row) => { expect(offersTimes(row)).toBe(true); expect(resultOf(row)).toBe('routine'); });
   });
 
   it('asks staff to check the referral for an HMO plan only', () => {
@@ -47,5 +74,43 @@ describe('referral screening design', () => {
     expect(mergeScreening(urgent, again)).toMatchObject({ answers: { emergency: true }, sentTwice: true });
     expect(mergeScreening(urgent, { ...urgent, wants: 'Mornings' }).sentTwice).toBeUndefined();
     expect(mergeScreening(undefined, again)).toBe(again);
+  });
+
+  it('joins a request and a referral fax only on a last name with a birth date or a phone', () => {
+    const request = { first: 'Nina', last: 'Sorensen', dob: '1976-02-08', phone: '(555) 555-0843' };
+    const onFax = { firstName: 'Nina', lastName: 'SORENSEN', dob: '1976-02-08', phone: '555-555-0843' };
+    expect(samePerson(request, onFax)).toBe('sure');
+    expect(samePerson(request, { ...onFax, firstName: 'N.' })).toBe('sure');
+    expect(samePerson(request, { ...onFax, firstName: 'Nadia', phone: '' })).toBeUndefined();
+    // No birth date to compare, or two that differ: the phone alone makes it possible, never sure.
+    expect(samePerson({ ...request, dob: '' }, onFax)).toBe('possible');
+    expect(samePerson(request, { ...onFax, dob: '1980-01-01' })).toBe('possible');
+    expect(samePerson({ ...request, dob: '' }, { ...onFax, phone: '' })).toBeUndefined();
+    expect(samePerson({ ...request, last: 'Sorenson' }, onFax)).toBeUndefined();
+  });
+
+  it('finds the referral fax for a request, and the request for a patient on a fax', () => {
+    const nina = SAMPLE_SCREENINGS.find(({ first }) => first === 'Nina')!;
+    const found = referralFaxFor(nina, SAMPLE_AGENT_FAXES);
+    expect(found).toMatchObject({ fax: { id: 'AGENT-NEW' }, match: 'sure' });
+    expect(requestFor(found!.fax.patients[0].extracted, SAMPLE_SCREENINGS)).toMatchObject({ screening: nina, match: 'sure' });
+    expect(referralFaxFor(SAMPLE_SCREENINGS[0], SAMPLE_AGENT_FAXES)).toBeUndefined();
+    // The fax has no birth date, so the same last name and phone are only a possible match: staff decide.
+    const thomas = SAMPLE_SCREENINGS.find(({ first }) => first === 'Thomas')!;
+    expect(referralFaxFor(thomas, SAMPLE_AGENT_FAXES)).toMatchObject({ fax: { id: 'AGENT-NO-DOB' }, match: 'possible' });
+    // Without the dummy data there is nothing to look in.
+    expect(referralFaxFor(nina)).toBeUndefined();
+  });
+
+  it('knows which office a card or link belongs to, and counts the requests of each', () => {
+    expect(officeFor('harbor').name).toBe('Harborview Internal Medicine');
+    // An old card with no code, and the old link address, still land on their office.
+    expect(officeFor(null).code).toBe('lakeside');
+    expect(officeFor(null, 'link')).toMatchObject({ code: 'northgate', source: 'Referral link' });
+    expect(officeFor('unknown').code).toBe('lakeside');
+    // Every sample request names an office that has a card or a link.
+    SAMPLE_SCREENINGS.forEach(({ office }) => expect(OFFICES.map(({ name }) => name)).toContain(office));
+    expect(requestsFrom('Lakeside Family Medicine', SAMPLE_SCREENINGS)).toBeGreaterThan(0);
+    expect(requestsFrom('Harborview Internal Medicine', SAMPLE_SCREENINGS)).toBe(0);
   });
 });

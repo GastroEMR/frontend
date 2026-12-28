@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, IconButton, Typography, type SxProps, type Theme } from '@mui/material';
 import { CustomButton, MaterialSymbol, PillTabs } from '../../../components/common';
 import dayjs from '../../../lib/dayjs';
-import { TIME_FORMAT } from '../../../lib/formatters';
+import { formatDateTime, TIME_FORMAT } from '../../../lib/formatters';
 import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
@@ -14,6 +14,7 @@ import { noteSx } from '../../schedule/components/coverage-run-styles';
 import type { NoteInsert } from '../constants/visit-note-templates';
 import type { ScribeLine, ScribeSentence, ScribeVisit } from '../data/scribe-data';
 import { draftOf, heardOnly, linesToCopy, type ScribeRun } from '../hooks/use-scribe';
+import { filedFor } from '../../referrals/hooks/use-fax-agent';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 
 const WHO: Record<ScribeLine['who'], string> = { clinician: 'You', patient: 'Patient', gap: 'Not clear' };
@@ -92,6 +93,19 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
   const said = visit.lines.slice(0, heard);
   const sections = draftOf(visit, heard);
   const toDo = heardOnly(visit.toDo, heard);
+  // What the fax agent put in this chart, so the clinician reads the referral before the patient talks.
+  const filed = filedFor(visit.mrn);
+  const filedBox = (
+    <Box sx={effectsSx}>
+      <Typography component="h4" sx={headingSx}>Filed to this chart by the fax agent</Typography>
+      {filed.length ? (
+        <Box component="ul" sx={{ m: 0, pl: 2.25, display: 'grid', gap: 0.5, fontSize: 14, color: palette.neutral['80'] }}>
+          {filed.map((row) => <li key={row.id}>{row.type} from {row.from}, received {formatDateTime(row.received)}. Approved by {row.by}.</li>)}
+        </Box>
+      ) : <Typography sx={textSx}>Nothing. No fax is filed to this chart.</Typography>}
+      <Typography sx={quietSx}>Read them in the chart&apos;s Documents. The scribe does not read them into the draft.</Typography>
+    </Box>
+  );
   const consent = `Consent recorded by you at ${dayjs(run.consentAt).format(TIME_FORMAT)}.`;
   const copiedTitles = visit.sections.filter(({ field }) => copied.includes(field)).map(({ title }) => title);
   const allCopied = sections.length > 0 && sections.every(({ field }) => copied.includes(field));
@@ -123,6 +137,7 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
           <Box sx={agentScrollSx}>
             {phase === 'consent' ? (
               <>
+                {filedBox}
                 <div>
                   <Typography component="h3" sx={titleSx}>Ask the patient first</Typography>
                   <Typography sx={textSx}>Nothing is recorded until {visit.patient} agrees.</Typography>
@@ -184,6 +199,7 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
               <Typography component="h3" sx={titleSx}>{allCopied ? 'The draft is in the note' : 'Read it, then copy what you accept'}</Typography>
               <Typography sx={textSx}>{allCopied ? 'Edit it there like anything you typed. Only you can sign it.' : 'Nothing is in the note yet. Click a sentence to see what was said.'}</Typography>
             </div>
+            {filedBox}
             <Box><PillTabs value={view} options={[{ value: 'draft', label: 'Draft' }, { value: 'said', label: 'Conversation' }]} onChange={setView} ariaLabel="Scribe views" /></Box>
             {view === 'said' ? <Lines lines={said} /> : (
               <>

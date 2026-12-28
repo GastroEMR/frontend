@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import {
-  CustomButton, CustomDialog, CustomInput, CustomLabel, DataTable, MaterialSymbol, type DataTableColumn,
+  CustomButton, CustomDialog, CustomInput, CustomLabel, CustomSelect, DataTable, MaterialSymbol, type DataTableColumn,
 } from '../../../components/common';
 import { DATE_FORMAT, formatDateTime } from '../../../lib/formatters';
+import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
@@ -12,11 +13,12 @@ import {
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CHECKED_ON, clockOf, COVERAGE_DAY, type CoverageVisit } from '../data/coverage-run-data';
 import {
-  amountOf, benefitsOf, cashOf, coverageLock, coverageStatus, deskLineOf, factsOf, FIGURES, lastCheck, money, sharesOf, type CoverageRun,
+  amountOf, benefitsOf, cashOf, coverageLock, coverageStatus, deskLineOf, factsOf, FIGURES, lastCheck, money, sharesOf, wrongLock, type CoverageRun,
 } from '../hooks/use-coverage-run';
-import { COVERAGE_BADGE } from '../constants/coverage-run';
+import { COVERAGE_BADGE, WRONG_REASONS } from '../constants/coverage-run';
 import { amountRowSx, amountSx, deskSx, factsSx, noteSx, visitBodySx, visitCardSx, visitHeadSx } from './coverage-run-styles';
 import PatientEstimate from './patient-estimate';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 
 const ESTIMATE_DAY = COVERAGE_DAY.format(DATE_FORMAT);
 
@@ -178,6 +180,41 @@ function Draft({ visit, run, onSend }: { visit: CoverageVisit; run: CoverageRun;
 }
 
 /** After approval: what went out, who approved it, and the line for the front desk. */
+/** A sent estimate that turned out wrong: staff record the right amount and why. It stays sent; the biller reads the list. */
+function WrongReport({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState<string>(WRONG_REASONS[0]);
+  const [tried, setTried] = useState(false);
+  const report = run.state.wrong[visit.id];
+  const lock = wrongLock(amount);
+  if (report) {
+    return <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>Reported as wrong on {formatDateTime(report.at)}</strong>It should have been {money(Number(report.amount))}. {report.reason}. The biller sees this under Settings &gt; Estimate Rules.</div></Box>;
+  }
+  if (!open) return <div><CustomButton variant="outline" sx={buttonMd} onClick={() => setOpen(true)}>This estimate was wrong</CustomButton></div>;
+  return (
+    <Box sx={boxSx}>
+      <Typography component="h4" sx={headingSx}>This estimate was wrong</Typography>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px minmax(0, 1fr)' }, gap: '12px' }}>
+        <Box>
+          <CustomLabel label="It should have been ($)" />
+          <CustomInput name={`wrong-amount-${visit.id}`} placeholder="Amount" value={amount} bgWhite hasError={tried && Boolean(lock)} onChange={(event) => setAmount(event.target.value)} />
+        </Box>
+        <Box>
+          <CustomLabel label="Why" />
+          <CustomSelect name={`wrong-reason-${visit.id}`} placeholder="Select" ariaLabel="Why the estimate was wrong" value={reason} items={WRONG_REASONS.map((item) => ({ value: item, label: item }))} enableDeselect={false} searchable={false} onChange={(event) => setReason(event.target.value as string)} />
+        </Box>
+      </Box>
+      {tried && lock ? <Typography role="alert" sx={{ fontSize: 13, color: palette.negative['70'] }}>{lock}</Typography> : null}
+      <Box sx={{ display: 'flex', gap: '10px' }}>
+        <CustomButton sx={buttonMd} onClick={() => { setTried(true); if (!lock) run.reportWrong(visit, amount, reason); }}>Save report</CustomButton>
+        <CustomButton variant="outline" sx={buttonMd} onClick={() => setOpen(false)}>Cancel</CustomButton>
+      </Box>
+      <Typography sx={quietSx}>Nothing is sent to the patient. The estimate stays as it went out; withdraw it separately if needed.</Typography>
+    </Box>
+  );
+}
+
 function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
   const [preview, setPreview] = useState(false);
   const amount = amountOf(visit, run.state);
@@ -202,6 +239,7 @@ function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
           </li>
         ))}
       </Box>
+      {run.state.alone[visit.id] ? <AgentLookedAt at={run.state.looked[visit.id]} undo="Withdraw estimate" onLook={() => run.look(visit)} /> : null}
       <Box sx={deskSx}>
         <Typography component="h4" sx={headingSx}>For the front desk</Typography>
         {deskLineOf(visit, run.state)}
@@ -226,6 +264,7 @@ function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
           <Typography sx={quietSx}>Withdrawing marks the estimate as withdrawn in the portal. The email that went out cannot be taken back.</Typography>
         )}
       </Box>
+      <WrongReport visit={visit} run={run} />
       <CustomDialog title="What the patient sees" open={preview} onClose={() => setPreview(false)} closeOnEscape width={440}>
         <PatientEstimate visit={visit} state={run.state} />
       </CustomDialog>
@@ -316,7 +355,7 @@ export default function CoverageVisitDetail({
                 />
               </Box>
             ) : null}
-            {status === 'sent' && !working ? <Sent visit={visit} run={run} /> : null}
+            {(status === 'sent' || status === 'alone') && !working ? <Sent visit={visit} run={run} /> : null}
             {status === 'withdrawn' ? (
               <Box sx={agentScrollSx}>
                 <Typography component="h4" sx={titleSx}>You withdrew this estimate</Typography>

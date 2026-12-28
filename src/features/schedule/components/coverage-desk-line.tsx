@@ -28,7 +28,7 @@ export default function CoverageDeskLine({ appointment, onLeave }: { appointment
         <TonePill tone="neutral" label="Simulated" />
       </Box>
       <span>{deskLineOf(visit, state)}</span>
-      {status === 'sent' ? <Typography sx={quietSx}>This is for the whole visit. "Due today" under Payment is the copay only.</Typography> : null}
+      {status === 'sent' || status === 'alone' ? <Typography sx={quietSx}>This is for the whole visit. "Due today" under Payment is the copay only.</Typography> : null}
       <PermissionGate permission="schedule.run_eligibility_check">
         <Box component={Link} to={`/schedule/coverage?visit=${visit.id}`} onClick={onLeave} sx={{ justifySelf: 'start', fontWeight: 600, color: palette.primary['80'] }}>
           Open in Coverage run

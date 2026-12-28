@@ -2,7 +2,9 @@ import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { VOICEMAILS } from '../../communication/hooks/use-voicemail';
 import type { AgentPill } from '../../referrals/components/referral-badges';
-import { SAMPLE_SCREENINGS, type Screening } from '../data/screening-data';
+import type { AgentFax } from '../../referrals/data/fax-agent-data';
+import { AGENT_FAXES } from '../../referrals/hooks/use-fax-agent';
+import { SAMPLE_SCREENINGS, SELF_BOOK, type Screening } from '../data/screening-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
 export const HAS_SCREENING = import.meta.env.VITE_USE_DUMMY_DATA === 'true';
@@ -23,6 +25,13 @@ export function resultOf({ answers: { emergency, signs }, wants }: Pick<Screenin
   if (!wants || signs === undefined) return 'incomplete';
   return signs.length ? 'prompt' : 'routine';
 }
+
+/**
+ * Whether the request page offers open times to pick from. Only for an office visit, and only when every warning
+ * question was answered with no: an emergency or a sign that needs a prompt look always goes to a person first.
+ */
+export const offersTimes = ({ visit, answers: { emergency, signs } }: Pick<Screening, 'visit' | 'answers'>) =>
+  SELF_BOOK.includes(visit) && emergency === false && signs?.length === 0;
 
 /** The same phone sending the form again stays one lead, and never talks an emergency answer down. */
 export function mergeScreening(before: Screening | undefined, next: Screening): Screening {
@@ -46,10 +55,25 @@ interface ScreeningState {
   referral: Record<string, string | undefined>;
   /** Staff called someone who left the page half way. */
   reached: Record<string, string | undefined>;
+  /** Staff looked at a possible match between a request and a referral fax: it is the same patient, or it is not. */
+  same: Record<string, string | undefined>;
+  other: Record<string, string | undefined>;
 }
 
 // Kept while the app is open, so a request sent from the patient page is in Leads afterwards. A refresh starts over.
-let kept: ScreeningState = { added: {}, opened: {}, called: {}, confirmed: {}, reviewed: {}, referral: {}, reached: {} };
+let kept: ScreeningState = { added: {}, opened: {}, called: {}, confirmed: {}, reviewed: {}, referral: {}, reached: {}, same: {}, other: {} };
+
+/**
+ * What staff decided about the match between a request and a referral fax. `sure` matches need no decision. A
+ * `possible` one stays open until a person says it is the same patient or another one: the agent never joins two
+ * records itself.
+ */
+export function matchDecision(match: 'sure' | 'possible', decided: { same?: string; other?: string }): 'same' | 'other' | 'open' {
+  if (decided.other) return 'other';
+  return match === 'sure' || decided.same ? 'same' : 'open';
+}
+/** The same, for a request by its phone, as the fax screen needs it. */
+export const matchOf = (match: 'sure' | 'possible', phone: string) => matchDecision(match, { same: kept.same[phoneKey(phone)], other: kept.other[phoneKey(phone)] });
 
 export const phoneKey = (phone: string | null | undefined) => (phone ?? '').replace(/\D/g, '').slice(-10);
 
@@ -70,6 +94,44 @@ export function screeningBadge(phone: string | null | undefined) {
   if (result === 'incomplete' && kept.reached[key]) return { label: 'Called to finish', tone: 'neutral' as const };
   return SCREENING_BADGE[result];
 }
+
+const sameWord = (a = '', b = '') => a.trim().toLowerCase() === b.trim().toLowerCase();
+type Person = Pick<Screening, 'first' | 'last' | 'dob' | 'phone'>;
+
+/**
+ * Whether a request and a patient read from a fax (the OCR's own keys) are one person. `sure`: the last name and
+ * birth date are the same, and the first name or the phone too. `possible`: the last name and phone are the same, with
+ * no birth date to compare or two that differ. Either way a person decides: the agent never joins two records itself.
+ */
+export function samePerson({ first, last, dob, phone }: Person, onFax: Record<string, string>): 'sure' | 'possible' | undefined {
+  if (!sameWord(last, onFax.lastName)) return undefined;
+  const samePhone = Boolean(onFax.phone) && phoneKey(phone) === phoneKey(onFax.phone);
+  if (dob && dob === onFax.dob && (sameWord(first, onFax.firstName) || samePhone)) return 'sure';
+  return samePhone ? 'possible' : undefined;
+}
+
+/** The referral fax that names the person on a request: the office faxes the chart note and hands the same patient the card. */
+export function referralFaxFor(person: Person, faxes: AgentFax[] = AGENT_FAXES) {
+  for (const fax of faxes.filter(({ type }) => type === 'New patient referral')) {
+    for (const onFax of [...fax.patients.map(({ extracted }) => extracted), ...(fax.extracted ? [fax.extracted] : [])]) {
+      const match = samePerson(person, onFax);
+      if (match) return { fax, match };
+    }
+  }
+  return undefined;
+}
+
+/** The request the patient on a referral fax sent themselves, from the card or the link. */
+export function requestFor(onFax: Record<string, string>, screenings: Screening[] = [...Object.values(kept.added), ...SCREENINGS]) {
+  for (const screening of screenings) {
+    const match = samePerson(screening, onFax);
+    if (match) return { screening, match };
+  }
+  return undefined;
+}
+
+/** How many requests came from one office's card or link: none for weeks means the cards are not handed out. */
+export const requestsFrom = (office: string, screenings: Screening[] = [...Object.values(kept.added), ...SCREENINGS]) => screenings.filter((row) => row.office === office).length;
 
 /** Where a lead came from. The API has no source yet, so anything the agents did not make is the website's. */
 export function leadSource(phone: string | null | undefined): string {

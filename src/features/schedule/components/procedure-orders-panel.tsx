@@ -18,8 +18,8 @@ const VIEWS: { value: View; label: string; has?: OrderStatus[] }[] = [
   { value: 'clearance', label: 'Needs clearance', has: ['clearance'] },
   { value: 'ready', label: 'Ready to offer', has: ['ready'] },
   { value: 'offered', label: 'Waiting', has: ['offered'] },
-  { value: 'call', label: 'Needs a person', has: ['person', 'failed', 'noreply', 'prep'] },
-  { value: 'booked', label: 'Booked', has: ['booked', 'prep'] },
+  { value: 'call', label: 'Needs a person', has: ['person', 'failed', 'noreply', 'prep', 'answer'] },
+  { value: 'booked', label: 'Booked', has: ['booked', 'prep', 'answer'] },
 ];
 
 /** The open order, in the URL so Back returns to the list. */

@@ -20,6 +20,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'person', label: 'Needs a person' },
   { value: 'waiting', label: 'Waiting for payer' },
   { value: 'sent', label: 'Sent' },
+  { value: 'alone', label: 'Sent by agent' },
 ];
 
 /** The open visit, in the URL so Back returns to the list. */

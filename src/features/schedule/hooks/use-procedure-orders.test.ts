@@ -3,8 +3,8 @@ import { PATIENTS } from '../../../dummy-data/data/people';
 import { appointmentRows, schedule } from '../../../dummy-data/data/schedule';
 import { register, type Row } from '../../../dummy-data/server';
 import dayjs from '../../../lib/dayjs';
-import { bookedSlotOf, OPENINGS, PROCEDURES, SAMPLE_ORDERS } from '../data/procedure-orders-data';
-import { authOf, HAS_PROCEDURE_ORDERS, orderStatus, proposeTimes } from './use-procedure-orders';
+import { bookedSlotOf, OPENINGS, PACKET, packetFor, PREP_STEPS, PROCEDURES, SAMPLE_ORDERS } from '../data/procedure-orders-data';
+import { authOf, clearanceOf, followUpTime, HAS_PROCEDURE_ORDERS, orderStatus, packetOf, prepStepsOf, proposeTimes } from './use-procedure-orders';
 
 const order = (id: string) => SAMPLE_ORDERS.find((row) => row.id === id)!;
 const statusOf = (id: string, progress = {}) => orderStatus(order(id), progress, proposeTimes(order(id), []));
@@ -79,5 +79,49 @@ describe('procedure scheduling design', () => {
     expect(status('lucille', { booked: slot, bookedAt: dayjs().toISOString() })).toBe('booked');
     expect(status('lucille', { booked: slot, bookedAt: dayjs().subtract(2, 'day').toISOString() })).toBe('prep');
     expect(status('lucille', { booked: slot, bookedAt: dayjs().subtract(2, 'day').toISOString(), prepRead: true })).toBe('booked');
+  });
+
+  it('asks each kind of procedure its own packet, with one answer in the patient’s own words', () => {
+    const [colonoscopy, egd] = [packetFor('Colonoscopy'), packetFor('EGD')].map((items) => items.map(({ id }) => id));
+    expect(colonoscopy).toContain('drink');
+    expect(colonoscopy).not.toContain('fast');
+    expect(egd).toContain('fast');
+    expect(egd).not.toContain('drink');
+    expect(packetFor('EGD').filter(({ kind }) => kind === 'words')).toHaveLength(1);
+    expect(packetOf({ packet: { words: 'Only clear liquids' } }, packetFor('EGD'))).toMatchObject({ done: 1, total: egd.length });
+  });
+
+  it('times each prep step back from the visit, and offers the follow-up on a working day', () => {
+    const steps = prepStepsOf('Colonoscopy', '2027-01-12T13:00:00.000Z');
+    expect(steps).toHaveLength(PREP_STEPS.Colonoscopy.length);
+    expect(dayjs('2027-01-12T13:00:00.000Z').diff(steps.find(({ id }) => id === 'dose2')!.at, 'hour')).toBe(5);
+    // Two weeks after a Saturday is a Saturday: the visit moves to Monday, 10:00 AM.
+    const visit = dayjs(followUpTime(dayjs('2027-01-09T13:00:00').toISOString(), 14));
+    expect([visit.format('YYYY-MM-DD'), visit.format('HH:mm')]).toEqual(['2027-01-25', '10:00']);
+  });
+
+  it('wants an outside clearance three working days before, and never moves the visit for it', () => {
+    const booked = { booked: { ...OPENINGS[0], start: dayjs('2027-01-14T13:00:00').toISOString() } };
+    const cardiology = { clearance: { from: 'Cardiology' } };
+    expect(clearanceOf({}, booked)).toBeUndefined();
+    expect(clearanceOf(cardiology, {})).toBeUndefined();
+    // Thursday the 14th: three working days before is Monday the 11th.
+    const early = clearanceOf(cardiology, booked, dayjs('2027-01-08T09:00:00'))!;
+    expect([dayjs(early.due).format('YYYY-MM-DD'), early.late]).toEqual(['2027-01-11', false]);
+    expect(clearanceOf(cardiology, booked, dayjs('2027-01-11T09:00:00'))!.late).toBe(true);
+    expect(clearanceOf(cardiology, { ...booked, clearanceAt: '2027-01-10T09:00:00Z' }, dayjs('2027-01-12T09:00:00'))!.late).toBe(false);
+  });
+
+  it('counts the packet item by item, and sends a flagged answer to a clinician', () => {
+    const booked = { booked: OPENINGS[0], bookedAt: dayjs().toISOString() };
+    const all = Object.fromEntries(PACKET.map(({ id, kind }) => [id, kind === 'question' ? 'No' : 'Read']));
+    expect(packetOf({})).toMatchObject({ done: 0, total: PACKET.length, complete: false, flagged: [] });
+    expect(packetOf({ packet: { driver: 'Read' } }).done).toBe(1);
+    expect(packetOf({ packet: all })).toMatchObject({ complete: true, flagged: [] });
+    // The agent never answers a medicine or sedation question: a clinician reads it before the visit.
+    const flagged = { ...booked, packet: { ...all, thinner: 'Yes' } };
+    expect(packetOf(flagged).flagged.map(({ id }) => id)).toEqual(['thinner']);
+    expect(orderStatus(order('lucille'), flagged, [])).toBe('answer');
+    expect(orderStatus(order('lucille'), { ...flagged, packetRead: dayjs().toISOString() }, [])).toBe('booked');
   });
 });
