@@ -61,7 +61,7 @@ export default function CallsPage() {
             <Box sx={{ m: 'auto', p: 3, textAlign: 'center' }}>
               <MaterialSymbol name="mic" size={32} color={palette.secondary['50']} />
               <Typography component="h2" sx={titleSx}>Select a call to open it</Typography>
-              <Typography sx={quietSx}>The agent answers the phone, offers the next open times for an office visit and holds the one picked. Staff confirm it. Outside opening hours booking still works, an urgent caller is told to call 911, and everything else becomes a task.</Typography>
+              <Typography sx={quietSx}>The agent answers the phone, offers the next open times for an office visit and holds the one picked. Staff confirm it, unless the agent runs fully autonomous. Outside opening hours booking still works, an urgent caller is told to call 911, and everything else becomes a task.</Typography>
             </Box>
           )}
         </Box>

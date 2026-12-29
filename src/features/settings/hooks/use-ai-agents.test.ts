@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_AI_AGENTS } from '../data/ai-agents';
-import { connectionsOf, doneBy, lateNote, readiness, reviewOf, roomToday, sampleAlone, waitingSteps, withRules } from './use-ai-agents';
+import { SAMPLE_AI_AGENTS, type AloneItem } from '../data/ai-agents';
+import { aloneRoom, connectionsOf, doneBy, lateNote, readiness, reviewOf, roomToday, waitingSteps, withRules } from './use-ai-agents';
+import { SAMPLE_TEXT_THREADS } from '../../communication/data/text-agent-data';
+import { SAMPLE_VOICE_CALLS } from '../../communication/data/voice-calls-data';
+import { SAMPLE_VOICEMAILS } from '../../communication/data/voicemail-data';
+import { aloneRows as moveRows, EMPTY_TEXT_STATE } from '../../communication/hooks/use-text-agent';
+import { aloneRows as callRows, EMPTY_CALL_STATE } from '../../communication/hooks/use-voice-calls';
+import { aloneRows as voicemailRows, EMPTY_VOICEMAIL_STATE } from '../../communication/hooks/use-voicemail';
+import { SAMPLE_SCREENINGS } from '../../leads/data/screening-data';
+import { aloneRows as requestRows, EMPTY_SCREENING_STATE } from '../../leads/hooks/use-screening';
+import { SAMPLE_ORDERS } from '../../schedule/data/procedure-orders-data';
+import { SAMPLE_CHECK_INS } from '../../schedule/data/self-check-in-data';
+import { aloneRows as orderRows } from '../../schedule/hooks/use-procedure-orders';
+import { aloneRows as cardRows } from '../../schedule/hooks/use-self-check-in';
+import { SAMPLE_OUTREACH } from '../../tasks/data/recall-outreach-data';
+import { aloneRows as batchRows, EMPTY_OUTREACH_STATE } from '../../tasks/hooks/use-recall-outreach';
 
 const agent = (id: string) => SAMPLE_AI_AGENTS.find((row) => row.id === id)!;
 
@@ -57,19 +71,30 @@ describe('AI agents design', () => {
     expect(readiness(agent('voicemail'))).toEqual({ text: expect.stringContaining('has not run here yet'), wait: true });
   });
 
-  it('lists what an agent did alone only once it runs alone, each item with the rule that let it', () => {
-    SAMPLE_AI_AGENTS.forEach((agent) => {
-      expect(sampleAlone(agent)).toEqual([]);
-      const rows = withRules(agent, sampleAlone({ ...agent, mode: 'autonomous' }, {}));
-      expect(rows).toHaveLength(agent.aloneSample?.length ?? 0);
-      // Every item names a step the agent takes over from staff, so its rule is never empty.
-      rows.forEach((row) => {
-        expect(agent.steps.find(({ name }) => name === row.step)?.by).toBe('staff');
+  it('lets no agent finish anything alone while staff approve', () => {
+    SAMPLE_AI_AGENTS.forEach(({ id }) => expect(aloneRoom(id, {})).toBe(0));
+  });
+
+  it('shows what each agent did alone with the rule that let it', () => {
+    const at = '2026-01-05T10:00:00Z';
+    const rows: Record<string, AloneItem[]> = {
+      voice: callRows({ ...EMPTY_CALL_STATE, booked: { omar: at }, alone: { omar: at } }, SAMPLE_VOICE_CALLS),
+      reschedule: moveRows({ ...EMPTY_TEXT_STATE, moved: { omar: at }, alone: { omar: at } }, SAMPLE_TEXT_THREADS),
+      voicemail: voicemailRows({ ...EMPTY_VOICEMAIL_STATE, read: { omar: at }, sent: { omar: at }, alone: { omar: at } }, SAMPLE_VOICEMAILS),
+      screening: requestRows({ ...EMPTY_SCREENING_STATE, confirmed: { 5555550845: at }, alone: { 5555550845: at } }, SAMPLE_SCREENINGS),
+      'check-in': cardRows(({ checkIn }) => ({ ...checkIn, cardDecision: 'replaced', alone: at }), SAMPLE_CHECK_INS.filter(({ id }) => id === 'henry')),
+      procedures: orderRows({ progress: { yuki: { offered: [], offeredAt: at, alone: at } }, log: {}, opened: {}, gone: [] }, SAMPLE_ORDERS),
+      recall: batchRows({ ...EMPTY_OUTREACH_STATE, approvedAt: at, alone: true }, SAMPLE_OUTREACH),
+    };
+    Object.entries(rows).forEach(([id, items]) => {
+      expect(items).toHaveLength(1);
+      withRules(agent(id), items).forEach((row) => {
+        // The step is one the agent takes over from staff, so its rule is never empty.
+        expect(agent(id).steps.find(({ name }) => name === row.step)?.by).toBe('staff');
         expect(row.rule).not.toBe('');
-        expect(row.looked).toBe(false);
       });
     });
-    const voicemail = SAMPLE_AI_AGENTS.find(({ id }) => id === 'voicemail')!;
-    expect(sampleAlone({ ...voicemail, mode: 'autonomous' }, { 'vm-1': '2026-01-05T10:00:00Z' }).map(({ looked }) => looked)).toEqual([true, false]);
+    // Every agent with a mark for work done alone has rows here or in the fax and insurance tests.
+    expect(SAMPLE_AI_AGENTS.filter(({ aloneLabel }) => aloneLabel).map(({ id }) => id).sort()).toEqual([...Object.keys(rows), 'fax', 'insurance'].sort());
   });
 });

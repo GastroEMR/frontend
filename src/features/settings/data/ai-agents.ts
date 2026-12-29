@@ -93,8 +93,6 @@ export interface AiAgent {
   reviewTo?: Team;
   lookWithin?: WaitLimit;
   dailyLimit?: number;
-  /** What it would have finished alone today (sample), for an agent whose own screen still shows the approval step. */
-  aloneSample?: Omit<AloneItem, 'at' | 'looked'>[];
   /** Senders whose faxes staff corrected in the last 30 days (sample). `note`: what staff wrote down for whoever reads its next fax. */
   senders?: FaxSender[];
   /** The last seven days, for an agent that is on. `unchanged`, `corrected` and `stopped` add up to all it handled. */
@@ -139,7 +137,7 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
     activity: [
       { at: yesterday(8, 41), text: 'Sent an estimate to a patient, approved by Casey Lane' },
       { at: yesterday(6, 2), text: 'Opened a task for coverage that has ended' },
-      { at: yesterday(6, 0), text: 'Asked the plans about 14 visits. 1 more has no insurance on file' },
+      { at: yesterday(6, 0), text: 'Asked the plans about 15 visits. 1 more has no insurance on file' },
     ],
     steps: [
       { name: 'Check coverage before the visit', by: 'agent' },
@@ -152,7 +150,6 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
   },
   {
     id: 'voicemail', nextPhase: true, name: 'Voicemail intake', summary: 'Writes out each voicemail, sorts it and starts the follow-up', worksIn: 'Communication > Voicemail', aloneLabel: 'Sent by agent',
-    aloneSample: [{ id: 'vm-1', what: 'Texted a scheduling link to a caller', step: 'Text a scheduling link' }, { id: 'vm-2', what: 'Texted a scheduling link to a caller', step: 'Text a scheduling link' }],
     mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '1 hour', connections: [{ name: 'Phone system', stops: 'No new voicemail arrives here. Listen on the phone system until it is back.', lastOk: 25, endsIn: 5, quietAfter: '1 business day' }, { name: 'Text messages', stops: 'Scheduling links are not sent. Call-back tasks are still created.', lastOk: 25 }],
     steps: [
       { name: 'Write out the message and sort it', by: 'agent' },
@@ -166,7 +163,6 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
   },
   {
     id: 'screening', nextPhase: true, name: 'Referral screening', summary: 'Asks new patients the first questions after they scan the QR code', worksIn: 'Lead', aloneLabel: 'Confirmed by agent',
-    aloneSample: [{ id: 'sc-1', what: 'Confirmed a request for an office visit at the time the patient picked', step: 'Confirm the request or the picked time' }],
     mode: 'staff', unfinishedTo: 'Nurse', waitLimit: '4 hours', connections: [{ name: 'Public request page', stops: 'Patients cannot send a request from the QR card.', lastOk: 3 }, { name: 'Text messages', stops: 'Confirmations are not sent.', lastOk: 25 }],
     steps: [
       { name: 'Save the answers and create a lead', by: 'agent' },
@@ -182,7 +178,6 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
   },
   {
     id: 'check-in', nextPhase: true, name: 'Self check-in', summary: 'Lets patients check in on their phone or the tablet', worksIn: 'Schedule > Self check-in', aloneLabel: 'Replaced by agent',
-    aloneSample: [{ id: 'ci-1', what: 'Replaced the insurance on file from a new card', step: 'Replace the insurance on file' }],
     mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '4 hours', connections: [{ name: 'Card reader at the tablet', stops: 'The tablet offers only "Pay at the front desk". The link still takes payments.', lastOk: 5 }, { name: 'Text messages', stops: 'Check-in links are not sent. The tablet still works.', lastOk: 25 }, { name: 'Card payments (test mode)', stops: 'Patients pay at the desk.', lastOk: 55 }],
     steps: [
       { name: 'Send the check-in link', by: 'agent' },
@@ -199,7 +194,6 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
   },
   {
     id: 'procedures', nextPhase: true, name: 'Procedure scheduling', summary: 'Finds times for ordered procedures and books the patient\'s pick', worksIn: 'Schedule > To schedule', aloneLabel: 'Sent by agent',
-    aloneSample: [{ id: 'pr-1', what: 'Sent three offered times for a colonoscopy order', step: 'Send the offered times' }, { id: 'pr-2', what: 'Cleared the insurance check of an EGD order', step: 'Clear the insurance check' }],
     mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '4 hours', connections: [{ name: 'Text messages', stops: 'Offered times are not sent. Staff call the patient.', lastOk: 25 }, { name: 'Eligibility service', stops: 'The insurance check waits for staff.', lastOk: 12 }],
     steps: [
       { name: 'Find open times for an order', by: 'agent' },
@@ -214,7 +208,6 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
   },
   {
     id: 'recall', name: 'Recall outreach', summary: 'Contacts patients who are due for a follow-up or missed a visit', worksIn: 'Task Management > Recalls', aloneLabel: 'Started by agent',
-    aloneSample: [{ id: 'rc-1', what: 'Started the weekly batch: first emails and call tasks', step: 'Start each batch of messages' }],
     mode: 'staff', unfinishedTo: 'Nurse', waitLimit: '1 hour', connections: [{ name: 'Email service', stops: 'No batch is sent. Call tasks are still created.', lastOk: 18 }, { name: 'Text messages', stops: 'The text step is skipped.', lastOk: 25 }],
     steps: [
       { name: 'Build the list of overdue patients', by: 'agent' },
@@ -240,7 +233,6 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
   },
   {
     id: 'voice', name: 'Voice agent', summary: 'Answers the phone, offers the next open times and holds the one the caller picks', worksIn: 'Communication > Calls', aloneLabel: 'Booked by agent',
-    aloneSample: [{ id: 'vc-1', what: 'Booked a follow-up visit at the time the caller picked', step: 'Confirm the held time and book the visit' }],
     mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '1 hour', connections: [{ name: 'Phone system', stops: 'Calls ring at the front desk as before. Nothing is answered by the agent.', lastOk: 25, endsIn: 5, quietAfter: '1 business day' }, { name: 'Voice assistant service', stops: 'Calls ring at the front desk as before.', lastOk: 4 }, { name: 'Text messages', stops: 'Confirmations are not sent. Staff call the patient.', lastOk: 25 }],
     steps: [
       { name: 'Say that an automated assistant answers and that the call is recorded', by: 'agent' },
@@ -258,7 +250,6 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
   },
   {
     id: 'reschedule', name: 'Rescheduling agent', summary: 'Texts three open times to a patient who cannot come, and moves the visit to the one picked', worksIn: 'Communication > Texts', aloneLabel: 'Moved by agent',
-    aloneSample: [{ id: 'rs-1', what: 'Moved a follow-up visit to the time the patient picked', step: 'Move the visit to the picked time' }],
     mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '4 hours', connections: [{ name: 'Text messages', stops: 'Replies to reminders are not read and no times are offered. Patients call the office.', lastOk: 25, quietAfter: '1 business day' }],
     steps: [
       { name: 'Read the reply to a reminder', by: 'agent' },

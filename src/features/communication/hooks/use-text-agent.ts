@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import type { AgentPill } from '../../referrals/components/referral-badges';
+import type { AloneItem } from '../../settings/data/ai-agents';
+import { aloneRoom } from '../../settings/hooks/use-ai-agents';
 import {
   REVIEW_AFTER_HOURS, REVIEW_FROM_HOUR, REVIEW_TO_HOUR, SAMPLE_TEXT_THREADS, slotLabel, type RescheduleThread, type ReviewRequest, type TextThread,
 } from '../data/text-agent-data';
@@ -12,13 +14,14 @@ export const HAS_TEXT_AGENT = TEXT_THREADS.length > 0;
 
 export type TextStatus =
   /** Rescheduling. */
-  | 'approve' | 'waiting' | 'moved' | 'person' | 'call' | 'closed'
+  | 'approve' | 'waiting' | 'alone' | 'moved' | 'person' | 'call' | 'closed'
   /** Review requests. */
   | 'scheduled' | 'sent' | 'held' | 'reply' | 'failed';
 
 export const TEXT_BADGE: Record<TextStatus, Parameters<typeof AgentPill>[0]> = {
   approve: { label: 'Needs approval', tone: 'warning' },
   waiting: { label: 'Waiting for patient', tone: 'info' },
+  alone: { label: 'Moved by agent', tone: 'info' },
   moved: { label: 'Visit moved', tone: 'success' },
   person: { label: 'Needs a person', tone: 'critical' },
   call: { label: 'Call back', tone: 'info' },
@@ -33,17 +36,21 @@ export const TEXT_BADGE: Record<TextStatus, Parameters<typeof AgentPill>[0]> = {
 export const TEXT_VIEWS: { id: string; label: string; has?: TextStatus[] }[] = [
   { id: 'all', label: 'All' },
   { id: 'approve', label: 'Needs approval', has: ['approve'] },
+  { id: 'alone', label: 'Moved by agent', has: ['alone'] },
   { id: 'person', label: 'Needs a person', has: ['person', 'call', 'reply'] },
   { id: 'waiting', label: 'Waiting', has: ['waiting', 'scheduled'] },
   { id: 'done', label: 'Done', has: ['moved', 'closed', 'sent', 'held', 'failed'] },
 ];
 
-/** What staff have done. Keys are thread ids; every value is the time it happened. */
-export type TextState = Record<'moved' | 'byPhone' | 'closed', Record<string, string | undefined>> & {
+/**
+ * What staff have done. Keys are thread ids; every value is the time it happened. `alone`: the agent moved the visit
+ * with no approval, while it ran fully autonomous. `looked`: a person has looked at that since.
+ */
+export type TextState = Record<'moved' | 'byPhone' | 'closed' | 'alone' | 'looked', Record<string, string | undefined>> & {
   /** Review requests are turned off for the whole practice: nothing scheduled goes out. */
   reviewsOff?: boolean;
 };
-export const EMPTY_TEXT_STATE: TextState = { moved: {}, byPhone: {}, closed: {} };
+export const EMPTY_TEXT_STATE: TextState = { moved: {}, byPhone: {}, closed: {}, alone: {}, looked: {} };
 
 export function textStatus(thread: TextThread, state: TextState): TextStatus {
   const { id } = thread;
@@ -56,7 +63,7 @@ export function textStatus(thread: TextThread, state: TextState): TextStatus {
   }
   if (state.closed[id]) return 'closed';
   if (thread.person) return 'person';
-  if (thread.handledBy || state.moved[id]) return 'moved';
+  if (thread.handledBy || state.moved[id]) return state.alone[id] && !state.looked[id] ? 'alone' : 'moved';
   if (state.byPhone[id]) return 'call';
   return thread.picked === undefined ? 'waiting' : 'approve';
 }
@@ -82,6 +89,31 @@ export const moveSteps = (thread: RescheduleThread): string[] => [
 // Kept while the app is open, so opening another page and coming back does not undo anything. A refresh starts over.
 let kept = EMPTY_TEXT_STATE;
 
+/** This close to the first visit the agent moves nothing alone: the patient may be on the way. */
+const ALONE_UNTIL_HOURS = 2;
+
+/**
+ * The visits the agent may move with nobody approving: an office visit (a procedure never gets this far) to the time
+ * the patient picked, and not this close to the first visit. What it moved once it never moves again.
+ */
+export const threadsAlone = (threads: TextThread[], state: TextState, room: number, now = dayjs()) => threads
+  .filter((thread) => textStatus(thread, state) === 'approve' && !state.alone[thread.id] && thread.kind === 'reschedule' && dayjs(thread.visitAt).diff(now, 'hour', true) >= ALONE_UNTIL_HOURS)
+  .slice(0, room);
+
+/** Fully autonomous (Settings > AI Agents): moves every visit that passes the rule, and says how many. */
+export function moveAlone(): number {
+  const now = dayjs().toISOString();
+  const sure = threadsAlone(TEXT_THREADS, kept, aloneRoom('reschedule', kept.alone));
+  sure.forEach(({ id }) => { kept = { ...kept, moved: { ...kept.moved, [id]: now }, alone: { ...kept.alone, [id]: now } }; });
+  return sure.length;
+}
+
+/** A row per visit the agent moved alone, with the step whose rule let it: the review list in Settings > AI Agents. No patient names. */
+export const aloneRows = (state: TextState = kept, threads: TextThread[] = TEXT_THREADS): AloneItem[] => threads.flatMap((thread) => {
+  const at = state.alone[thread.id];
+  return at ? [{ id: thread.id, what: 'Moved an office visit to the time the patient picked', step: 'Move the visit to the picked time', at, looked: textStatus(thread, state) !== 'alone' }] : [];
+});
+
 export function useTextAgent() {
   const [state, setState] = useState(kept);
   return {
@@ -89,8 +121,13 @@ export function useTextAgent() {
     /** Records that something happened to a thread, now. */
     /** The practice-wide switch for review requests. */
     setReviews: (on: boolean) => { kept = { ...kept, reviewsOff: !on }; setState(kept); },
-    mark: (what: 'moved' | 'byPhone' | 'closed', id: string) => {
+    mark: (what: 'moved' | 'byPhone' | 'closed' | 'looked', id: string) => {
       kept = { ...kept, [what]: { ...kept[what], [id]: dayjs().toISOString() } };
+      setState(kept);
+    },
+    /** Staff take back a move the agent made alone, and call the patient: the first visit is booked again. */
+    undo: (id: string) => {
+      kept = { ...kept, moved: { ...kept.moved, [id]: undefined }, byPhone: { ...kept.byPhone, [id]: dayjs().toISOString() } };
       setState(kept);
     },
   };

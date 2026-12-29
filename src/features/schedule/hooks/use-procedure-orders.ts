@@ -2,6 +2,8 @@ import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { DATE_FORMAT, formatDateTime } from '../../../lib/formatters';
 import type { AgentPill } from '../../referrals/components/referral-badges';
+import type { AloneItem } from '../../settings/data/ai-agents';
+import { aloneRoom } from '../../settings/hooks/use-ai-agents';
 import {
   bookedSlotOf, CLEARANCE_DAYS, OPENINGS, PACKET, packetFor, PREP_STEPS, PROCEDURES, REPLY_DAYS, SAMPLE_ORDERS, type PacketItem, type ProcedureOrder, type ProcedureType, type Slot,
 } from '../data/procedure-orders-data';
@@ -11,7 +13,7 @@ export const ORDERS: ProcedureOrder[] = import.meta.env.VITE_USE_DUMMY_DATA === 
 
 export const HAS_PROCEDURE_ORDERS = ORDERS.length > 0;
 
-export type OrderStatus = 'clearance' | 'person' | 'failed' | 'ready' | 'offered' | 'noreply' | 'prep' | 'answer' | 'booked';
+export type OrderStatus = 'clearance' | 'person' | 'failed' | 'ready' | 'alone' | 'offered' | 'noreply' | 'prep' | 'answer' | 'booked';
 
 /** Days after a booking before a nurse is asked to go through unread prep instructions. A sample: the clinic decides. */
 export const PREP_DAYS = 1;
@@ -21,6 +23,7 @@ export const ORDER_BADGE: Record<OrderStatus, Parameters<typeof AgentPill>[0]> =
   person: { label: 'Needs a person', tone: 'critical' },
   failed: { label: 'Could not finish', tone: 'critical' },
   ready: { label: 'Ready to offer', tone: 'info' },
+  alone: { label: 'Sent by agent', tone: 'info' },
   offered: { label: 'Waiting for patient', tone: 'neutral' },
   noreply: { label: 'No reply, call', tone: 'warning' },
   prep: { label: 'Prep not confirmed', tone: 'warning' },
@@ -55,9 +58,13 @@ export interface OrderProgress {
   clearanceAt?: string;
   /** Why a person has to take over. */
   stopped?: string;
+  /** When the agent sent the times with no approval, while it ran fully autonomous. */
+  alone?: string;
+  /** When a person looked at that. */
+  looked?: string;
 }
 
-interface OrdersState {
+export interface OrdersState {
   progress: Record<string, OrderProgress | undefined>;
   log: Record<string, [at: string, text: string][] | undefined>;
   /** Items opened before, so what the agent prepared loads once. The list itself is `LIST`. */
@@ -143,6 +150,7 @@ export function orderStatus(order: ProcedureOrder, progress: OrderProgress, time
   if (!medical || !insurance) return 'clearance';
   if (!times.length) return 'person';
   if (progress.failed) return 'failed';
+  if (progress.offeredAt && progress.alone && !progress.looked) return 'alone';
   if (progress.offeredAt) return dayjs().diff(progress.offeredAt, 'day') >= REPLY_DAYS ? 'noreply' : 'offered';
   return 'ready';
 }
@@ -178,29 +186,62 @@ export function orderHistory(order: ProcedureOrder, log: [string, string][] = []
 // Kept while the app is open, so a time picked on the patient page is on the staff list afterwards. A refresh starts over.
 let kept: OrdersState = { progress: {}, log: {}, opened: {}, gone: SEED_GONE };
 
+const progressIn = ({ progress }: OrdersState, order: ProcedureOrder): OrderProgress => progress[order.id] ?? startOf(order);
+/** The times to show: what was offered and is still free, or what the agent would offer now. */
+const timesIn = (state: OrdersState, order: ProcedureOrder): Slot[] => {
+  const { offered } = progressIn(state, order);
+  return offered ? OPENINGS.filter(({ id }) => offered.includes(id) && !state.gone.includes(id)) : proposeTimes({ ...order, authorization: authOf(order, progressIn(state, order)) }, state.gone);
+};
+const statusIn = (state: OrdersState, order: ProcedureOrder) => orderStatus(order, progressIn(state, order), timesIn(state, order));
+/** Adds a change to an order, and the line its history shows for it. */
+const recorded = (state: OrdersState, order: ProcedureOrder, change: OrderProgress, text: string): OrdersState => ({
+  ...state,
+  progress: { ...state.progress, [order.id]: { ...progressIn(state, order), ...change } },
+  log: { ...state.log, [order.id]: [...(state.log[order.id] ?? []), [formatDateTime(dayjs().toISOString()), text]] },
+  gone: change.booked ? [...state.gone, change.booked.id] : state.gone,
+});
+
+/**
+ * The orders whose times the agent may send with nobody approving: a clinician cleared the patient, the insurance check
+ * passes and there are times to offer, which is what `ready` means. What it sent once it never sends again.
+ */
+export const ordersAlone = (state: OrdersState, room: number, orders: ProcedureOrder[] = ORDERS) =>
+  orders.filter((order) => statusIn(state, order) === 'ready' && !progressIn(state, order).alone).slice(0, room);
+
+/** Fully autonomous (Settings > AI Agents): sends the times of every order that passes the rule, and says how many. */
+export function offerAlone(): number {
+  const now = dayjs().toISOString();
+  const sure = ordersAlone(kept, aloneRoom('procedures', Object.fromEntries(ORDERS.map((order) => [order.id, progressIn(kept, order).alone]))));
+  sure.forEach((order) => {
+    kept = recorded(kept, order, { offered: timesIn(kept, order).map(({ id }) => id), offeredAt: now, alone: now, failed: false }, 'The agent sent the times on its own. Both checks were clear');
+  });
+  return sure.length;
+}
+
+/** A row per order whose times the agent sent alone, with the step whose rule let it: the review list in Settings > AI Agents. No patient names. */
+export const aloneRows = (state: OrdersState = kept, orders: ProcedureOrder[] = ORDERS): AloneItem[] => orders.flatMap((order) => {
+  const { alone } = progressIn(state, order);
+  return alone ? [{ id: order.id, what: `Sent the offered times for an order: ${order.type}`, step: 'Send the offered times', at: alone, looked: statusIn(state, order) !== 'alone' }] : [];
+});
+
 export function useProcedureOrders() {
   const [state, setState] = useState(kept);
   const set = (change: Partial<OrdersState>) => {
     kept = { ...kept, ...change };
     setState(kept);
   };
-  const progressOf = (order: ProcedureOrder): OrderProgress => state.progress[order.id] ?? startOf(order);
-  /** The times to show: what was offered and is still free, or what the agent would offer now. */
-  const timesOf = (order: ProcedureOrder): Slot[] => {
-    const { offered } = progressOf(order);
-    return offered ? OPENINGS.filter(({ id }) => offered.includes(id) && !state.gone.includes(id)) : proposeTimes({ ...order, authorization: authOf(order, progressOf(order)) }, state.gone);
-  };
   return {
     state,
-    progressOf,
-    timesOf,
-    statusOf: (order: ProcedureOrder) => orderStatus(order, progressOf(order), timesOf(order)),
+    progressOf: (order: ProcedureOrder) => progressIn(state, order),
+    timesOf: (order: ProcedureOrder) => timesIn(state, order),
+    statusOf: (order: ProcedureOrder) => statusIn(state, order),
     /** Records what changed on an order and the line its history shows for it. */
-    record: (order: ProcedureOrder, change: OrderProgress, text: string) => set({
-      progress: { ...kept.progress, [order.id]: { ...(kept.progress[order.id] ?? startOf(order)), ...change } },
-      log: { ...kept.log, [order.id]: [...(kept.log[order.id] ?? []), [formatDateTime(dayjs().toISOString()), text]] },
-      gone: change.booked ? [...kept.gone, change.booked.id] : kept.gone,
-    }),
+    record: (order: ProcedureOrder, change: OrderProgress, text: string) => {
+      kept = recorded(kept, order, change, text);
+      // A person may have just cleared the last check.
+      offerAlone();
+      setState(kept);
+    },
     open: (id: string) => set({ opened: { ...kept.opened, [id]: true } }),
     take: (id: string) => set({ gone: [...kept.gone, id] }),
   };

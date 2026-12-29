@@ -67,7 +67,6 @@ export default function AiAgentDrawer({
   down,
   onBreak,
   alone = [],
-  onLook,
   late,
   onLate,
   senders = agent.senders,
@@ -79,9 +78,8 @@ export default function AiAgentDrawer({
   /** Connections this demo shows as failed, and its switch for the agent's first one. */
   down: Broken;
   onBreak: (name?: string) => void;
-  /** What the agent did alone today, a row each with the rule that let it. `onLook`: its own screen has no Looked at button, so the row has one. */
+  /** What the agent did alone today, a row each with the rule that let it. */
   alone?: AloneRow[];
-  onLook?: (id: string) => void;
   /** Nobody looked in time, as this demo shows it, and its switch. */
   late?: Late;
   onLate?: () => void;
@@ -208,7 +206,7 @@ export default function AiAgentDrawer({
               <Box>
                 <Typography component="h2" sx={{ ...headingSx, mb: '8px' }}>A person still looks afterwards</Typography>
                 <Typography sx={{ ...quietSx, mb: '10px' }}>
-                  What the agent finishes alone stays marked “{agent.aloneLabel}” in {agent.worksIn} until someone {onLook ? 'presses Looked at below' : 'opens it and presses Looked at'}. {onLook ? 'This page counts' : 'The dashboard and this page count'} what is still waiting.{onLook ? ` The agent's own screen still shows the approval step in this demo, so the items below are samples.` : ''}
+                  What the agent finishes alone stays marked “{agent.aloneLabel}” in {agent.worksIn} until someone opens it and presses Looked at. The dashboard and this page count what is still waiting.
                 </Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: '12px' }}>
                   <Box>
@@ -269,7 +267,7 @@ export default function AiAgentDrawer({
                           <Typography sx={{ fontSize: 14, color: palette.neutral['80'] }}>{row.what} · {dayjs(row.at).format(TIME_FORMAT)}</Typography>
                           <Typography sx={quietSx}>Allowed by: {row.step}. {row.rule}.</Typography>
                         </Box>
-                        {row.looked ? <TonePill tone="success" label="Looked at" /> : onLook ? <CustomButton variant="outline" sx={buttonMd} onClick={() => onLook(row.id)}>Looked at</CustomButton> : <TonePill tone="warning" label="Not looked at" />}
+                        {row.looked ? <TonePill tone="success" label="Looked at" /> : <TonePill tone="warning" label="Not looked at" />}
                       </Box>
                     ))}
                   </Box>

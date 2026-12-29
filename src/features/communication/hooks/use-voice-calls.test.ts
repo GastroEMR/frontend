@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { PATIENTS } from '../../../dummy-data/data/people';
 import { SAMPLE_VOICE_CALLS, SLOTS_OFFERED } from '../data/voice-calls-data';
-import { CALL_BADGE, CALL_VIEWS, EMPTY_CALL_STATE, callHistory, callStatus, confirmSteps, confirmText, type CallStatus } from './use-voice-calls';
+import { aloneRows, CALL_BADGE, CALL_VIEWS, EMPTY_CALL_STATE, callHistory, callStatus, callsAlone, confirmSteps, confirmText, type CallStatus } from './use-voice-calls';
 
 const call = (id: string) => SAMPLE_VOICE_CALLS.find((row) => row.id === id)!;
 const at = '2026-01-05T10:00:00Z';
@@ -60,6 +61,35 @@ describe('voice agent design', () => {
     });
     expect(call('grace').dob).toBe('');
     expect(call('grace').name).toBe('');
+  });
+
+  it('uses the number, chart and birth date of a sample patient', () => {
+    SAMPLE_VOICE_CALLS.forEach(({ name, match, phone, dob }) => {
+      const chart = PATIENTS.find((row) => row.name === (name || match?.name));
+      if (chart) expect({ mrn: match?.mrn, phone, dob: dob || chart.dob }).toEqual({ mrn: chart.mrn, phone: chart.phone, dob: chart.dob });
+    });
+  });
+
+  it('never says on the call that staff confirm it: the agent may do that alone', () => {
+    SAMPLE_VOICE_CALLS.forEach(({ lines }) => lines.forEach(({ text }) => expect(text).not.toMatch(/staff confirm/)));
+  });
+
+  it('books alone only for an existing patient, up to the room left today', () => {
+    const ids = (room: number, state = EMPTY_CALL_STATE) => callsAlone(SAMPLE_VOICE_CALLS, state, room).map(({ id }) => id);
+    // Marisol has no chart, so that held time still waits for staff.
+    expect(ids(25)).toEqual(['omar']);
+    expect(ids(0)).toEqual([]);
+    const done = { ...EMPTY_CALL_STATE, booked: { omar: at }, alone: { omar: at } };
+    expect(callStatus(call('omar'), done)).toBe('alone');
+    expect(callHistory(call('omar'), done).map(({ text }) => text).join()).toContain('on its own');
+    expect(callHistory(call('omar'), done).map(({ text }) => text).join()).not.toContain('You confirmed');
+    expect(aloneRows(done, SAMPLE_VOICE_CALLS)).toMatchObject([{ id: 'omar', looked: false }]);
+    expect(callStatus(call('omar'), { ...done, looked: { omar: at } })).toBe('booked');
+    // Staff cancelled it: it stays cancelled, and is off the list to look at.
+    const undone = { ...done, booked: {}, released: { omar: at } };
+    expect(callStatus(call('omar'), undone)).toBe('released');
+    expect(callsAlone(SAMPLE_VOICE_CALLS, { ...undone, released: {} }, 25)).toEqual([]);
+    expect(aloneRows(undone, SAMPLE_VOICE_CALLS)[0].looked).toBe(true);
   });
 
   it('puts every status in exactly one view', () => {

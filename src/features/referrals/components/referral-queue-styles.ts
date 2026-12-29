@@ -172,6 +172,8 @@ export const cardFootSx: SxProps<Theme> = {
   fontVariantNumeric: 'tabular-nums',
   fontSize: 11,
   color: palette.secondary['70'],
+  // The badge is always readable: the text beside it wraps instead.
+  '& > :first-of-type': { flexShrink: 0 },
 };
 
 /** Sits in the title row, right after the name. */

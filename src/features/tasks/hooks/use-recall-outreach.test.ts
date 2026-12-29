@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PATIENTS, PROVIDERS } from '../../../dummy-data/data/people';
+import { NINA, PATIENTS, PROVIDERS } from '../../../dummy-data/data/people';
 import { APPOINTMENT_TYPES } from '../../../dummy-data/data/schedule';
 import { RECALL_TYPES } from '../../../dummy-data/data/settings';
 import { CLINIC_EMAILS, CLINIC_TEXT, MISSED, MISSED_MAX_DAYS, SAMPLE_DAYS, SAMPLE_OUTREACH, TEXT_LIMIT } from '../data/recall-outreach-data';
-import { batchOf, callReason, emailLock, EMPTY_OUTREACH_STATE, HAS_RECALL_OUTREACH, privateWord, progressOf, type OutreachState } from './use-recall-outreach';
+import { aloneRows, batchAlone, batchOf, callReason, emailLock, EMPTY_OUTREACH_STATE, HAS_RECALL_OUTREACH, privateWord, progressOf, type OutreachState } from './use-recall-outreach';
 
 const state = (part: Partial<OutreachState> = {}): OutreachState => ({ ...EMPTY_OUTREACH_STATE, ...part });
 const patient = (id: string) => SAMPLE_OUTREACH.find((row) => row.id === id)!;
@@ -18,7 +18,7 @@ describe('recall outreach agent design', () => {
 
   it('points at patients, providers and recall types the dummy data has', () => {
     SAMPLE_OUTREACH.forEach((row) => {
-      const chart = PATIENTS.find(({ mrn }) => mrn === row.mrn);
+      const chart = [...PATIENTS, NINA].find(({ mrn }) => mrn === row.mrn);
       expect(chart?.name).toBe(row.name);
       expect(Boolean(chart?.email)).toBe(!row.noEmail);
       // A number staff are told to call is the one on the chart.
@@ -36,7 +36,7 @@ describe('recall outreach agent design', () => {
 
   it('contacts only the patients no rule leaves out, and sends one message for two recalls', () => {
     const batch = batchOf(SAMPLE_OUTREACH, state());
-    expect([batch.recallCount, batch.people.length, batch.emailed.length, batch.called.length, batch.leftOut.length]).toEqual([12, 16, 8, 3, 5]);
+    expect([batch.recallCount, batch.people.length, batch.emailed.length, batch.called.length, batch.leftOut.length]).toEqual([13, 17, 9, 3, 5]);
     expect(batch.contacted.filter(({ id }) => id === 'isaac')).toHaveLength(1);
   });
 
@@ -61,6 +61,19 @@ describe('recall outreach agent design', () => {
     expect(ibd.contacted.map(({ id }) => id)).toEqual(['aisha', 'yuki']);
   });
 
+  it('starts a batch alone only when it is unstarted, the messages can go out and all of it fits today', () => {
+    const { length } = contacted;
+    expect(batchAlone(state(), length, SAMPLE_OUTREACH)).toBe(true);
+    // Never split: one patient too many and the whole batch waits for staff.
+    expect(batchAlone(state(), length - 1, SAMPLE_OUTREACH)).toBe(false);
+    expect(batchAlone(state({ approvedAt: '2026-01-05T10:00:00Z' }), length, SAMPLE_OUTREACH)).toBe(false);
+    expect(batchAlone(state({ emails: { ...CLINIC_EMAILS, first: { subject: 'Your colonoscopy', body: 'Call us.' } } }), length, SAMPLE_OUTREACH)).toBe(false);
+    const done = state({ approvedAt: '2026-01-05T10:00:00Z', alone: true });
+    expect(aloneRows(state(), SAMPLE_OUTREACH)).toEqual([]);
+    expect(aloneRows(done, SAMPLE_OUTREACH)).toMatchObject([{ what: `Started the weekly batch for ${length} patients`, looked: false }]);
+    expect(aloneRows({ ...done, halted: true }, SAMPLE_OUTREACH)[0].looked).toBe(true);
+  });
+
   it('keeps what the visit is for out of the emails', () => {
     expect(emailLock(state())).toBe('');
     expect(privateWord({ subject: 'Your Colonoscopy', body: 'Call us.' })).toBe('Colonoscopy');
@@ -72,9 +85,9 @@ describe('recall outreach agent design', () => {
 
   it('follows the batch over the three sample days', () => {
     const [first, second, third] = SAMPLE_DAYS.map((day) => statuses(day));
-    expect([count(first, 'sent'), count(first, 'call')]).toEqual([7, 4]);
-    expect(['booked', 'person', 'call', 'waiting', 'out'].map((status) => count(second, status))).toEqual([4, 1, 4, 1, 1]);
-    expect(['booked', 'call', 'noanswer', 'out'].map((status) => count(third, status))).toEqual([6, 3, 1, 1]);
+    expect([count(first, 'sent'), count(first, 'call')]).toEqual([8, 4]);
+    expect(['booked', 'person', 'call', 'waiting', 'out'].map((status) => count(second, status))).toEqual([4, 1, 4, 2, 1]);
+    expect(['booked', 'call', 'noanswer', 'out'].map((status) => count(third, status))).toEqual([7, 3, 1, 1]);
   });
 
   it('sends nothing after a booking or an opt-out', () => {
@@ -84,7 +97,7 @@ describe('recall outreach agent design', () => {
   });
 
   it('stops the emails with the batch, and leaves the call tasks open', () => {
-    expect([count(statuses(0, { halted: true }), 'halted'), count(statuses(0, { halted: true }), 'call')]).toEqual([7, 4]);
+    expect([count(statuses(0, { halted: true }), 'halted'), count(statuses(0, { halted: true }), 'call')]).toEqual([8, 4]);
   });
 
   it('shows a logged call from its own day on, in place of the sample', () => {

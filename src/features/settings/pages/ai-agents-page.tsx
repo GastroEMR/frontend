@@ -9,20 +9,38 @@ import { AgentPill, TonePill } from '../../referrals/components/referral-badges'
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import AiAgentDrawer from '../components/ai-agent-drawer';
 import type { AgentMode, AiAgent, AloneItem } from '../data/ai-agents';
-import { brokenOf, connectionsOf, lateNote, lateOf, MODE_LABEL, reviewOf, sampleAlone, useAiAgents, waitingSteps, withRules } from '../hooks/use-ai-agents';
+import { brokenOf, connectionsOf, lateNote, lateOf, MODE_LABEL, reviewOf, useAiAgents, waitingSteps, withRules } from '../hooks/use-ai-agents';
 import { aloneRows as faxRows, fileAlone, sendersNow, setSenderNote } from '../../referrals/hooks/use-fax-agent';
 import { aloneRows as estimateRows, sendAlone } from '../../schedule/hooks/use-coverage-run';
+import { aloneRows as orderRows, offerAlone } from '../../schedule/hooks/use-procedure-orders';
+import { aloneRows as cardRows, replaceAlone } from '../../schedule/hooks/use-self-check-in';
+import { aloneRows as callRows, bookAlone } from '../../communication/hooks/use-voice-calls';
+import { aloneRows as moveRows, moveAlone } from '../../communication/hooks/use-text-agent';
+import { aloneRows as voicemailRows, textAlone } from '../../communication/hooks/use-voicemail';
+import { aloneRows as requestRows, confirmAlone } from '../../leads/hooks/use-screening';
+import { aloneRows as batchRows, startAlone } from '../../tasks/hooks/use-recall-outreach';
+
+const told = (count: number, verb: string, one: string, many: string) => (count ? ` It ${verb} ${count} ${count === 1 ? one : many} that passed its rule.` : '');
 
 /** What an agent finishes the moment the approvals are taken away: everything waiting that passes its rule. */
 const ALONE: Record<string, (limit: number) => string> = {
   fax: (limit) => { const count = fileAlone(limit); return count ? ` It filed ${count} waiting ${count === 1 ? 'fax' : 'faxes'} that passed its checks.` : ''; },
   insurance: (limit) => { const count = sendAlone(limit); return count ? ` It sent ${count} waiting ${count === 1 ? 'estimate' : 'estimates'} with every amount known.` : ''; },
+  voicemail: () => told(textAlone(), 'sent', 'waiting text', 'waiting texts'),
+  voice: () => told(bookAlone(), 'booked', 'held time', 'held times'),
+  reschedule: () => told(moveAlone(), 'moved', 'visit to the time the patient picked', 'visits to the times the patients picked'),
+  screening: () => told(confirmAlone(), 'confirmed', 'waiting request', 'waiting requests'),
+  'check-in': () => told(replaceAlone(), 'replaced the insurance from', 'new card', 'new cards'),
+  procedures: () => told(offerAlone(), 'sent the times of', 'order', 'orders'),
+  recall: () => { const count = startAlone(); return count ? ` It started the weekly batch for ${count} patients.` : ''; },
 };
 
-/** The agents whose own screen acts alone: what they did, read when the page is drawn so it is right after a change there. */
-const OWN_ROWS: Record<string, () => AloneItem[]> = { fax: () => faxRows(), insurance: () => estimateRows() };
-/** What an agent did alone today. The others have sample items once they are saved as Fully autonomous. */
-const aloneOf = (agent: AiAgent) => OWN_ROWS[agent.id]?.() ?? sampleAlone(agent);
+/** What each agent did alone today, read when the page is drawn so it is right after a change on the agent's own screen. */
+const OWN_ROWS: Record<string, () => AloneItem[]> = {
+  fax: () => faxRows(), insurance: () => estimateRows(), voicemail: () => voicemailRows(), voice: () => callRows(), reschedule: () => moveRows(),
+  screening: () => requestRows(), 'check-in': () => cardRows(), procedures: () => orderRows(), recall: () => batchRows(),
+};
+const aloneOf = (agent: AiAgent) => OWN_ROWS[agent.id]?.() ?? [];
 
 /** Under the mode: how much of the agent's own work still waits for a person to look at it. */
 function Unseen({ agent }: { agent: AiAgent }) {
@@ -103,12 +121,12 @@ const columns = (onManage: (agent: AiAgent) => void): DataTableColumn<AiAgent>[]
 
 /**
  * Settings → AI Agents: every agent, and whether it runs with staff approval or on its own. A design on sample data
- * (`data/ai-agents.ts`). The agent's own screen shows the mode (`components/agent-mode-note.tsx`), and the fax and
- * insurance agents act on it: fully autonomous finishes what passes their rule.
+ * (`data/ai-agents.ts`). The agent's own screen shows the mode (`components/agent-mode-note.tsx`) and acts on it: fully
+ * autonomous finishes what passes the agent's rule. The scribe has nothing it may finish alone here.
  */
 export default function AiAgentsPage() {
   const navigate = useNavigate();
-  const { agents, save, down, setBroken, late, showLate , look } = useAiAgents();
+  const { agents, save, down, setBroken, late, showLate } = useAiAgents();
   const [openId, setOpenId] = useState('');
   const { showSuccess, snackbar } = useSnackbar();
   const theme = useTheme();
@@ -145,7 +163,6 @@ export default function AiAgentsPage() {
           down={down}
           onBreak={(name) => setBroken(open.id, name)}
           alone={withRules(open, aloneOf(open))}
-          onLook={OWN_ROWS[open.id] ? undefined : look}
           late={late[open.id]}
           onLate={open.aloneLabel ? () => {
             if (showLate(open.id) !== 'returned') return;

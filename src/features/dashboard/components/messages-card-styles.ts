@@ -90,3 +90,6 @@ export const quickActionTileSx: SxProps<Theme> = {
   textDecoration: 'none',
   '&:hover': { backgroundColor: palette.neutral['05'], borderColor: palette.neutral['20'] },
 };
+
+/** Over the tiles of what the AI agents did alone. */
+export const doneHeadSx: SxProps<Theme> = { px: 2.5, fontSize: 13, fontWeight: 600, color: palette.neutral['60'] };

@@ -11,12 +11,17 @@ import {
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CARD_NEW, CARD_ON_FILE, FORMS, INTAKE_FORMS, type CheckInVisit } from '../data/self-check-in-data';
 import { SELF_CHECK_IN_BADGE, statusOf, type SelfCheckInRun, type SelfCheckInStatus } from '../hooks/use-self-check-in';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 import { factsSx, noteSx, visitCardSx, visitHeadSx } from './coverage-run-styles';
+
+/** Takes back what the agent replaced alone. */
+const UNDO = 'Put the old insurance back';
 
 const TITLE: Record<SelfCheckInStatus, [title: string, text: string]> = {
   help: ['The agent stopped and needs the front desk', 'It never skips a step for the patient. Finish this one together at the desk.'],
   unsent: ['The agent did not send the link', 'It fills in every message and checks it before sending. One with an empty field never goes to a patient. Send it once the field is fixed, or the patient uses the tablet in the lobby.'],
   approve: ['The patient photographed a different card', 'The insurance on file has not changed. The agent only shows the two side by side, because a misread member ID gets claims refused.'],
+  alone: ['The agent replaced the insurance on its own', 'Nobody approved this. The agent runs fully autonomous: the plan confirmed that the new policy is active. The old policy stays in the history.'],
   arrived: ['The patient is here', 'They finished every step they can do alone.'],
   here: ['The patient says they are here', 'They tapped "I am here" on the link. The link works from anywhere, so the agent did not mark them Arrived. Mark Arrived when you see them.'],
   ready: ['Finished at home, not here yet', 'A tap on the tablet in the lobby marks them Arrived. A tap on their own phone only tells you they say they are here.'],
@@ -68,7 +73,7 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
         <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to list</CustomButton>
         <Typography component="h2" sx={titleSx}>{name}</Typography>
         <Box component="span" sx={quietSx}>
-          MRN {visit.mrn} · {formatDate(visit.dob)} · {dayjs(`2000-01-01T${visit.time}`).format(TIME_FORMAT)} · {visit.type} · {visit.location}
+          MRN {visit.mrn} · {formatDate(visit.dob)} · {dayjs(`2000-01-01T${visit.time}`).format(TIME_FORMAT)} · {visit.type} · {visit.location}{visit.later ? ` · ${visit.later}` : ''}
         </Box>
       </Box>
       <Box sx={agentBodySx}>
@@ -96,6 +101,7 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
                 </div>
                 {status === 'help' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>What went wrong</strong>{progress.help}</div></Box> : null}
                 {status === 'unsent' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>What went wrong</strong>{progress.unsent} The address is set in Settings &gt; Locations.</div></Box> : null}
+                {progress.alone && progress.cardDecision === 'replaced' ? <AgentLookedAt at={progress.looked} undo={UNDO} onLook={() => { run.record(visit, { looked: dayjs().toISOString() }, 'You looked at the insurance the agent replaced'); onSuccess('Marked as looked at.'); }} /> : null}
                 {newCard && progress.finished ? (
                   <Box sx={boxSx}>
                     <Typography component="h4" sx={headingSx}>Insurance</Typography>
@@ -104,10 +110,10 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
                       <div><dt>On the new card</dt><dd data-flagged={!progress.cardDecision || undefined}>{CARD_NEW.plan}, {CARD_NEW.member}</dd></div>
                       <div><dt>The plan says</dt><dd>New policy is active today</dd></div>
                     </Box>
-                    {progress.cardDecision ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />{progress.cardDecision === 'replaced' ? 'You replaced the insurance on file' : 'You kept the insurance on file'}</Box> : null}
+                    {progress.cardDecision ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />{progress.cardDecision === 'replaced' ? `${progress.alone ? 'The agent' : 'You'} replaced the insurance on file` : 'You kept the insurance on file'}</Box> : null}
                   </Box>
                 ) : null}
-                {(status === 'arrived' || status === 'approve') ? (
+                {(status === 'arrived' || status === 'approve' || status === 'alone') ? (
                   <Box sx={effectsSx}>
                     <Typography component="h4" sx={headingSx}>Still for a person</Typography>
                     <ul>
@@ -137,6 +143,7 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
                       <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(visit, { cardDecision: 'kept' }, 'You kept the insurance on file'); onSuccess('Insurance on file kept.'); }}>Keep the one on file</CustomButton>
                     </>
                   ) : null}
+                  {progress.alone && progress.cardDecision === 'replaced' ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(visit, { cardDecision: 'kept' }, 'You put the old insurance back'); onSuccess('The old insurance is on file again.'); }}>{UNDO}</CustomButton> : null}
                   {status === 'unsent' ? <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { unsent: undefined }, 'You fixed the empty field and had the agent send the link'); setWorking('link'); }}>The field is fixed, send the link</CustomButton> : null}
                   {status === 'waiting' ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(visit, {}, 'You had the agent send the link again'); setWorking('link'); }}>Send the link again</CustomButton> : null}
                   {status === 'ready' || status === 'here' ? <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { arrived: true }, status === 'here' ? 'You saw the patient. Marked Arrived' : 'You marked the patient Arrived'); onSuccess(`${name} is marked Arrived.`); }}>Mark Arrived</CustomButton> : null}

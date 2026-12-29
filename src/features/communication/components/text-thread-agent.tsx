@@ -11,6 +11,7 @@ import {
   agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, quietSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
 import { noteSx } from '../../schedule/components/coverage-run-styles';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 import {
   LOOK_AHEAD_DAYS, PICK_WITHIN, REVIEW_AFTER_HOURS, REVIEW_EVERY_DAYS, REVIEW_HOURS, SLOTS_OFFERED, reviewText, slotLabel, type TextThread,
@@ -18,11 +19,15 @@ import {
 import { TEXT_BADGE, moveSteps, pickedSlot, reviewDue, type TextRun, type TextStatus } from '../hooks/use-text-agent';
 import { textBubbleSx, turnsSx } from './voicemail-styles';
 
+/** Takes back a move the agent made alone. */
+const UNDO = 'Put the first visit back and call';
+
 const WHO = { practice: 'Practice', agent: 'Agent', patient: 'Patient' };
 
 const TITLE: Record<TextStatus, string> = {
   approve: 'The patient picked a new time',
   waiting: 'Waiting for the patient to pick',
+  alone: 'The agent moved this visit on its own',
   moved: 'Visit moved',
   person: 'The agent left this to a person',
   call: 'Call task created',
@@ -68,6 +73,7 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
   const reschedule = thread.kind === 'reschedule' ? thread : undefined;
   const review = thread.kind === 'review' ? thread : undefined;
   const first = patient.split(' ')[0];
+  const moved = status === 'moved' || status === 'alone';
 
   return (
     <Box component="section" aria-label={reschedule ? 'Rescheduling agent' : 'Review request'} sx={agentPanelSx}>
@@ -75,7 +81,7 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
         <Typography component="h3" sx={headingSx}>{reschedule ? 'Rescheduling agent' : 'Review request'}</Typography>
         {moving ? <AgentPill tone="info" label="Moving" /> : <AgentPill {...TEXT_BADGE[status]} />}
         <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
-        {reschedule ? <AgentModeNote agent="reschedule" name="The rescheduling agent" alone="It moves an office visit to the time the patient picked with no approval, when the new time is with the same provider, is still open and is not within 2 hours of the first visit." still="This demo screen still shows the approval step." /> : null}
+        {reschedule ? <AgentModeNote agent="reschedule" name="The rescheduling agent" alone="It moves an office visit to the time the patient picked with no approval, when the new time is with the same provider, is still open and is not within 2 hours of the first visit. A procedure and a reply about symptoms still go to a person." /> : null}
       </Box>
       {moving && reschedule ? (
         <Box sx={agentScrollSx}>
@@ -86,9 +92,15 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
           <Box sx={agentScrollSx} key={status}>
             <div>
               <Typography component="h4" sx={titleSx}>{TITLE[status]}</Typography>
-              <Typography sx={quietSx}>{thread.visit}</Typography>
+              <Typography sx={quietSx}>{thread.visit}{thread.later ? ` · ${thread.later}` : ''}</Typography>
             </div>
             <Typography sx={textSx}>{why}</Typography>
+            {moved && run.state.alone[id] ? (
+              <>
+                <Typography sx={textSx}>Nobody approved this. The agent runs fully autonomous: it is an office visit with the same provider, the new time was still open, and the first visit was more than 2 hours away.</Typography>
+                <AgentLookedAt at={run.state.looked[id]} undo={UNDO} onLook={() => { run.mark('looked', id); onSuccess('Marked as looked at.'); }} />
+              </>
+            ) : null}
 
             {reschedule?.person ? (
               <Box sx={noteSx()} role="status">
@@ -100,13 +112,13 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
             {reschedule ? (
               <Box sx={boxSx}>
                 <Typography component="h4" sx={headingSx}>Booked now</Typography>
-                <Typography sx={status === 'moved' ? [textSx, { textDecoration: 'line-through' }] as never : textSx}>{slotLabel(reschedule.visitAt)}</Typography>
-                {status === 'moved' ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />Moved to {pickedSlot(reschedule)}</Box>
-                  : <Typography sx={quietSx}>{status === 'call' || status === 'closed' ? 'This visit was not moved. Move or cancel it from the Schedule after the call.' : 'This visit stays booked until staff approve a new time, so the patient is never left with none.'}</Typography>}
+                <Typography sx={moved ? [textSx, { textDecoration: 'line-through' }] as never : textSx}>{slotLabel(reschedule.visitAt)}</Typography>
+                {moved ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />Moved to {pickedSlot(reschedule)}</Box>
+                  : <Typography sx={quietSx}>{status === 'call' || status === 'closed' ? 'This visit was not moved. Move or cancel it from the Schedule after the call.' : 'This visit stays booked until a new time is confirmed, so the patient is never left with none.'}</Typography>}
               </Box>
             ) : null}
 
-            {reschedule?.offered && status !== 'moved' ? (
+            {reschedule?.offered && !moved ? (
               <Box sx={boxSx}>
                 <Typography component="h4" sx={headingSx}>The {SLOTS_OFFERED} times the agent texted</Typography>
                 <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: '6px', fontSize: 14 }}>
@@ -184,6 +196,13 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
                 <CustomButton sx={buttonMd} onClick={() => setMoving(true)}>Approve and move visit</CustomButton>
               </PermissionGate>
               <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.mark('byPhone', id); onSuccess('Call task created. The visit was not moved.'); }}>Call instead</CustomButton>
+            </Box>
+          ) : null}
+          {moved && run.state.alone[id] ? (
+            <Box sx={agentFootSx}>
+              <PermissionGate permission="schedule.book_appointment">
+                <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.undo(id); onSuccess('The first visit is booked again. Call task created.'); }}>{UNDO}</CustomButton>
+              </PermissionGate>
             </Box>
           ) : null}
           {status === 'waiting' ? (

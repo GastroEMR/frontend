@@ -16,7 +16,11 @@ import { sectionTitleSx, warningAlertSx } from './lead-details-dialog-styles';
 import { CallResultForm } from '../../communication/components/voicemail-agent';
 import { AGAIN_AFTER, ALERT_VIA, BACKUP, BACKUP_AFTER, CLINICIAN } from '../../communication/data/voicemail-data';
 import { CLINIC, HOLD, shownTime } from '../data/screening-data';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 import AgentModeNote from '../../settings/components/agent-mode-note';
+
+/** Takes back what the agent confirmed alone. */
+const UNDO = 'Take back the confirmation';
 
 const time = (iso: string | undefined) => dayjs(iso).format('hh:mm A');
 
@@ -25,7 +29,7 @@ const time = (iso: string | undefined) => dayjs(iso).format('hh:mm A');
  * (`data/screening-data.ts`): nothing is sent, and no visit is booked.
  */
 export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSuccess: (message: string) => void }) {
-  const { state, mark, finish } = useScreening();
+  const { state, mark, finish, undo } = useScreening();
   // The clinician is writing down what happened on the call-back.
   const [closing, setClosing] = useState(false);
   // The agent carrying out what staff just clicked. What they decided is saved already.
@@ -38,6 +42,7 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
   const result = resultOf(screening);
   const [called, confirmed, reviewed, referral, reached] = [state.called[key], state.confirmed[key], state.reviewed[key], state.referral[key], state.reached[key]];
   const [taken, tried, outcome] = [state.taken[key], state.tried[key], state.results[key]];
+  const alone = Boolean(state.alone[key] && confirmed);
   const hmo = needsReferralCheck(answers.plan);
   // The referring office faxes the chart note and hands the same patient the card: the two belong together.
   const onFile = referralFaxFor(screening);
@@ -76,7 +81,7 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
         <AgentPill {...(screeningBadge(lead.phone) ?? SCREENING_BADGE[result])} />
         <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
       </Box>
-      <Box sx={{ mb: 1, '&:empty': { display: 'none' } }}><AgentModeNote agent="screening" name="The screening agent" alone="It confirms the time the patient picked when that time is still open and no answer raised a warning." still="This demo screen still shows the approval step." /></Box>
+      <Box sx={{ mb: 1, '&:empty': { display: 'none' } }}><AgentModeNote agent="screening" name="The screening agent" alone="It confirms the time the patient picked when that time is still open, no answer raised a warning and the plan needs no referral check." still="In this demo staff still convert the lead to a patient." /></Box>
       {work ? <AgentWorking key={work.title} {...work} /> : (
         <Box sx={{ display: 'grid', gap: 1.5 }}>
           {result === 'emergency' ? (
@@ -127,7 +132,10 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
           {reached ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You called at {time(reached)}</Box> : null}
           {taken && !called ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You took the call-back at {time(taken)}. The alerts stopped{tried ? `. No answer at ${time(tried)}` : ''}</Box> : null}
           {called ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You reached them at {time(called)}{outcome ? `: ${outcome.what.toLowerCase()}. ${outcome.note}` : ''}</Box> : null}
-          {confirmed ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />You confirmed the {picked ? 'time' : 'request'} at {time(confirmed)}</Box> : null}
+          {confirmed ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />{alone ? 'The agent' : 'You'} confirmed the {picked ? 'time' : 'request'}{alone ? ' on its own' : ''} at {time(confirmed)}</Box> : null}
+          {alone ? <Typography sx={quietSx}>Nobody approved this. The agent runs fully autonomous: no answer raised a warning and the plan needs no referral check.</Typography> : null}
+          {alone ? <AgentLookedAt at={state.looked[key]} undo={UNDO} onLook={() => { mark('looked', lead.phone); onSuccess('Marked as looked at.'); }} /> : null}
+          {open && alone ? <PermissionGate permission="leads.convert_lead"><Box><CustomButton variant="outline" sx={buttonMd} onClick={() => { undo(lead.phone); onSuccess(`Confirmation taken back. Tell ${lead.firstName} by phone.`); }}>{UNDO}</CustomButton></Box></PermissionGate> : null}
           {confirmed ? <Typography sx={quietSx}>Next: convert the lead to a patient, then {picked ? `put ${shownTime(picked)} on the schedule in` : 'book the visit in'} <Link to="/schedule/appointments">Schedule &gt; Appointments</Link>.</Typography> : null}
           {open && result === 'emergency' && !called && !taken ? (
             <Box sx={{ display: 'grid', gap: 1 }}>

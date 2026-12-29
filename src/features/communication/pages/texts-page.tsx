@@ -35,7 +35,7 @@ export default function TextsPage() {
   const rows = [...TEXT_THREADS].sort((a, b) => lastAt(b).localeCompare(lastAt(a))).map((thread) => {
     const status = textStatus(thread, run.state);
     return {
-      id: thread.id, name: thread.patient, phone: thread.phone, at: lastAt(thread), line: thread.visit, badge: TEXT_BADGE[status],
+      id: thread.id, name: thread.patient, phone: thread.phone, at: lastAt(thread), line: thread.later ?? thread.visit, badge: TEXT_BADGE[status],
       icon: thread.kind === 'review' ? 'star' as const : 'event' as const,
       foot: [thread.kind === 'review' ? 'Review request' : 'Reschedule'], problem: status === 'person' || status === 'reply',
       view: TEXT_VIEWS.find(({ has }) => has?.includes(status))?.id ?? '',
@@ -67,7 +67,7 @@ export default function TextsPage() {
                 <Box component="span" sx={quietSx}>{open.kind === 'review' ? 'Review request' : 'Reschedule'} · {open.phone}</Box>
               </Box>
               <Box sx={agentBodySx}>
-                <TextThreadMessages key={`${open.id} texts`} thread={open} movedAt={run.state.moved[open.id]} />
+                <TextThreadMessages key={`${open.id} texts`} thread={open} movedAt={run.state.moved[open.id] ?? run.state.alone[open.id]} />
                 <TextThreadAgent key={`${open.id} agent`} thread={open} status={textStatus(open, run.state)} run={run} onSuccess={showSuccess} />
               </Box>
             </>
@@ -75,7 +75,7 @@ export default function TextsPage() {
             <Box sx={{ m: 'auto', p: 3, textAlign: 'center' }}>
               <MaterialSymbol name="chat_bubble" size={32} color={palette.secondary['50']} />
               <Typography component="h2" sx={titleSx}>Select a text to open it</Typography>
-              <Typography sx={quietSx}>A patient who cannot come gets three open times by text, and staff approve the pick. After a visit, every patient gets one review request.</Typography>
+              <Typography sx={quietSx}>A patient who cannot come gets three open times by text. Staff approve the pick, unless the agent runs fully autonomous. After a visit, every patient gets one review request.</Typography>
             </Box>
           )}
         </Box>

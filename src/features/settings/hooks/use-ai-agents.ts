@@ -93,6 +93,15 @@ export function brokenOf(id: string): ConnectionRow | undefined {
 /** How an agent runs right now, for the screen it works on. `staff` where there is no such agent. */
 export const modeOf = (id: string): AgentMode => kept[id]?.mode ?? AGENTS.find((agent) => agent.id === id)?.mode ?? 'staff';
 
+/**
+ * How many more items this agent may finish with nobody approving right now: none unless it runs fully autonomous, then
+ * what is left of its daily limit. `done` holds what it finished alone today, by id.
+ */
+export function aloneRoom(id: string, done: Record<string, string | undefined>): number {
+  if (modeOf(id) !== 'autonomous') return 0;
+  return roomToday(kept[id]?.dailyLimit ?? DEFAULT_DAILY_LIMIT, Object.values(done).filter(Boolean).length);
+}
+
 /** Every change of mode made since the app opened, for the audit log (`dummy-data/data/settings.ts`). */
 export const modeChanges = () => Object.entries(kept).map(([id, { mode, savedAt, bySystem }]) => ({
   at: savedAt, text: `${AGENTS.find((agent) => agent.id === id)?.name ?? id} set to ${MODE_LABEL[mode]}${bySystem ? ' by the system: nobody looked at its work in time' : ''}`,
@@ -105,22 +114,8 @@ export interface AloneRow extends AloneItem { rule: string }
 export const withRules = (agent: Pick<AiAgent, 'steps'>, items: AloneItem[]): AloneRow[] =>
   items.map((item) => ({ ...item, rule: agent.steps.find(({ name }) => name === item.step)?.rule ?? '' }));
 
-// When the app was opened: the sample items are a little older than that.
-const OPENED = dayjs();
-let lookedAt: Record<string, string> = {};
-
-/**
- * What an agent with no acting-alone screen of its own would have finished today: nothing until it is saved as Fully
- * autonomous. The fax and insurance agents have real items on their own screens instead.
- */
-export function sampleAlone({ aloneSample = [], mode }: Pick<AiAgent, 'aloneSample' | 'mode'>, looked: Record<string, string> = lookedAt): AloneItem[] {
-  if (mode !== 'autonomous') return [];
-  return aloneSample.map((item, at) => ({ ...item, at: OPENED.subtract(35 * (at + 1), 'minute').toISOString(), looked: Boolean(looked[item.id]) }));
-}
-
 export function useAiAgents() {
   const [saved, setSaved] = useState(kept);
-  const [looked, setLooked] = useState(lookedAt);
   const [down, setDown] = useState(broken);
   const [overdue, setOverdue] = useState(late);
   const agents = AGENTS.map((agent) => ({ ...agent, ...saved[agent.id] })) as (AiAgent & { savedAt?: string; bySystem?: boolean })[];
@@ -146,9 +141,6 @@ export function useAiAgents() {
       setDown(broken);
     },
     agents,
-    looked,
-    /** A person has seen one sample item an agent did alone. */
-    look: (id: string) => { lookedAt = { ...lookedAt, [id]: dayjs().toISOString() }; setLooked(lookedAt); },
     save: (id: string, choice: AgentChoice) => {
       // A person decided again: the late mark is answered.
       late = Object.fromEntries(Object.entries(late).filter(([key]) => key !== id));

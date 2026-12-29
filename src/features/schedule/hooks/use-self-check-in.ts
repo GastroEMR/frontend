@@ -2,19 +2,22 @@ import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { TIME_FORMAT } from '../../../lib/formatters';
 import type { AgentPill } from '../../referrals/components/referral-badges';
-import { FORMS, HERE_FROM, INTAKE_FORMS, SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
+import type { AloneItem } from '../../settings/data/ai-agents';
+import { aloneRoom } from '../../settings/hooks/use-ai-agents';
+import { CARD_NEW, FORMS, HERE_FROM, INTAKE_FORMS, SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
 export const CHECK_INS: CheckInVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_CHECK_INS : [];
 
 export const HAS_SELF_CHECK_IN = CHECK_INS.length > 0;
 
-export type SelfCheckInStatus = 'help' | 'unsent' | 'approve' | 'arrived' | 'here' | 'ready' | 'waiting' | 'done';
+export type SelfCheckInStatus = 'help' | 'unsent' | 'approve' | 'alone' | 'arrived' | 'here' | 'ready' | 'waiting' | 'done';
 
 export const SELF_CHECK_IN_BADGE: Record<SelfCheckInStatus, Parameters<typeof AgentPill>[0]> = {
   help: { label: 'Needs front desk', tone: 'critical' },
   unsent: { label: 'Link not sent', tone: 'critical' },
   approve: { label: 'New card to approve', tone: 'warning' },
+  alone: { label: 'Replaced by agent', tone: 'info' },
   arrived: { label: 'Arrived, nurse check needed', tone: 'success' },
   here: { label: 'Says they are here', tone: 'warning' },
   ready: { label: 'Done at home', tone: 'info' },
@@ -22,8 +25,11 @@ export const SELF_CHECK_IN_BADGE: Record<SelfCheckInStatus, Parameters<typeof Ag
   done: { label: 'With the care team', tone: 'neutral' },
 };
 
-/** What the patient did on the page, then what staff did about it. */
-export type Progress = CheckIn & { helped?: boolean; cardDecision?: 'replaced' | 'kept' };
+/**
+ * What the patient did on the page, then what staff did about it. `alone`: when the agent replaced the insurance with
+ * no approval, while it ran fully autonomous. `looked`: when a person looked at that.
+ */
+export type Progress = CheckIn & { helped?: boolean; cardDecision?: 'replaced' | 'kept'; alone?: string; looked?: string };
 
 interface SelfCheckInState {
   progress: Record<string, Progress | undefined>;
@@ -43,6 +49,7 @@ export function statusOf(visit: CheckInVisit, progress: Progress = visit.checkIn
   if (visit.past) return 'done';
   if (progress.help && !progress.helped) return 'help';
   if (progress.card === 'new' && progress.finished && !progress.cardDecision) return 'approve';
+  if (progress.alone && !progress.looked && progress.cardDecision === 'replaced') return 'alone';
   if (progress.arrived) return 'arrived';
   // A tap on the link proves nothing about where the patient is: a person has to see them.
   if (progress.here && progress.finished) return 'here';
@@ -110,6 +117,37 @@ export function findVisit({ last, dob, phone4 }: Identity, from: 'link' | 'table
 // Kept while the app is open, so a check-in on the patient page is on the staff list afterwards. A refresh starts over.
 let kept: SelfCheckInState = { progress: {}, log: {}, opened: {} };
 
+const progressIn = ({ progress }: SelfCheckInState, visit: CheckInVisit): Progress => progress[visit.id] ?? visit.checkIn;
+/** Adds a change to a visit, and the line its history shows for it. */
+const recorded = (state: SelfCheckInState, visit: CheckInVisit, change: Progress, text: string): SelfCheckInState => ({
+  ...state,
+  progress: { ...state.progress, [visit.id]: { ...progressIn(state, visit), ...change } },
+  log: { ...state.log, [visit.id]: [...(state.log[visit.id] ?? []), [dayjs().format(TIME_FORMAT), text]] },
+});
+
+/**
+ * The new cards the agent may put on file with nobody approving: the plan says the new policy is active, as it does for
+ * every sample card. What it replaced once it never replaces again.
+ */
+export const cardsAlone = (visits: CheckInVisit[], progressOf: (visit: CheckInVisit) => Progress, room: number) =>
+  visits.filter((visit) => statusOf(visit, progressOf(visit)) === 'approve' && !progressOf(visit).alone).slice(0, room);
+
+/** Fully autonomous (Settings > AI Agents): replaces the insurance from every new card that passes the rule, and says how many. */
+export function replaceAlone(): number {
+  const done = Object.fromEntries(CHECK_INS.map((visit) => [visit.id, progressIn(kept, visit).alone]));
+  const sure = cardsAlone(CHECK_INS, (visit) => progressIn(kept, visit), aloneRoom('check-in', done));
+  sure.forEach((visit) => {
+    kept = recorded(kept, visit, { cardDecision: 'replaced', alone: dayjs().toISOString() }, `The agent replaced the insurance with ${CARD_NEW.plan} on its own. The plan confirmed the new policy is active`);
+  });
+  return sure.length;
+}
+
+/** A row per card the agent put on file alone, with the step whose rule let it: the review list in Settings > AI Agents. No patient names. */
+export const aloneRows = (progressOf = (visit: CheckInVisit) => progressIn(kept, visit), visits: CheckInVisit[] = CHECK_INS): AloneItem[] => visits.flatMap((visit) => {
+  const { alone } = progressOf(visit);
+  return alone ? [{ id: visit.id, what: 'Replaced the insurance on file from a new card', step: 'Replace the insurance on file', at: alone, looked: statusOf(visit, progressOf(visit)) !== 'alone' }] : [];
+});
+
 export function useSelfCheckIn() {
   const [state, setState] = useState(kept);
   const set = (change: Partial<SelfCheckInState>) => {
@@ -118,12 +156,14 @@ export function useSelfCheckIn() {
   };
   return {
     state,
-    progressOf: (visit: CheckInVisit): Progress => state.progress[visit.id] ?? visit.checkIn,
+    progressOf: (visit: CheckInVisit) => progressIn(state, visit),
     /** Records what changed on a visit and the line its history shows for it. */
-    record: (visit: CheckInVisit, change: Progress, text: string) => set({
-      progress: { ...kept.progress, [visit.id]: { ...visit.checkIn, ...kept.progress[visit.id], ...change } },
-      log: { ...kept.log, [visit.id]: [...(kept.log[visit.id] ?? []), [dayjs().format(TIME_FORMAT), text]] },
-    }),
+    record: (visit: CheckInVisit, change: Progress, text: string) => {
+      kept = recorded(kept, visit, change, text);
+      // The patient may have just photographed a new card.
+      replaceAlone();
+      setState(kept);
+    },
     open: (id: string) => set({ opened: { ...kept.opened, [id]: true } }),
     setStranger: (helped?: boolean) => set({ stranger: helped ? undefined : dayjs().format(TIME_FORMAT) }),
   };

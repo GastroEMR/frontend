@@ -105,6 +105,8 @@ export interface ProcedureOrder {
   id: string;
   mrn: string;
   name: string;
+  /** Nina Sorensen, whose fax still waits: when in the days after it this sample is. Shown under the name. */
+  later?: string;
   dob: string;
   phone: string;
   type: ProcedureType;
@@ -154,6 +156,10 @@ export const SAMPLE_ORDERS: ProcedureOrder[] = [
   {
     id: 'yuki', mrn: '10395', name: 'Yuki Tanaka', dob: '1990-10-25', phone: '(555) 555-0132', type: 'Colonoscopy', reason: 'Change in bowel habits', provider: 'Marcus Reed, MD', orderedDaysAgo: 1,
     sedation: 'Moderate sedation', risks: [], payer: 'Medicare',
+  },
+  {
+    id: 'nina', mrn: '10409', name: 'Nina Sorensen', later: 'Later: after the first visit', dob: '1976-02-08', phone: '(555) 555-0843', type: 'Colonoscopy', reason: 'Screening', provider: 'Olivia Bennett, MD', orderedDaysAgo: 0,
+    sedation: 'Moderate sedation', risks: [], payer: 'Blue Shield PPO',
   },
   {
     id: 'edward', mrn: '10402', name: 'Edward Callahan', dob: '1947-04-13', phone: '(555) 555-0133', type: 'Colonoscopy', reason: 'Follow-up after polyps', provider: 'Marcus Reed, MD', orderedDaysAgo: 3,

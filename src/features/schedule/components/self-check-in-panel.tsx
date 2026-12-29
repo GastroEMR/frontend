@@ -19,6 +19,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'help', label: 'Needs front desk' },
   { value: 'unsent', label: 'Link not sent' },
   { value: 'approve', label: 'New card' },
+  { value: 'alone', label: 'Replaced by agent' },
   { value: 'arrived', label: 'Arrived' },
   { value: 'here', label: 'Says they are here' },
   { value: 'ready', label: 'Done at home' },
@@ -72,6 +73,7 @@ export default function SelfCheckInPanel({ searchTerm, onSuccess }: { searchTerm
             {visit.first} {visit.last}
           </Box>
           <Box sx={quietSx}>MRN {visit.mrn}</Box>
+          {visit.later ? <Box sx={quietSx}>{visit.later}</Box> : null}
         </>
       ),
     },
@@ -105,7 +107,7 @@ export default function SelfCheckInPanel({ searchTerm, onSuccess }: { searchTerm
             <TonePill tone="neutral" label="Simulated" />
             <Link to="/self-check-in"><CustomButton variant="outline" sx={buttonMd}>Open the tablet</CustomButton></Link>
             <PillTabs value={view} options={VIEWS} onChange={setView} ariaLabel="Self check-in views" />
-            <AgentModeNote agent="check-in" name="The check-in agent" alone="It replaces the insurance on file from a new card only when the plan confirms the new policy is active." still="This demo screen still shows the approval step." />
+            <AgentModeNote agent="check-in" name="The check-in agent" alone="It replaces the insurance on file from a new card only when the plan confirms the new policy is active." />
           </Box>
           {run.state.stranger ? (
             <Box sx={noteSx()} role="status">

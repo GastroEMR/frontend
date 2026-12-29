@@ -41,6 +41,8 @@ export interface CoverageVisit {
   id: string;
   mrn: string;
   name: string;
+  /** Nina Sorensen, whose fax still waits: when in the days after it this sample is. Shown under the name. */
+  later?: string;
   time: string;
   /** An appointment type and a provider of the dummy schedule, by name. */
   type: string;
@@ -306,5 +308,18 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
       action: 'Create task: ask for insurance', done: 'Task created for the front desk',
     },
     desk: 'No insurance on file. Ask for a card, or confirm that the patient is paying themselves.',
+  },
+  // The referral fax `AGENT-NEW` names this plan and member ID, "not yet verified". This is where it gets verified.
+  {
+    id: 'nina', mrn: '10409', name: 'Nina Sorensen', later: 'Later: once the fax is filed', time: '15:30', type: 'New patient visit', provider: 'Olivia Bennett, MD',
+    payer: 'Blue Shield PPO', cover: 'active', check: 'Nothing',
+    summary: 'Coverage is active and every amount is known. The plan and member ID came from the referral fax, and the plan confirmed both.',
+    facts: [
+      ['Coverage', 'Active'], ['Plan', 'Blue Shield PPO'], ['Member ID', 'BSP60317744'], ['Network', 'In network'], ['Deductible left', '$0'],
+      ['Coinsurance', '0%'], ['Copay', '$40 per visit'], ['Yearly maximum left', '$3,000 of $5,000'], ...NOT_NEEDED,
+    ],
+    benefits: { deductible: 0, coinsurance: 0, copay: 40, yearlyMax: 3000 },
+    lines: [{ name: 'New patient visit', code: '99204', price: 190 }],
+    desk: 'First visit. Referred for a screening colonoscopy.',
   },
 ];

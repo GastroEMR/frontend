@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import { emptyFields } from '../../../lib/merge-fields';
+import type { AloneItem } from '../../settings/data/ai-agents';
+import { aloneRoom } from '../../settings/hooks/use-ai-agents';
 import {
   CLINIC_EMAILS, FIRST_NAME, MISSED, MISSED_MAX_DAYS, SAMPLE_OUTREACH, type Email, type EmailKey, type OutreachEvent, type OutreachPatient, type OutreachStage, type OutreachStatus,
 } from '../data/recall-outreach-data';
@@ -21,8 +23,14 @@ export interface OutreachState {
   emails: Record<EmailKey, Email>;
   /** The agent has gone over the list since staff started this outreach. */
   prepared: boolean;
-  /** Empty until a person approves the batch. */
+  /** Empty until a person approves the batch, or the agent starts it alone. */
   approvedAt: string;
+  /** The agent started the batch with no approval, while it ran fully autonomous. */
+  alone?: boolean;
+  /** When a person looked at that. */
+  looked?: string;
+  /** The recalls table shows the first emails of this batch. */
+  stamped?: boolean;
   /** The day the demo shows, as days after the approval. */
   day: number;
   halted: boolean;
@@ -117,6 +125,27 @@ export function progressOf(patient: OutreachPatient, state: OutreachState): { st
 
 // Kept while the app is open, so visiting a chart and coming back does not undo an approval. A refresh starts over.
 let kept = EMPTY_OUTREACH_STATE;
+
+/**
+ * Whether the agent may start this week's batch with nobody approving: every message can go out as it stands, and the
+ * batch fits in what is left of the daily limit. The demo never splits a batch, so one that is too big waits for staff.
+ */
+export const batchAlone = (state: OutreachState, room: number, patients: OutreachPatient[] = OUTREACH_PATIENTS) => {
+  const size = batchOf(patients, state).contacted.length;
+  return !state.approvedAt && !emailLock(state) && size > 0 && size <= room;
+};
+
+/** Fully autonomous (Settings > AI Agents): starts the waiting batch when it passes the rule, and says how many patients are in it. */
+export function startAlone(): number {
+  if (!batchAlone(kept, aloneRoom('recall', {}))) return 0;
+  kept = { ...kept, prepared: true, approvedAt: dayjs().toISOString(), day: 0, alone: true };
+  return batchOf(OUTREACH_PATIENTS, kept).contacted.length;
+}
+
+/** The batch the agent started alone, with the step whose rule let it: the review list in Settings > AI Agents. */
+export const aloneRows = (state: OutreachState = kept, patients: OutreachPatient[] = OUTREACH_PATIENTS): AloneItem[] => (state.alone
+  ? [{ id: 'batch', what: `Started the weekly batch for ${batchOf(patients, state).contacted.length} patients`, step: 'Start each batch of messages', at: state.approvedAt, looked: Boolean(state.looked) || state.halted }]
+  : []);
 
 export function useRecallOutreach() {
   const [state, setState] = useState(kept);

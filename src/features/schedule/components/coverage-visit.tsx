@@ -295,7 +295,7 @@ export default function CoverageVisitDetail({
         <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to list</CustomButton>
         <Typography component="h2" sx={titleSx}>{visit.name}</Typography>
         <Box component="span" sx={quietSx}>
-          MRN {visit.mrn} · {visit.type} · {ESTIMATE_DAY} {clockOf(visit)} · {visit.provider}
+          MRN {visit.mrn} · {visit.type} · {ESTIMATE_DAY} {clockOf(visit)} · {visit.provider}{visit.later ? ` · ${visit.later}` : ''}
         </Box>
         <Box sx={{ ml: 'auto', flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
       </Box>

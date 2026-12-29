@@ -12,6 +12,7 @@ import {
   agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, historySx, quietSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
 import { factsSx, noteSx } from '../../schedule/components/coverage-run-styles';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 import { HOLD_FOR, SLOTS_OFFERED, URGENT_BACKUP, slotLabel, type VoiceCall } from '../data/voice-calls-data';
 import { CALL_BADGE, callHistory, confirmSteps, confirmText, pickedSlot, type CallStatus, type VoiceRun } from '../hooks/use-voice-calls';
@@ -22,6 +23,7 @@ const length = (seconds: number) => `${Math.floor(seconds / 60)}:${String(second
 
 const TITLE: Record<CallStatus, string> = {
   hold: 'A time is held for this caller',
+  alone: 'The agent booked this visit on its own',
   booked: 'Visit booked',
   released: 'Call-back task created',
   task: 'Call-back task created',
@@ -29,6 +31,9 @@ const TITLE: Record<CallStatus, string> = {
   transferred: 'Transferred to a person',
   urgent: 'Transferred to a clinician at once',
 };
+
+/** Takes back what the agent booked alone. */
+const UNDO = 'Cancel the visit and call back';
 
 /** What was said on the call, turn by turn, and the details the agent heard. */
 export function VoiceCallTranscript({ call }: { call: VoiceCall }) {
@@ -67,6 +72,7 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
   // The agent carrying out what staff just clicked. What they decided is saved already.
   const [booking, setBooking] = useState(false);
   const calling = status === 'task' || status === 'released';
+  const booked = status === 'booked' || status === 'alone';
 
   return (
     <Box component="section" aria-label="Voice agent" sx={agentPanelSx}>
@@ -74,7 +80,7 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
         <Typography component="h3" sx={headingSx}>Voice agent</Typography>
         {booking ? <AgentPill tone="info" label="Booking" /> : <AgentPill {...CALL_BADGE[status]} />}
         <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
-        <AgentModeNote agent="voice" name="The voice agent" alone="It books the time the caller picked with no approval, for an existing patient whose name and birth date match one chart, when the time is still open and the plan needs no referral check." still="This demo screen still shows the approval step." />
+        <AgentModeNote agent="voice" name="The voice agent" alone="It books the time the caller picked with no approval, for an existing patient whose name and birth date match one chart, when the time is still open and the plan needs no referral check. A caller with no chart still waits for staff." />
       </Box>
       {booking ? (
         <Box sx={agentScrollSx}>
@@ -88,6 +94,12 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
               {visit ? <Typography sx={quietSx}>{visit}</Typography> : null}
             </div>
             <Typography sx={textSx}>{why}</Typography>
+            {booked && run.state.alone[id] ? (
+              <>
+                <Typography sx={textSx}>Nobody approved this. The agent runs fully autonomous: the name and birth date match one chart and the time was still open.</Typography>
+                <AgentLookedAt at={run.state.looked[id]} undo={UNDO} onLook={() => { run.mark('looked', id); onSuccess('Marked as looked at.'); }} />
+              </>
+            ) : null}
 
             {status === 'urgent' ? (
               <Box sx={noteSx()} role="status">
@@ -109,14 +121,14 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
                     </Box>
                   ))}
                 </Box>
-                {status === 'hold' ? <Typography sx={quietSx}>Held for {HOLD_FOR}. The caller was told it is not booked until staff confirm. Nobody else can book it meanwhile.</Typography> : null}
+                {status === 'hold' ? <Typography sx={quietSx}>Held for {HOLD_FOR}. The caller was told it is not booked until it is confirmed. Nobody else can book it meanwhile.</Typography> : null}
                 {picked === undefined ? <Typography sx={quietSx}>The caller took none of them. The agent does not offer a second round.</Typography> : null}
               </Box>
             ) : null}
 
-            {status === 'hold' || status === 'booked' ? (
+            {status === 'hold' || booked ? (
               <Box sx={boxSx}>
-                <Typography component="h4" sx={headingSx}>{status === 'booked' ? `Sent to ${phone}` : `Text to ${phone} when you confirm`}</Typography>
+                <Typography component="h4" sx={headingSx}>{booked ? `Sent to ${phone}` : `Text to ${phone} when you confirm`}</Typography>
                 <Box sx={textBubbleSx}>{confirmText(call)}</Box>
               </Box>
             ) : null}
@@ -126,7 +138,7 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
                 <ul>{confirmSteps(call).map((step) => <li key={step}>{step}</li>)}</ul>
               </Box>
             ) : null}
-            {status === 'booked' ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />Booked for {pickedSlot(call)}</Box> : null}
+            {booked ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />Booked for {pickedSlot(call)}</Box> : null}
 
             {calling ? (
               <Box sx={effectsSx}>
@@ -163,6 +175,13 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
               </PermissionGate>
               <PermissionGate permission="schedule.book_appointment">
                 <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.mark('released', id); onSuccess('Time released. Call-back task created.'); }}>Release the time and call back</CustomButton>
+              </PermissionGate>
+            </Box>
+          ) : null}
+          {booked && run.state.alone[id] ? (
+            <Box sx={agentFootSx}>
+              <PermissionGate permission="schedule.book_appointment">
+                <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.undo(id); onSuccess('Visit cancelled. Call-back task created.'); }}>{UNDO}</CustomButton>
               </PermissionGate>
             </Box>
           ) : null}

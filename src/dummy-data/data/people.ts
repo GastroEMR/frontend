@@ -82,13 +82,24 @@ export const PATIENTS = remember(NAMES.map(([first_name, last_name, birth_sex, d
     portal_active: !noEmail && (i % 4 === 0 || i % 4 === 2), portal_invite_pending: i % 4 === 1, avatar_url: '', created_at: at(-(i * 9 + 30)),
   };
 }));
+/**
+ * Nina Sorensen, whose referral waits on the fax screen. Kept out of `PATIENTS`: her chart exists only once that fax is
+ * filed. The agents' samples show her on their screens as the days after it (`later` on each sample).
+ */
+export const NINA = remember([{
+  uuid: idOf('patient Nina Sorensen'), name: 'Nina Sorensen', patient_name: 'Nina Sorensen', full_name: 'Nina Sorensen', mrn: '10409', first_name: 'Nina', last_name: 'Sorensen',
+  birth_sex: 'Female', sex: 'Female', dob: '1976-02-08', date_of_birth: '1976-02-08', email: 'nina.sorensen@example.com', mobile_phone: '(555) 555-0843', phone: '(555) 555-0843',
+  status: 'Active', has_insurance: true, primary_payer_name: 'Blue Shield', coverage_status: 'active', last_appointment: null, portal_status: 'invited', portal_active: false,
+  portal_invite_pending: true, avatar_url: '', created_at: at(0, '09:20'),
+} as Row])[0];
+/** The sample patient with this chart number, Nina included. */
+export const patientOf = (mrn: unknown): Row => [...PATIENTS, NINA].find((row) => row.mrn === mrn) ?? PATIENTS[0];
+
 /** Whoever signs in with "patient" in the email. */
 export const PORTAL_PATIENT = PATIENTS[0];
 
-export const patientRef = (i: number): Row => {
-  const { uuid, name, mrn, dob, phone, sex, first_name, last_name } = pick(PATIENTS, i);
-  return { uuid, name, mrn, dob, phone, sex, first_name, last_name };
-};
+export const refOf = ({ uuid, name, mrn, dob, phone, sex, first_name, last_name }: Row): Row => ({ uuid, name, mrn, dob, phone, sex, first_name, last_name });
+export const patientRef = (i: number): Row => refOf(pick(PATIENTS, i));
 export const providerRef = (i: number): Row => {
   const { uuid, name, full_name, specialty, user } = pick(PROVIDERS, i);
   return { uuid, name, full_name, specialty, user };

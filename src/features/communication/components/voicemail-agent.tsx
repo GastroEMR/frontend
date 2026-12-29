@@ -14,9 +14,13 @@ import { noteSx } from '../../schedule/components/coverage-run-styles';
 import { AGAIN_AFTER, ALERT_VIA, BACKUP, BACKUP_AFTER, CATEGORY, CLINICIAN, OUTCOMES, type Voicemail } from '../data/voicemail-data';
 import { closeLock, sendSteps, textFor, VOICEMAIL_BADGE, voicemailHistory, type CallResult, type VoicemailRun, type VoicemailStatus } from '../hooks/use-voicemail';
 import { textBubbleSx } from './voicemail-styles';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 
 const time = (iso: string | undefined) => dayjs(iso).format('hh:mm A');
+
+/** For a text the agent sent alone: it cannot be taken back. */
+const CALL_TOO = 'Call the patient as well';
 
 const WRITE_STEPS = [
   'Writing out the recording',
@@ -35,6 +39,7 @@ const TITLE: Record<Exclude<VoicemailStatus, 'working'>, string> = {
   callback: 'Call-back task created',
   failed: 'The agent could not finish',
   lead: 'Lead created',
+  alone: 'The agent sent this text on its own',
   sent: 'Text sent',
   done: 'Closed',
 };
@@ -46,8 +51,15 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
   const missed = state.missed[id];
   const calling = ['urgent', 'accepted', 'person', 'taken', 'callback', 'failed'].includes(status);
   const raised = Boolean(state.raised[id]);
+  const sent = status === 'sent' || status === 'alone';
   return (
     <>
+      {sent && state.alone[id] ? (
+        <>
+          <Typography sx={textSx}>Nobody approved this. The agent runs fully autonomous: the caller matches one chart, the number is on it, and nothing in the message is urgent.</Typography>
+          <AgentLookedAt at={state.looked[id]} undo={CALL_TOO} onLook={() => run.mark('looked', id)} />
+        </>
+      ) : null}
       {status === 'urgent' ? (
         <Box sx={noteSx()} role="status">
           <MaterialSymbol name="warning" size={18} />
@@ -74,11 +86,11 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
         </Box>
       ) : null}
       {missed && calling ? <Typography sx={textSx}>You called at {time(missed)} and nobody answered. This stays open until someone reaches the caller.</Typography> : null}
-      {status === 'review' || status === 'sent' ? (
+      {status === 'review' || sent ? (
         <Box sx={boxSx}>
-          <Typography component="h4" sx={headingSx}>{status === 'sent' ? `Sent to ${phone}` : `Text to ${phone}`}</Typography>
+          <Typography component="h4" sx={headingSx}>{sent ? `Sent to ${phone}` : `Text to ${phone}`}</Typography>
           <Box sx={textBubbleSx}>{textFor(voicemail)}</Box>
-          <Typography sx={quietSx}>The text never says what the call was about. The link opens the visit request page: the patient asks for a time and staff confirm it.</Typography>
+          <Typography sx={quietSx}>The text never says what the call was about. The link opens the visit request page: the patient asks for a time and gets a text when it is confirmed.</Typography>
         </Box>
       ) : null}
       {status === 'review' ? (
@@ -190,6 +202,8 @@ function Buttons({ voicemail, status, run, onSend, onRaise, onResult, onSuccess 
         <CustomButton variant="outline" sx={buttonMd} onClick={() => mark('byPhone', 'Call-back task created. No text was sent.')}>Call instead</CustomButton>
       </>
     );
+  } else if ((status === 'sent' || status === 'alone') && run.state.alone[id]) {
+    main = <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.callToo(id); onSuccess('Call-back task created.'); }}>{CALL_TOO}</CustomButton>;
   } else if (status === 'person') {
     main = <CustomButton sx={buttonMd} onClick={() => mark('taken', 'This voicemail is with you.')}>Take this message</CustomButton>;
   }
@@ -243,7 +257,7 @@ export default function VoicemailAgent({ voicemail, status, run, onSuccess }: {
         <Typography component="h3" sx={headingSx}>Voicemail agent</Typography>
         {working ? <AgentPill tone="info" label={working === 'sending' ? 'Sending' : 'Alerting'} /> : <AgentPill {...VOICEMAIL_BADGE[status]} />}
         <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
-        <AgentModeNote agent="voicemail" name="The voicemail agent" alone="It texts the scheduling link with no approval when the caller's number is on the matching chart, and never for an urgent message." still="This demo screen still shows the approval step." />
+        <AgentModeNote agent="voicemail" name="The voicemail agent" alone="It texts the scheduling link with no approval when the caller's number is on the matching chart, and never for an urgent message." />
       </Box>
       {work || status === 'working' ? (
         <Box sx={agentScrollSx}>{work ? <AgentWorking key={work.title} {...work} /> : null}</Box>

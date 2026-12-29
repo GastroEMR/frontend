@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_AGENT_FAXES } from '../../referrals/data/fax-agent-data';
 import { OFFICES, officeFor, openTimes, SAMPLE_SCREENINGS, VISIT_TYPES } from '../data/screening-data';
-import { codeLock, HAS_SCREENING, leadSource, matchDecision, mergeScreening, offersTimes, needsReferralCheck, phoneKey, referralFaxFor, requestFor, requestsFrom, resultOf, samePerson, screeningFor } from './use-screening';
+import { codeLock, EMPTY_SCREENING_STATE, HAS_SCREENING, leadSource, matchDecision, mergeScreening, offersTimes, needsReferralCheck, phoneKey, referralFaxFor, requestFor, requestsAlone, requestsFrom, resultOf, samePerson, screeningFor, toConfirm } from './use-screening';
 
 describe('a possible match between a request and a fax', () => {
   it('stays open until a person says it is the same patient or another one', () => {
@@ -107,6 +107,22 @@ describe('referral screening design', () => {
     expect(referralFaxFor(thomas, SAMPLE_AGENT_FAXES)).toMatchObject({ fax: { id: 'AGENT-NO-DOB' }, match: 'possible' });
     // Without the dummy data there is nothing to look in.
     expect(referralFaxFor(nina)).toBeUndefined();
+  });
+
+  it('confirms alone only a routine request with no open question, once, and never on a rejected lead', () => {
+    const at = '2026-01-05T10:00:00Z';
+    const state = (part = {}) => ({ ...EMPTY_SCREENING_STATE, ...part });
+    const names = (part = {}, room = 25) => requestsAlone(state(part), room, SAMPLE_SCREENINGS, SAMPLE_AGENT_FAXES).map(({ first }) => first);
+    const [owen, nina, thomas] = ['5555550845', '5555550843', '5555550162'];
+    // Staff could confirm four. Hector has a warning answer and an HMO plan, and Thomas a possible match nobody decided.
+    expect(toConfirm(state(), SAMPLE_SCREENINGS).map(({ first }) => first)).toEqual(['Hector', 'Nina', 'Owen', 'Thomas']);
+    expect(names()).toEqual(['Nina', 'Owen']);
+    expect(names({}, 1)).toEqual(['Nina']);
+    expect(names({ same: { [thomas]: at } })).toEqual(['Nina', 'Owen', 'Thomas']);
+    expect(names({ rejected: { [owen]: at } })).toEqual(['Nina']);
+    // Staff took it back: it waits for them again, and the agent does not confirm it a second time.
+    expect(names({ alone: { [nina]: at } })).toEqual(['Owen']);
+    expect(toConfirm(state({ alone: { [nina]: at } }), SAMPLE_SCREENINGS).map(({ first }) => first)).toContain('Nina');
   });
 
   it('knows which office a card or link belongs to, and counts the requests of each', () => {

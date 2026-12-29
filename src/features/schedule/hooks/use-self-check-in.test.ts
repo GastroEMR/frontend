@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PATIENTS } from '../../../dummy-data/data/people';
+import { NINA, PATIENTS } from '../../../dummy-data/data/people';
 import { appointmentRows } from '../../../dummy-data/data/schedule';
 import { register } from '../../../dummy-data/server';
 import { schedule } from '../../../dummy-data/data/schedule';
 import dayjs from '../../../lib/dayjs';
 import { SAMPLE_CHECK_INS } from '../data/self-check-in-data';
-import { amountDue, findVisit, HAS_SELF_CHECK_IN, hereLock, itemsOf, statusOf } from './use-self-check-in';
+import { aloneRows, amountDue, cardsAlone, findVisit, HAS_SELF_CHECK_IN, hereLock, itemsOf, statusOf } from './use-self-check-in';
 
 const visit = (id: string) => SAMPLE_CHECK_INS.find((row) => row.id === id)!;
 const identity = (id: string) => ({ last: visit(id).last, dob: visit(id).dob, phone4: visit(id).phone.slice(-4) });
@@ -18,11 +18,25 @@ describe('self check-in design', () => {
   it("uses the patients and visits of today's dummy schedule", () => {
     register(schedule);
     const today = appointmentRows().filter((row) => dayjs(String(row.start_datetime)).isSame(dayjs(), 'day'));
-    SAMPLE_CHECK_INS.forEach(({ mrn, first, last, dob, phone, time, type, location }) => {
-      expect(PATIENTS.find((row) => row.mrn === mrn)).toMatchObject({ name: `${first} ${last}`, dob, phone });
+    SAMPLE_CHECK_INS.forEach(({ mrn, first, last, dob, phone, time, type, location, later }) => {
+      expect([...PATIENTS, NINA].find((row) => row.mrn === mrn)).toMatchObject({ name: `${first} ${last}`, dob, phone });
+      // Nina's visit is on the coverage run's day, not today.
+      if (later) return;
       const row = today.find((booked) => dayjs(String(booked.start_datetime)).format('HH:mm') === time);
       expect(row).toMatchObject({ patient: { name: `${first} ${last}` }, appointment_type: { name: type }, location: { name: location } });
     });
+  });
+
+  it('replaces the insurance alone only from a finished new card, once, and staff can put the old one back', () => {
+    const progress = (id: string, change = {}) => (row: { id: string; checkIn: object }) => ({ ...row.checkIn, ...(row.id === id ? change : {}) });
+    expect(cardsAlone(SAMPLE_CHECK_INS, progress(''), 25).map(({ id }) => id)).toEqual(['henry']);
+    expect(cardsAlone(SAMPLE_CHECK_INS, progress(''), 0)).toEqual([]);
+    const done = { cardDecision: 'replaced' as const, alone: '2026-01-05T10:00:00Z' };
+    expect(statusOf(visit('henry'), { ...visit('henry').checkIn, ...done })).toBe('alone');
+    expect(statusOf(visit('henry'), { ...visit('henry').checkIn, ...done, looked: done.alone })).toBe('arrived');
+    expect(statusOf(visit('henry'), { ...visit('henry').checkIn, ...done, cardDecision: 'kept' })).toBe('arrived');
+    expect(cardsAlone(SAMPLE_CHECK_INS, progress('henry', { alone: done.alone }), 25)).toEqual([]);
+    expect(aloneRows(progress('henry', done), SAMPLE_CHECK_INS)).toMatchObject([{ id: 'henry', looked: false }]);
   });
 
   it('finds a visit only when all three details fit', () => {

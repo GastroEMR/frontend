@@ -28,7 +28,7 @@ function Patients({ run, onNext }: { run: RecallOutreachRun; onNext: () => void 
       id: 'use', label: 'Use', width: 60,
       render: ({ id, name }) => <CustomCheckbox showText={false} aria-label={`Contact ${name}`} checked={!state.off[id]} onChange={(on) => set({ off: { ...state.off, [id]: !on } })} />,
     },
-    { id: 'patient', label: 'Patient', width: '24%', render: ({ name, mrn }) => <><strong>{name}</strong><Box sx={quietSx}>MRN {mrn}</Box></> },
+    { id: 'patient', label: 'Patient', width: '24%', render: ({ name, mrn, later }) => <><strong>{name}</strong><Box sx={quietSx}>MRN {mrn}</Box>{later ? <Box sx={quietSx}>{later}</Box> : null}</> },
     {
       id: 'type', label: 'Due for', width: '36%', cellSx: { whiteSpace: 'normal' },
       render: ({ recalls, missed }) => (

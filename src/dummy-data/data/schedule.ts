@@ -4,7 +4,7 @@ import { bookedSlotOf, HOSPITAL_PLACE, PROCEDURES, SAMPLE_ORDERS } from '../../f
 import { find, idOf, remember, type Row } from '../fill';
 import { rowsOf, type DummyArea, type DummyRequest } from '../server';
 import catalog from '../catalog.json';
-import { at, author, day, icdRef, LOCATIONS, locationRef, ME, PATIENTS, patientRef, pick, plus, providerRef, PROVIDERS, times } from './people';
+import { at, author, day, icdRef, LOCATIONS, locationRef, ME, PATIENTS, patientOf, patientRef, pick, plus, providerRef, PROVIDERS, refOf, times } from './people';
 import { templateSections, TEMPLATES } from './settings';
 
 /** Appointment types: name, colour, minutes, kind of care. */
@@ -57,7 +57,7 @@ const makeAppointments = (): Row[] => times(85, (d) => d - 42)
     const isDone = code === 'completed';
     return {
       uuid: idOf(`appointment ${offset} ${slot}`), start_datetime, end_datetime: plus(start_datetime, Number(type.default_duration_minutes)), duration_minutes: type.default_duration_minutes,
-      timezone: 'America/Chicago', patient: patientRef(sample ? PATIENTS.findIndex((p) => p.mrn === sample.mrn) : offset > 0 ? pick(FREE_AHEAD, i * 5 + 2) : i * 5 + 2), provider: providerRef(sample ? PROVIDERS.findIndex((p) => p.name === sample.provider) : slot), appointment_type: type,
+      timezone: 'America/Chicago', patient: sample ? refOf(patientOf(sample.mrn)) : patientRef(offset > 0 ? pick(FREE_AHEAD, i * 5 + 2) : i * 5 + 2), provider: providerRef(sample ? PROVIDERS.findIndex((p) => p.name === sample.provider) : slot), appointment_type: type,
       procedure_types: type.care_type === 'procedure' ? [type] : [], location: locationRef(type.care_type === 'procedure' ? 1 : slot % 2 ? 2 : 0), status: statusOf(code),
       visit_mode: type.care_type === 'clinical' && slot === 6 ? 'telehealth' : 'in_person', care_type: type.care_type, room_number: String((slot % 4) + 1), indications: [icdRef(i)], reason: sample?.type ?? pick(REASONS, i),
       cancellation_reason: code === 'cancelled' ? 'Patient request' : '', cancelled_at: code === 'cancelled' ? at(offset - 1, '15:00') : null, cancelled_by: code === 'cancelled' ? ME.full_name : '',
@@ -184,7 +184,7 @@ const HOSPITAL = remember([{ uuid: idOf(HOSPITAL_PLACE), name: HOSPITAL_PLACE, b
 const pickedVisit = (body: Row): Row => {
   const type = APPOINTMENT_TYPES.find((t) => t.name === body.type_name) ?? APPOINTMENT_TYPES[0];
   return {
-    patient: patientRef(PATIENTS.findIndex((p) => p.mrn === body.mrn)), provider: providerRef(PROVIDERS.findIndex((p) => p.name === body.provider_name)), appointment_type: type, procedure_types: [type],
+    patient: refOf(patientOf(body.mrn)), provider: providerRef(PROVIDERS.findIndex((p) => p.name === body.provider_name)), appointment_type: type, procedure_types: [type],
     location: body.place_name === HOSPITAL_PLACE ? HOSPITAL : locationRef(1), timezone: 'America/Chicago', visit_mode: 'in_person', care_type: 'procedure', place_of_service: body.place_name === HOSPITAL_PLACE ? '22' : '24',
   };
 };

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PATIENTS } from '../../../dummy-data/data/people';
+import { NINA, PATIENTS } from '../../../dummy-data/data/people';
 import { appointmentRows, schedule } from '../../../dummy-data/data/schedule';
 import { register, type Row } from '../../../dummy-data/server';
 import dayjs from '../../../lib/dayjs';
 import { bookedSlotOf, OPENINGS, PACKET, packetFor, PREP_STEPS, PROCEDURES, SAMPLE_ORDERS } from '../data/procedure-orders-data';
-import { authOf, clearanceOf, followUpTime, HAS_PROCEDURE_ORDERS, orderStatus, packetOf, prepStepsOf, proposeTimes, reminderTimes } from './use-procedure-orders';
+import { aloneRows, authOf, clearanceOf, followUpTime, HAS_PROCEDURE_ORDERS, ordersAlone, orderStatus, type OrdersState, packetOf, prepStepsOf, proposeTimes, reminderTimes } from './use-procedure-orders';
 
 const order = (id: string) => SAMPLE_ORDERS.find((row) => row.id === id)!;
 const statusOf = (id: string, progress = {}) => orderStatus(order(id), progress, proposeTimes(order(id), []));
@@ -15,7 +15,7 @@ describe('procedure scheduling design', () => {
   });
 
   it('uses patients that exist, and times when the provider is free', () => {
-    SAMPLE_ORDERS.forEach(({ mrn, name, dob, phone }) => expect(PATIENTS.find((row) => row.mrn === mrn)).toMatchObject({ name, dob, phone }));
+    SAMPLE_ORDERS.forEach(({ mrn, name, dob, phone }) => expect([...PATIENTS, NINA].find((row) => row.mrn === mrn)).toMatchObject({ name, dob, phone }));
     register(schedule);
     const booked = appointmentRows().map((row) => ({ provider: String((row.provider as Row).name), start: String(row.start_datetime), end: String(row.end_datetime) }));
     // Nobody is offered a day they already have a visit on.
@@ -49,6 +49,22 @@ describe('procedure scheduling design', () => {
   it('does not offer a time someone else took', () => {
     const [first] = proposeTimes(order('yuki'), []);
     expect(proposeTimes(order('yuki'), [first.id]).map(({ id }) => id)).not.toContain(first.id);
+  });
+
+  it('sends times alone only once both checks are clear, once, and staff can withdraw them', () => {
+    const at = dayjs().toISOString();
+    const state = (progress: OrdersState['progress'] = {}): OrdersState => ({ progress, log: {}, opened: {}, gone: [] });
+    const ids = (progress?: OrdersState['progress'], room = 25) => ordersAlone(state(progress), room, SAMPLE_ORDERS).map(({ id }) => id);
+    expect(ids()).toEqual(['yuki', 'nina']);
+    expect(ids({}, 1)).toEqual(['yuki']);
+    // A clinician clears Henry's medical check: only then is the order the agent's to send.
+    expect(ids({ henry: { medical: at } })).toEqual(['henry', 'yuki', 'nina']);
+    const offered = proposeTimes(order('yuki'), []).map(({ id }) => id);
+    expect(statusOf('yuki', { offered, offeredAt: at, alone: at })).toBe('alone');
+    expect(statusOf('yuki', { offered, offeredAt: at, alone: at, looked: at })).toBe('offered');
+    expect(statusOf('yuki', { alone: at, stopped: 'Withdrawn' })).toBe('person');
+    expect(ids({ yuki: { alone: at } })).toEqual(['nina']);
+    expect(aloneRows(state({ yuki: { offered, offeredAt: at, alone: at } }), SAMPLE_ORDERS)).toMatchObject([{ id: 'yuki', looked: false }]);
   });
 
   it('is not ready until both checks are clear', () => {

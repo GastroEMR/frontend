@@ -53,6 +53,8 @@ export interface CheckInVisit {
   mrn: string;
   first: string;
   last: string;
+  /** Nina Sorensen, whose fax still waits: when in the days after it this sample is. Shown under the name. */
+  later?: string;
   dob: string;
   phone: string;
   time: string;
@@ -121,5 +123,10 @@ export const SAMPLE_CHECK_INS: CheckInVisit[] = [
     id: 'nadia', mrn: '10367', first: 'Nadia', last: 'Petrov', dob: '1977-12-20', phone: '(555) 555-0128', time: '14:30', type: 'EGD', location: TABLET_AT, procedure: true, estimate: approved('$75.00'),
     checkIn: { from: 'link', photoId: true, card: 'same', signed: ['privacy'], help: 'The patient did not sign the insurance and payment form.' },
     history: [LINK, ['Day before', 'The patient started at home and skipped the insurance and payment form'], ['Day before', 'The agent stopped and asked the front desk to help']],
+  },
+  // Not on today's schedule: her visit is on the coverage run's day. The estimate is the one from that run.
+  {
+    id: 'nina', mrn: '10409', first: 'Nina', last: 'Sorensen', later: 'Later: on the visit day', dob: '1976-02-08', phone: '(555) 555-0843', time: '15:30', type: 'New patient visit', location: 'GastroEMR Main Clinic', newPatient: true, estimate: approved('$40.00'),
+    checkIn: {}, history: [LINK],
   },
 ];

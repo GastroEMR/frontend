@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ComponentProps, type ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
 import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, useSearchParams } from 'react-router-dom';
@@ -73,6 +73,10 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
     await Promise.all(data.results.filter(({ reference }) => refs.includes(reference)).map(({ uuid }) => tasksRecallsPartialUpdate(uuid, stamp as never)));
     await queryClient.invalidateQueries({ queryKey: getTasksRecallsListQueryKey() });
   };
+  // The agent started this batch alone, from Settings: the table catches up the first time it is on screen.
+  const catchUp = useEffectEvent(() => { set({ stamped: true }); void stampEmailed().catch(() => undefined); });
+  const unstamped = Boolean(state.alone && !state.stamped);
+  useEffect(() => { if (unstamped) catchUp(); }, [unstamped]);
   const show = (next?: string, replace = false) => setParams({ tab: 'recalls', ...(next ? { [OUTREACH_PARAM]: next } : {}) }, { replace });
 
   if (view) {
@@ -128,12 +132,12 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
           <Typography component="h2" sx={headingSx}>{state.approvedAt ? 'Recall outreach batch' : HAS_MISSED ? 'Overdue recalls and missed visits, ready to review' : 'Overdue recalls, ready to review'}</Typography>
           <Typography sx={quietSx}>
             {state.approvedAt
-              ? `You approved a batch for ${batch.contacted.length} patients on ${formatDateTime(state.approvedAt)}.`
+              ? `${state.alone ? 'The agent started a batch on its own' : 'You approved a batch'} for ${batch.contacted.length} patients on ${formatDateTime(state.approvedAt)}.${state.alone && !state.looked ? ' Nobody has looked at it yet.' : ''}`
               : `The agent built this list on ${LIST_BUILT} at 06:00 AM and builds a new one every week. Nothing is sent until you approve. The batch is every overdue recall of the type chosen here${HAS_MISSED ? ', and every missed visit that still has no new time' : ''}: the table's filters only change what you see.`}
           </Typography>
         </Box>
         <TonePill tone="neutral" label="Simulated" />
-        <AgentModeNote agent="recall" name="The recall agent" alone="It starts each weekly batch itself, for patients the contact rules do not leave out, up to the daily limit." still="This demo screen still shows the approval step." />
+        <AgentModeNote agent="recall" name="The recall agent" alone="It starts each weekly batch itself, for patients the contact rules do not leave out, up to the daily limit." still="In this demo a batch bigger than the limit waits for staff." />
         {state.approvedAt ? (
           <CustomButton sx={buttonMd} onClick={() => show('batch')}>Open the batch</CustomButton>
         ) : (

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Box, Typography, useMediaQuery, type Theme } from '@mui/material';
 import { CustomButton, DataTable, MaterialSymbol, PillTabs, type DataTableColumn } from '../../../components/common';
+import dayjs from '../../../lib/dayjs';
 import { formatDateTime } from '../../../lib/formatters';
 import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import { quietSx, textSx, titleSx } from '../../referrals/components/referral-fax-agent-styles';
 import { visitHeadSx } from '../../schedule/components/coverage-run-styles';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 import { OUTREACH_BADGE } from '../constants/recall-outreach';
 import { CALL_DAY, SAMPLE_DAYS, SECOND_EMAIL_DAY, shownDay, type OutreachStatus } from '../data/recall-outreach-data';
 import { progressOf, type RecallOutreachRun } from '../hooks/use-recall-outreach';
@@ -14,6 +16,8 @@ import { linkSx, urgentSx } from './recall-outreach-styles';
 
 /** The simulated wait for the batch on another sample date. */
 const MOVE_MS = 900;
+
+const STOP = 'Stop this batch';
 
 const ORDER = Object.keys(OUTREACH_BADGE) as OutreachStatus[];
 
@@ -52,6 +56,7 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
         <>
           <Box component="button" type="button" onClick={(event) => { event.stopPropagation(); onOpen(patient.id); }} sx={linkSx}>{patient.name}</Box>
           <Box sx={quietSx}>MRN {patient.mrn}</Box>
+          {patient.later ? <Box sx={quietSx}>{patient.later}</Box> : null}
         </>
       ),
     },
@@ -80,7 +85,7 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
               <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to recalls</CustomButton>
               <Typography component="h2" sx={titleSx}>Outreach batch</Typography>
               <TonePill tone="neutral" label="Simulated" />
-              <Box component="span" sx={{ ...quietSx, flex: '1 1 260px' } as never}>You approved it on {formatDateTime(state.approvedAt)}</Box>
+              <Box component="span" sx={{ ...quietSx, flex: '1 1 260px' } as never}>{state.alone ? 'The agent started it on its own on' : 'You approved it on'} {formatDateTime(state.approvedAt)}</Box>
               {/* A stopped batch does not move on, so there is no later day to show. */}
               {halted ? null : (
                 <>
@@ -89,6 +94,7 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
                 </>
               )}
             </Box>
+            {state.alone && !halted && day < CALL_DAY ? <AgentLookedAt at={state.looked} undo={STOP} onLook={() => set({ looked: dayjs().toISOString() })} /> : null}
             {urgent ? (
               <Box sx={urgentSx} role="status">
                 <MaterialSymbol name="warning" size={18} />
@@ -108,7 +114,7 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>
               <Typography sx={{ ...textSx, flex: '1 1 300px' } as never}>{moving === undefined ? nextLine(day, halted) : `Loading what the agent has done by ${shownDay(moving)}`}</Typography>
               {halted ? <CustomButton sx={buttonMd} onClick={() => set({ halted: false })}>Restart this batch</CustomButton> : null}
-              {!halted && day < CALL_DAY ? <CustomButton variant="outline" sx={buttonMd} onClick={() => set({ halted: true })}>Stop this batch</CustomButton> : null}
+              {!halted && day < CALL_DAY ? <CustomButton variant="outline" sx={buttonMd} onClick={() => set({ halted: true })}>{STOP}</CustomButton> : null}
             </Box>
           </Box>
         }

@@ -13,13 +13,18 @@ import {
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CLEARANCE_DAYS, HOSPITAL_PLACE, packetFor, PREP_STEPS, PROCEDURE_PLACE, PROCEDURES, REPLY_DAYS, type ProcedureOrder } from '../data/procedure-orders-data';
 import { authOf, clearanceOf, isCleared, ORDER_BADGE, orderHistory, packetOf, reminderTimes, type OrdersRun, type OrderStatus } from '../hooks/use-procedure-orders';
+import AgentLookedAt from '../../settings/components/agent-looked-at';
 import { factsSx, noteSx, visitCardSx, visitHeadSx } from './coverage-run-styles';
+
+/** Takes back times the agent sent alone. */
+const UNDO = 'Withdraw the times and call';
 
 const TITLE: Record<OrderStatus, [title: string, text: string]> = {
   clearance: ['Not ready to offer times', 'The agent does not look for a time until both checks are clear.'],
   person: ['The agent stopped and needs a person', 'It does not book or send anything until someone has looked at this.'],
   failed: ['The agent could not finish', 'The text with the times was not delivered. Nothing is booked, and the times are still open.'],
   ready: ['Times are ready to send', 'Check the room, the provider and the days to prepare. The patient can book only the times you send.'],
+  alone: ['The agent sent the times on its own', 'Nobody approved this. The agent runs fully autonomous: the medical check was cleared, the insurance check passed and the times were still free. Now the patient picks one.'],
   offered: ['Waiting for the patient to pick', `If there is no answer in ${REPLY_DAYS} days, the front desk gets a call task.`],
   noreply: ['No reply, so someone needs to call', 'The offered times are still open. The link still works if the patient picks one now.'],
   answer: ['An answer needs a clinician', 'The patient answered a packet question in a way a clinician has to read before the visit. The agent never answers it, and does not move or cancel the visit.'],
@@ -45,6 +50,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
   const inDays = (days: number) => dayjs().add(days, 'day').format('YYYY-MM-DD');
   const { prepDays, minutes } = PROCEDURES[type];
   const cleared = isCleared(order, progress);
+  const sentAlone = Boolean(progress.alone) && (status === 'alone' || status === 'offered');
 
   const clear = (what: 'medical' | 'insurance', text: string) => {
     // An authorization found on file has dates, and the times stay inside them.
@@ -76,7 +82,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
       <Box sx={visitHeadSx}>
         <CustomButton variant="outline" sx={buttonMd} onClick={onBack}>Back to list</CustomButton>
         <Typography component="h2" sx={titleSx}>{name}</Typography>
-        <Box component="span" sx={quietSx}>MRN {order.mrn} · {formatDate(order.dob)} · {type} · {provider}</Box>
+        <Box component="span" sx={quietSx}>MRN {order.mrn} · {formatDate(order.dob)} · {type} · {provider}{order.later ? ` · ${order.later}` : ''}</Box>
       </Box>
       <Box sx={agentBodySx}>
         <Box component="section" aria-label="Order and checks" sx={agentPanelSx}>
@@ -143,6 +149,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                   <Typography component="h4" sx={titleSx}>{TITLE[status][0]}</Typography>
                   <Typography sx={textSx}>{TITLE[status][1]}</Typography>
                 </div>
+                {sentAlone ? <AgentLookedAt at={progress.looked} undo={UNDO} onLook={() => { run.record(order, { looked: dayjs().toISOString() }, 'You looked at the times the agent sent'); onSuccess('Marked as looked at.'); }} /> : null}
                 {status === 'person' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>Why it stopped</strong>{stopped}</div></Box> : null}
                 {status === 'failed' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>Why it could not finish</strong>The phone company reported that {order.phone} does not take texts. Check the number with the patient, or call.</div></Box> : null}
                 {status === 'prep' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>Call {name}</strong>{order.phone}. Go through the prep sheet and the ride home.</div></Box> : null}
@@ -212,7 +219,8 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                   {status === 'failed' ? <CustomButton sx={buttonMd} onClick={() => send('You checked the number. The agent sent the times again')}>I checked the number, send again</CustomButton> : null}
                   {status === 'answer' ? <PermissionGate permission="chart.sign_order"><CustomButton sx={buttonMd} onClick={() => { run.record(order, { packetRead: dayjs().toISOString() }, 'A clinician read the flagged answer'); onSuccess('Answer marked as read by a clinician.'); }}>Clinician: I read the answer</CustomButton></PermissionGate> : null}
                   {status === 'prep' ? <CustomButton sx={buttonMd} onClick={() => { run.record(order, { prepRead: true }, 'You went through the prep with the patient by phone'); onSuccess('Prep marked as explained.'); }}>I went through the prep by phone</CustomButton> : null}
-                  {status === 'offered' || status === 'noreply' ? <Link to={`/pick-a-time?order=${id}`}><CustomButton sx={buttonMd}>Open the patient page</CustomButton></Link> : null}
+                  {status === 'alone' || status === 'offered' || status === 'noreply' ? <Link to={`/pick-a-time?order=${id}`}><CustomButton sx={buttonMd}>Open the patient page</CustomButton></Link> : null}
+                  {sentAlone ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { offered: undefined, offeredAt: undefined, stopped: 'You withdrew the times the agent sent. The link has ended. Call the patient.' }, 'You withdrew the times the agent sent'); onSuccess('Times withdrawn. Call the patient.'); }}>{UNDO}</CustomButton> : null}
                   {status === 'noreply' ? <CustomButton variant="outline" sx={buttonMd} onClick={() => send('You called. The agent sent the times again')}>I called, send them again</CustomButton> : null}
                   {status === 'booked' || status === 'prep' || status === 'answer' ? <Link to={`/schedule/appointments?date=${dayjs(progress.booked?.start).format('YYYY-MM-DD')}`}><CustomButton sx={buttonMd}>See it in Appointments</CustomButton></Link> : null}
                 </Box>

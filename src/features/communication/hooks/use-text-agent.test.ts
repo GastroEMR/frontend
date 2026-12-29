@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { NINA, PATIENTS } from '../../../dummy-data/data/people';
+import { COVERAGE_DAY, SAMPLE_COVERAGE } from '../../schedule/data/coverage-run-data';
+import { SAMPLE_CHECK_INS } from '../../schedule/data/self-check-in-data';
 import { LOOK_AHEAD_DAYS, REVIEW_AFTER_HOURS, REVIEW_FROM_HOUR, REVIEW_TO_HOUR, SAMPLE_TEXT_THREADS, SLOTS_OFFERED, reviewText, type RescheduleThread, type ReviewRequest } from '../data/text-agent-data';
-import { EMPTY_TEXT_STATE, moveSteps, reviewDue, textStatus } from './use-text-agent';
+import { aloneRows, EMPTY_TEXT_STATE, moveSteps, reviewDue, textStatus, threadsAlone } from './use-text-agent';
 import dayjs from '../../../lib/dayjs';
 
 const thread = (id: string) => SAMPLE_TEXT_THREADS.find((row) => row.id === id)!;
@@ -43,16 +46,58 @@ describe('rescheduling agent design', () => {
   });
 });
 
+describe('rescheduling agent acting alone', () => {
+  const ids = (state = EMPTY_TEXT_STATE, room = 25, now = dayjs()) => threadsAlone(SAMPLE_TEXT_THREADS, state, room, now).map(({ id }) => id);
+
+  it('moves only an office visit with a time picked, and never within two hours of it', () => {
+    expect(ids()).toEqual(['omar', 'nina']);
+    expect(ids(EMPTY_TEXT_STATE, 1)).toEqual(['omar']);
+    const { visitAt } = thread('omar') as RescheduleThread;
+    expect(ids(EMPTY_TEXT_STATE, 25, dayjs(visitAt).subtract(90, 'minute'))).toEqual([]);
+  });
+
+  it('is marked until someone looks, and a move staff took back is not made again', () => {
+    const done = { ...EMPTY_TEXT_STATE, moved: { omar: at }, alone: { omar: at } };
+    expect(textStatus(thread('omar'), done)).toBe('alone');
+    expect(textStatus(thread('omar'), { ...done, looked: { omar: at } })).toBe('moved');
+    const undone = { ...done, moved: {}, byPhone: { omar: at } };
+    expect(textStatus(thread('omar'), undone)).toBe('call');
+    expect(ids({ ...undone, byPhone: {} })).toEqual(['nina']);
+    expect(aloneRows(undone, SAMPLE_TEXT_THREADS)).toMatchObject([{ id: 'omar', looked: true }]);
+  });
+
+  it('never says by text that staff confirm it: the agent may do that alone', () => {
+    SAMPLE_TEXT_THREADS.forEach(({ messages }) => messages.forEach(({ text }) => expect(text).not.toMatch(/staff confirm/)));
+  });
+});
+
+it('moves Nina to the visit the coverage run and check-in show for her', () => {
+  const nina = thread('nina') as RescheduleThread;
+  const visit = SAMPLE_COVERAGE.find(({ mrn }) => mrn === nina.mrn)!;
+  expect(dayjs(nina.offered![nina.picked!]).format('YYYY-MM-DD HH:mm')).toBe(`${COVERAGE_DAY.format('YYYY-MM-DD')} ${visit.time}`);
+  expect(SAMPLE_CHECK_INS.find(({ mrn }) => mrn === nina.mrn)?.time).toBe(visit.time);
+});
+
+it('uses the number and chart of a sample patient on every thread', () => {
+  SAMPLE_TEXT_THREADS.forEach((row) => {
+    const chart = [...PATIENTS, NINA].find(({ name }) => name === row.patient);
+    if (chart) expect({ mrn: row.mrn, phone: row.phone }).toEqual({ mrn: chart.mrn, phone: chart.phone });
+    if (chart && row.kind === 'review' && row.email) expect(row.email).toBe(chart.email);
+  });
+  // Waits on the fax screen as a new referral, so no past visit to ask about.
+  expect(SAMPLE_TEXT_THREADS.map(({ patient }) => patient)).not.toContain('Nora Whitfield');
+});
+
 describe('review request design', () => {
   it('goes out two hours after checkout', () => {
-    const nora = thread('review-nora') as ReviewRequest;
-    expect(textStatus(nora, EMPTY_TEXT_STATE)).toBe('scheduled');
-    expect(dayjs(reviewDue(nora)).diff(nora.checkedOut, 'hour')).toBeGreaterThanOrEqual(REVIEW_AFTER_HOURS);
+    const clara = thread('review-clara') as ReviewRequest;
+    expect(textStatus(clara, EMPTY_TEXT_STATE)).toBe('scheduled');
+    expect(dayjs(reviewDue(clara)).diff(clara.checkedOut, 'hour')).toBeGreaterThanOrEqual(REVIEW_AFTER_HOURS);
     expect(textStatus(thread('review-theodore'), EMPTY_TEXT_STATE)).toBe('sent');
   });
 
   it('keeps to the sending hours: an evening checkout is asked the next morning', () => {
-    const due = (checkedOut: string) => dayjs(reviewDue({ ...(thread('review-nora') as ReviewRequest), checkedOut })).format('MM-DD HH:mm');
+    const due = (checkedOut: string) => dayjs(reviewDue({ ...(thread('review-clara') as ReviewRequest), checkedOut })).format('MM-DD HH:mm');
     expect(due(dayjs('2026-01-05T18:30:00').toISOString())).toBe('01-06 09:00');
     expect(due(dayjs('2026-01-05T06:00:00').toISOString())).toBe('01-05 09:00');
     expect(due(dayjs('2026-01-05T10:00:00').toISOString())).toBe('01-05 12:00');
@@ -73,7 +118,7 @@ describe('review request design', () => {
     expect(textStatus(thread('review-victor'), EMPTY_TEXT_STATE)).toBe('held');
     expect(textStatus(thread('review-philip'), EMPTY_TEXT_STATE)).toBe('failed');
     // The practice switch stops what is scheduled, and changes nothing already sent.
-    expect(textStatus(thread('review-nora'), { ...EMPTY_TEXT_STATE, reviewsOff: true })).toBe('held');
+    expect(textStatus(thread('review-clara'), { ...EMPTY_TEXT_STATE, reviewsOff: true })).toBe('held');
     expect(textStatus(thread('review-theodore'), { ...EMPTY_TEXT_STATE, reviewsOff: true })).toBe('sent');
     expect(textStatus(thread('review-henry'), { ...EMPTY_TEXT_STATE, closed: { 'review-henry': at } })).toBe('held');
     expect(textStatus(thread('review-grace'), EMPTY_TEXT_STATE)).toBe('reply');

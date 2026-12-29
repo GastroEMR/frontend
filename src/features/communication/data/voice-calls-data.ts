@@ -7,7 +7,7 @@ import dayjs from '../../../lib/dayjs';
 
 /** Our suggested defaults. `docs/ai-agents/20-voice-agent.md` has the reasons. */
 export const SLOTS_OFFERED = 3;
-/** A time the caller picked is held this long for staff to confirm, then released. */
+/** A time the caller picked is held this long to be confirmed, then released. */
 export const HOLD_FOR = '1 business day';
 /** Whom an urgent caller is transferred to in opening hours. The clinic names both. */
 export const URGENT_LINE = 'Marcus Reed, MD';
@@ -87,9 +87,9 @@ export const SAMPLE_VOICE_CALLS: VoiceCall[] = [
       { who: 'caller', text: 'Omar Haddad, July nineteenth, nineteen eighty-two.' },
       { who: 'agent', text: `Thank you. The next open times with Dr. Reed are ${omarSlots.map(said).join(', ')}. Which one works?` },
       { who: 'caller', text: 'The second one.' },
-      { who: 'agent', text: `I am holding ${said(omarSlots[1])} for you. It is not booked yet: our staff confirm it, and you get a text when they do.` },
+      { who: 'agent', text: `I am holding ${said(omarSlots[1])} for you. It is not booked yet: you get a text when it is confirmed.` },
     ],
-    why: 'An existing patient asked for an office visit. The agent offered the next three open times and holds the one picked. Staff confirm it.',
+    why: 'An existing patient asked for an office visit. The agent offered the next three open times and held the one picked.',
     chart: 'Name and birth date match one chart, and the call came from the number on it.', match: { name: 'Omar Haddad', mrn: '10304' },
   },
   {
@@ -104,29 +104,29 @@ export const SAMPLE_VOICE_CALLS: VoiceCall[] = [
       { who: 'caller', text: 'Summit Mutual.' },
       { who: 'agent', text: `The next open new patient times are ${marisolSlots.map(said).join(', ')}. Which one works?` },
       { who: 'caller', text: 'The first.' },
-      { who: 'agent', text: `I am holding ${said(marisolSlots[0])} for you. Our staff confirm it and text you. Please bring your insurance card.` },
+      { who: 'agent', text: `I am holding ${said(marisolSlots[0])} for you. It is not booked yet: you get a text when it is confirmed. Please bring your insurance card.` },
     ],
     why: 'No chart matches, so the agent created a lead and holds the time on it. It never creates a patient.',
     chart: 'No chart matches this name and birth date.',
   },
   {
-    id: 'grace', received: ago(58), phone: '(555) 555-0127', name: '', dob: '', reason: 'Black stools and dizziness', seconds: 24, outcome: 'urgent', to: URGENT_LINE,
+    id: 'grace', received: ago(58), phone: '(555) 555-0112', name: '', dob: '', reason: 'Black stools and dizziness', seconds: 24, outcome: 'urgent', to: URGENT_LINE,
     lines: [
       { who: 'agent', text: `${GREETING} How can I help?` },
       { who: 'caller', text: 'I have had black stools since yesterday and I feel dizzy when I stand up.' },
       { who: 'agent', text: 'I am connecting you to a clinician now. Please stay on the line.' },
     ],
     why: 'The caller described bleeding and dizziness. The agent asked nothing more and transferred the call at once. It gives no advice.',
-    chart: 'The number is on this one chart. Not verified: the agent did not stop to ask for a name or a birth date.', match: { name: 'Grace Lindqvist', mrn: '10288' },
+    chart: 'The number is on this one chart. Not verified: the agent did not stop to ask for a name or a birth date.', match: { name: 'Grace Lindqvist', mrn: '10255' },
   },
   {
-    id: 'victor', received: ago(95), phone: '(555) 555-0163', name: 'Victor Santana', dob: '1959-05-30', reason: 'Schedule a colonoscopy', seconds: 71, outcome: 'task',
+    id: 'victor', received: ago(95), phone: '(555) 555-0121', name: 'Victor Santana', dob: '1975-04-22', reason: 'Schedule a colonoscopy', seconds: 71, outcome: 'task',
     toDo: ['Check that the order is cleared by the clinician', 'Offer procedure times from Schedule > To schedule'],
     lines: [
       { who: 'agent', text: `${GREETING} How can I help?` },
       { who: 'caller', text: 'Dr. Reed said I need a colonoscopy. I want to set the date.' },
       { who: 'agent', text: 'What is your full name and date of birth?' },
-      { who: 'caller', text: 'Victor Santana, May thirtieth, nineteen fifty-nine.' },
+      { who: 'caller', text: 'Victor Santana, April twenty-second, nineteen seventy-five.' },
       { who: 'agent', text: 'Thank you. A procedure is scheduled by our staff, because of the preparation and your ride home. Someone will call you today.' },
     ],
     why: 'The agent books office visits only. A procedure needs clearance, prep and a driver, so it opened a call-back task.',
@@ -168,7 +168,7 @@ export const SAMPLE_VOICE_CALLS: VoiceCall[] = [
       { who: 'caller', text: 'Lena Brooks, January fourteenth, nineteen eighty-eight.' },
       { who: 'agent', text: `The next open times are ${lenaSlots.map(said).join(', ')}. Which one works?` },
       { who: 'caller', text: 'The last one.' },
-      { who: 'agent', text: `I am holding ${said(lenaSlots[2])} for you. Our staff confirm it and text you.` },
+      { who: 'agent', text: `I am holding ${said(lenaSlots[2])} for you. It is not booked yet: you get a text when it is confirmed.` },
     ],
     why: 'An existing patient asked for an office visit. The agent held the time picked and staff confirmed it.',
     chart: 'Name and birth date match one chart, and the call came from the number on it.', match: { name: 'Lena Brooks', mrn: '10355' },
@@ -184,7 +184,7 @@ export const SAMPLE_VOICE_CALLS: VoiceCall[] = [
       { who: 'caller', text: 'Hannah Fitzgerald, August fifteenth, nineteen ninety-two.' },
       { who: 'agent', text: 'I have three open times with Dr. Reed. Which one works?' },
       { who: 'caller', text: 'The last one.' },
-      { who: 'agent', text: 'I am holding it for you. It is not booked yet: our staff confirm it, and you get a text when they do.' },
+      { who: 'agent', text: 'I am holding it for you. It is not booked yet: you get a text when it is confirmed.' },
     ],
     why: `Nobody confirmed the held time within ${HOLD_FOR}. The agent released it, so the calendar is not blocked, and opened a call-back task.`,
     chart: 'Name and birth date match one chart, and the call came from the number on it.', match: { name: 'Hannah Fitzgerald', mrn: '10325' },

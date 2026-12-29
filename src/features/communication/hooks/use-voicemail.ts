@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
 import type { AgentPill } from '../../referrals/components/referral-badges';
+import type { AloneItem } from '../../settings/data/ai-agents';
+import { aloneRoom } from '../../settings/hooks/use-ai-agents';
 import { AGAIN_AFTER, BACKUP, BACKUP_AFTER, CLINICIAN, SAMPLE_VOICEMAILS, type Voicemail } from '../data/voicemail-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
@@ -8,7 +10,7 @@ export const VOICEMAILS: Voicemail[] = import.meta.env.VITE_USE_DUMMY_DATA === '
 
 export const HAS_VOICEMAIL = VOICEMAILS.length > 0;
 
-export type VoicemailStatus = 'urgent' | 'accepted' | 'working' | 'review' | 'person' | 'taken' | 'callback' | 'failed' | 'lead' | 'sent' | 'done';
+export type VoicemailStatus = 'urgent' | 'accepted' | 'working' | 'review' | 'person' | 'taken' | 'callback' | 'failed' | 'lead' | 'alone' | 'sent' | 'done';
 
 export const VOICEMAIL_BADGE: Record<VoicemailStatus, Parameters<typeof AgentPill>[0]> = {
   urgent: { label: 'Urgent, nobody calling', tone: 'critical' },
@@ -20,15 +22,17 @@ export const VOICEMAIL_BADGE: Record<VoicemailStatus, Parameters<typeof AgentPil
   callback: { label: 'Call back', tone: 'info' },
   failed: { label: 'Could not finish', tone: 'critical' },
   lead: { label: 'Lead created', tone: 'success' },
+  alone: { label: 'Sent by agent', tone: 'info' },
   sent: { label: 'Text sent', tone: 'success' },
   done: { label: 'Done', tone: 'success' },
 };
 
-export type VoicemailView = 'all' | 'urgent' | 'review' | 'callback' | 'person' | 'done';
+export type VoicemailView = 'all' | 'urgent' | 'review' | 'alone' | 'callback' | 'person' | 'done';
 export const VOICEMAIL_VIEWS: { id: VoicemailView; label: string; has?: VoicemailStatus[] }[] = [
   { id: 'all', label: 'All' },
   { id: 'urgent', label: 'Urgent', has: ['urgent', 'accepted'] },
   { id: 'review', label: 'Needs approval', has: ['review'] },
+  { id: 'alone', label: 'Sent by agent', has: ['alone'] },
   { id: 'callback', label: 'Call back', has: ['callback', 'failed'] },
   { id: 'person', label: 'Needs a person', has: ['person', 'taken'] },
   { id: 'done', label: 'Done', has: ['lead', 'sent', 'done'] },
@@ -36,13 +40,13 @@ export const VOICEMAIL_VIEWS: { id: VoicemailView; label: string; has?: Voicemai
 
 /** What staff have done. Keys are voicemail ids; every value is the time it happened. */
 export type VoicemailState = Record<
-  /** `read`: written out in front of staff. `byPhone`: staff chose a call over the text. `raised`: marked urgent by staff. `accepted`: a clinician took the call-back. `missed`: called, no answer. */
-  'read' | 'opened' | 'raised' | 'accepted' | 'taken' | 'byPhone' | 'sent' | 'missed' | 'closed',
+  /** `read`: written out in front of staff. `byPhone`: staff chose a call over the text. `raised`: marked urgent by staff. `accepted`: a clinician took the call-back. `missed`: called, no answer. `alone`: the agent sent the text with no approval, while it ran fully autonomous. `looked`: a person has looked at that since. */
+  'read' | 'opened' | 'raised' | 'accepted' | 'taken' | 'byPhone' | 'sent' | 'missed' | 'closed' | 'alone' | 'looked',
   Record<string, string | undefined>
 >;
 
 export const EMPTY_VOICEMAIL_STATE: VoicemailState = {
-  read: {}, opened: {}, raised: {}, accepted: {}, taken: {}, byPhone: {}, sent: {}, missed: {}, closed: {},
+  read: {}, opened: {}, raised: {}, accepted: {}, taken: {}, byPhone: {}, sent: {}, missed: {}, closed: {}, alone: {}, looked: {},
 };
 
 export function voicemailStatus({ id, live, category, action, handledBy, failed }: Voicemail, state: VoicemailState): VoicemailStatus {
@@ -50,7 +54,7 @@ export function voicemailStatus({ id, live, category, action, handledBy, failed 
   if (state.closed[id]) return 'done';
   if (category === 'urgent' || state.raised[id]) return state.accepted[id] ? 'accepted' : 'urgent';
   if (failed) return 'failed';
-  if (handledBy || state.sent[id]) return 'sent';
+  if (handledBy || state.sent[id]) return state.alone[id] && !state.looked[id] ? 'alone' : 'sent';
   if (action === 'text' && !state.byPhone[id]) return 'review';
   if (action === 'lead') return 'lead';
   if (action === 'person') return state.taken[id] ? 'taken' : 'person';
@@ -97,7 +101,9 @@ export function voicemailHistory(voicemail: Voicemail, state: VoicemailState, re
     [received, 'Voicemail received'],
     [written, 'The agent wrote it out and sorted it'],
     [written, did],
-    [state.byPhone[id], 'You chose a call instead of the text. Call-back task created'],
+    [state.alone[id], 'The agent sent the text on its own and saved the message to the chart'],
+    [state.looked[id], 'You looked at what the agent did'],
+    [state.byPhone[id], state.alone[id] ? 'You asked for a call as well. Call-back task created' : 'You chose a call instead of the text. Call-back task created'],
     [category === 'urgent' ? undefined : state.raised[id], 'You marked it urgent'],
     [alertedAt, `${CLINICIAN} was alerted`],
     // Only once the time is up, and only if nobody had taken the call-back by then.
@@ -106,7 +112,7 @@ export function voicemailHistory(voicemail: Voicemail, state: VoicemailState, re
     [state.accepted[id], 'You took the call-back. The alerts stopped'],
     [state.taken[id], 'You took it'],
     [state.missed[id], 'You called. No answer'],
-    [handledBy ? after(6) : state.sent[id], failed ? `${handledBy} approved the text` : `${handledBy ?? 'You'} approved the text. It was sent, and the message saved to the chart`],
+    [handledBy ? after(6) : state.alone[id] ? undefined : state.sent[id], failed ? `${handledBy} approved the text` : `${handledBy ?? 'You'} approved the text. It was sent, and the message saved to the chart`],
     [failed ? after(7) : undefined, 'The text was not delivered. The agent created a call-back task for the front desk'],
     [state.closed[id], result ? `You reached the caller: ${result.what.toLowerCase()}. Phone note saved to the chart. Closed` : 'You reached the caller. Closed'],
   ];
@@ -116,6 +122,27 @@ export function voicemailHistory(voicemail: Voicemail, state: VoicemailState, re
 // Kept while the app is open, so opening another page and coming back does not undo anything. A refresh starts over.
 let kept = EMPTY_VOICEMAIL_STATE;
 let keptResults: Record<string, CallResult | undefined> = {};
+
+/**
+ * The texts the agent may send with nobody approving: a caller matched to one chart. An urgent message never gets this
+ * far, and neither does a number that opted out. What it sent once it never sends again.
+ */
+export const textsAlone = (voicemails: Voicemail[], state: VoicemailState, room: number) =>
+  voicemails.filter((row) => voicemailStatus(row, state) === 'review' && row.match && !state.alone[row.id]).slice(0, room);
+
+/** Fully autonomous (Settings > AI Agents): sends every text that passes the rule, and says how many. */
+export function textAlone(): number {
+  const now = dayjs().toISOString();
+  const sure = textsAlone(VOICEMAILS, kept, aloneRoom('voicemail', kept.alone));
+  sure.forEach(({ id }) => { kept = { ...kept, sent: { ...kept.sent, [id]: now }, alone: { ...kept.alone, [id]: now } }; });
+  return sure.length;
+}
+
+/** A row per text the agent sent alone, with the step whose rule let it: the review list in Settings > AI Agents. No patient names. */
+export const aloneRows = (state: VoicemailState = kept, voicemails: Voicemail[] = VOICEMAILS): AloneItem[] => voicemails.flatMap((row) => {
+  const at = state.alone[row.id];
+  return at ? [{ id: row.id, what: 'Texted a scheduling link to a caller', step: 'Text a scheduling link', at, looked: voicemailStatus(row, state) !== 'alone' }] : [];
+});
 
 export function useVoicemail() {
   const [state, setState] = useState(kept);
@@ -133,6 +160,13 @@ export function useVoicemail() {
     /** Records that something happened to a message, now. */
     mark: (what: keyof VoicemailState, id: string) => {
       kept = { ...kept, [what]: { ...kept[what], [id]: dayjs().toISOString() } };
+      // A message just written out may be one the agent may answer alone.
+      textAlone();
+      setState(kept);
+    },
+    /** A text cannot be taken back: staff call the patient the agent texted alone. */
+    callToo: (id: string) => {
+      kept = { ...kept, sent: { ...kept.sent, [id]: undefined }, byPhone: { ...kept.byPhone, [id]: dayjs().toISOString() } };
       setState(kept);
     },
   };

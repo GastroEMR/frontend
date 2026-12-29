@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PATIENTS } from '../../../dummy-data/data/people';
 import { AGAIN_AFTER, BACKUP_AFTER, CATEGORY, SAMPLE_VOICEMAILS } from '../data/voicemail-data';
 import { lengthOf } from './use-playback';
-import { closeLock, EMPTY_VOICEMAIL_STATE, HAS_VOICEMAIL, inOrder, sendSteps, textFor, voicemailHistory, voicemailStatus, type VoicemailState } from './use-voicemail';
+import { aloneRows, closeLock, EMPTY_VOICEMAIL_STATE, HAS_VOICEMAIL, inOrder, sendSteps, textFor, textsAlone, voicemailHistory, voicemailStatus, type VoicemailState } from './use-voicemail';
 
 const row = (id: string) => SAMPLE_VOICEMAILS.find((voicemail) => voicemail.id === id)!;
 const state = (part: Partial<VoicemailState> = {}): VoicemailState => ({ ...EMPTY_VOICEMAIL_STATE, ...part });
@@ -55,6 +55,23 @@ describe('voicemail agent design', () => {
     expect(voicemailStatus(row('omar'), state({ read }))).toBe('review');
     expect(voicemailStatus(row('omar'), state({ read, byPhone: { omar: now } }))).toBe('callback');
     expect(voicemailStatus(row('omar'), state({ read, sent: { omar: now } }))).toBe('sent');
+  });
+
+  it('sends a text alone only once the message is written out, and only once', () => {
+    const read = { omar: now };
+    const ids = (part?: Partial<VoicemailState>, room = 25) => textsAlone(SAMPLE_VOICEMAILS, state(part), room).map(({ id }) => id);
+    expect(ids()).toEqual([]);
+    expect(ids({ read })).toEqual(['omar']);
+    expect(ids({ read }, 0)).toEqual([]);
+    expect(ids({ read, raised: { omar: now } })).toEqual([]);
+    const done = { read, sent: { omar: now }, alone: { omar: now } };
+    expect(voicemailStatus(row('omar'), state(done))).toBe('alone');
+    expect(voicemailStatus(row('omar'), state({ ...done, looked: { omar: now } }))).toBe('sent');
+    expect(voicemailHistory(row('omar'), state(done)).map(({ text }) => text).join()).not.toContain('You approved');
+    // Staff asked for a call as well: the text is not sent twice.
+    expect(voicemailStatus(row('omar'), state({ ...done, sent: {}, byPhone: { omar: now } }))).toBe('callback');
+    expect(ids({ read, alone: { omar: now } })).toEqual([]);
+    expect(aloneRows(state(done), SAMPLE_VOICEMAILS)).toMatchObject([{ id: 'omar', looked: false }]);
   });
 
   it('keeps an urgent message open, and on top, until someone has reached the caller', () => {

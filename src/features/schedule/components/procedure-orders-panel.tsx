@@ -12,11 +12,12 @@ import { visitHeadSx } from './coverage-run-styles';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 import ProcedureOrderDetail from './procedure-order-detail';
 
-type View = 'all' | 'clearance' | 'ready' | 'offered' | 'call' | 'booked';
+type View = 'all' | 'clearance' | 'ready' | 'alone' | 'offered' | 'call' | 'booked';
 const VIEWS: { value: View; label: string; has?: OrderStatus[] }[] = [
   { value: 'all', label: 'All' },
   { value: 'clearance', label: 'Needs clearance', has: ['clearance'] },
   { value: 'ready', label: 'Ready to offer', has: ['ready'] },
+  { value: 'alone', label: 'Sent by agent', has: ['alone'] },
   { value: 'offered', label: 'Waiting', has: ['offered'] },
   { value: 'call', label: 'Needs a person', has: ['person', 'failed', 'noreply', 'prep', 'answer'] },
   { value: 'booked', label: 'Booked', has: ['booked', 'prep', 'answer'] },
@@ -68,6 +69,7 @@ export default function ProcedureOrdersPanel({ searchTerm, onSuccess }: { search
             {order.name}
           </Box>
           <Box sx={quietSx}>MRN {order.mrn}</Box>
+          {order.later ? <Box sx={quietSx}>{order.later}</Box> : null}
         </>
       ),
     },
@@ -104,11 +106,11 @@ export default function ProcedureOrdersPanel({ searchTerm, onSuccess }: { search
         <Box sx={{ ...visitHeadSx, p: 0, borderBottom: 0 } as never}>
           <Box sx={{ flex: '1 1 320px' }}>
             <Typography component="h2" sx={headingSx}>Ordered procedures</Typography>
-            <Typography sx={quietSx}>The agent finds open times once the medical and insurance checks are clear. You approve them, and the patient picks one.</Typography>
+            <Typography sx={quietSx}>The agent finds open times once the medical and insurance checks are clear. You approve them, unless the agent runs fully autonomous, and the patient picks one.</Typography>
           </Box>
           <TonePill tone="neutral" label="Simulated" />
           <PillTabs value={view} options={VIEWS} onChange={setView} ariaLabel="Procedure order views" />
-          <AgentModeNote agent="procedures" name="The scheduling agent" alone="It clears the insurance check when coverage is active and any authorization is on file, and sends the times once a clinician has cleared the patient." still="This demo screen still shows the approval step." />
+          <AgentModeNote agent="procedures" name="The scheduling agent" alone="It clears the insurance check when coverage is active and any authorization is on file, and sends the times once a clinician has cleared the patient." />
         </Box>
       }
     />

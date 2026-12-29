@@ -93,6 +93,7 @@ export default function CoverageRunPanel({ searchTerm, onSuccess }: { searchTerm
             {visit.name}
           </Box>
           <Box sx={quietSx}>MRN {visit.mrn}</Box>
+          {visit.later ? <Box sx={quietSx}>{visit.later}</Box> : null}
         </>
       ),
     },

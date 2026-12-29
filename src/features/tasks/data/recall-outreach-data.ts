@@ -61,6 +61,8 @@ export interface OutreachPatient {
   id: string;
   mrn: string;
   name: string;
+  /** Nina Sorensen, whose fax still waits: when in the days after it this sample is. Shown under the name. */
+  later?: string;
   recalls: OutreachRecall[];
   /** On the list for a missed visit, with or without an overdue recall. Either way it is one row and one message. */
   missed?: MissedVisit;
@@ -118,6 +120,7 @@ const henry = booking(weekday(12), '10:15', weekday(29), 'Front desk called and'
 const george = booking(weekday(1), '11:20', weekday(21), 'Front desk', 'The recall is closed and the second email was not sent.');
 const edward = booking(weekday(3), '14:40', weekday(27), 'Front desk', 'The recall is closed and the second email was not sent.');
 const aisha = booking(weekday(SECOND_EMAIL_DAY), '15:10', weekday(19), 'Front desk', 'The recall is closed. No call is needed.');
+const nina = booking(weekday(9), '11:05', weekday(20), 'Front desk', 'The recall is closed. No call is needed.');
 
 export const SAMPLE_OUTREACH: OutreachPatient[] = [
   {
@@ -191,6 +194,15 @@ export const SAMPLE_OUTREACH: OutreachPatient[] = [
     stages: [
       SENT,
       { from: 3, status: 'out', latest: `Used the stop link on ${shownDay(3)}`, title: 'The patient asked for no more reminders.', text: 'The recall stays open so the provider can see it. Only the patient can turn reminders back on.' },
+    ],
+  },
+  {
+    id: 'nina', mrn: '10409', name: 'Nina Sorensen', later: 'Later: when the next exam is due', texts: true, recalls: [{ ref: 'R-500', type: AVERAGE, provider: BENNETT, overdue: 14 }],
+    events: [FIRST, SECOND, TEXT, ...nina.events],
+    stages: [
+      SENT,
+      { from: SECOND_EMAIL_DAY, status: 'waiting', latest: `Second email and a text sent on ${shownDay(SECOND_EMAIL_DAY)}`, title: 'No reply yet.', text: `If the patient has not booked by ${shownDay(CALL_DAY)}, the agent creates a call task for the front desk.` },
+      nina.stage,
     ],
   },
   // Missed visits with no new time. No recall is behind these five.

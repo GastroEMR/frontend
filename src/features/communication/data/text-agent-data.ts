@@ -4,6 +4,7 @@
  * either, so they show only on the dummy data and are dropped from every build that uses the real API.
  */
 import dayjs from '../../../lib/dayjs';
+import { COVERAGE_DAY } from '../../schedule/data/coverage-run-data';
 
 /** Our suggested defaults. `docs/ai-agents/21-rescheduling-agent.md` and `22-review-requests.md` have the reasons. */
 export const SLOTS_OFFERED = 3;
@@ -26,6 +27,8 @@ export interface TextMessage { from: 'practice' | 'patient' | 'agent'; text: str
 interface TextBase {
   id: string;
   patient: string;
+  /** Nina Sorensen, whose fax still waits: when in the days after it this sample is. Shown under the name. */
+  later?: string;
   mrn: string;
   phone: string;
   /** The visit it is about, as shown. */
@@ -78,7 +81,7 @@ export const slotLabel = (iso: string) => dayjs(iso).format('ddd MM-DD-YYYY, hh:
 const reminder = (first: string, at: string) =>
   `Hi ${first}, a reminder of your visit at GastroEMR Main Clinic on ${slotLabel(at)}. Reply C to confirm or R if you cannot come. Reply STOP to opt out.`;
 const offer = (times: string[]) =>
-  `No problem. These times are open: ${times.map((iso, at) => `${at + 1}) ${slotLabel(iso)}`).join('  ')}. Reply 1, 2 or 3. Your visit stays booked until our staff confirm the new time.`;
+  `No problem. These times are open: ${times.map((iso, at) => `${at + 1}) ${slotLabel(iso)}`).join('  ')}. Reply 1, 2 or 3. Your visit stays booked until the new time is confirmed.`;
 /** The same words for every patient, whatever happened at the visit. Nothing about the visit is in it. */
 export const reviewText = (first: string, via: 'Text' | 'Email' = 'Text') =>
   `Hi ${first}, thank you for visiting GastroEMR Main Clinic. If you have a minute, a review helps other patients find us: ${REVIEW_LINK}. ${via === 'Text' ? 'Reply STOP to opt out.' : 'To stop these emails, use the link at the bottom.'}`;
@@ -98,6 +101,9 @@ const lenaSlots = slots(slot(2, 9, 30), slot(5, 13), slot(7, 10));
 const walterAt = slot(2, 8);
 const aishaAt = slot(1, 11, 30);
 const ivanAt = slot(1, 9);
+const ninaAt = slot(1, 10);
+/** The second one is her visit on the coverage run (`features/schedule/data/coverage-run-data.ts`). */
+const ninaSlots = slots(slot(2, 11), COVERAGE_DAY.hour(15).minute(30).toISOString(), slot(8, 9, 30));
 const ivanSlots = slots(slot(3, 16), slot(4, 10), slot(8, 9));
 
 export const SAMPLE_TEXT_THREADS: TextThread[] = [
@@ -110,7 +116,18 @@ export const SAMPLE_TEXT_THREADS: TextThread[] = [
       { from: 'patient', text: '2', at: ago(38) },
       { from: 'agent', text: `Thank you. We are checking ${slotLabel(omarSlots[1])} and will text you when it is confirmed.`, at: ago(38) },
     ],
-    why: 'The patient replied that they cannot come and picked the second time. The first visit is still booked. Staff approve the move.',
+    why: 'The patient replied that they cannot come and picked the second time.',
+  },
+  {
+    kind: 'reschedule', id: 'nina', patient: 'Nina Sorensen', later: 'Later: once the visit is booked', mrn: '10409', phone: '(555) 555-0843', visit: 'New patient visit with Olivia Bennett, MD', visitAt: ninaAt, offered: ninaSlots, picked: 1,
+    messages: [
+      { from: 'practice', text: reminder('Nina', ninaAt), at: ago(47) },
+      { from: 'patient', text: 'R', at: ago(29) },
+      { from: 'agent', text: offer(ninaSlots), at: ago(28) },
+      { from: 'patient', text: '2', at: ago(21) },
+      { from: 'agent', text: `Thank you. We are checking ${slotLabel(ninaSlots[1])} and will text you when it is confirmed.`, at: ago(21) },
+    ],
+    why: 'The patient replied that they cannot come and picked the second time.',
   },
   {
     kind: 'reschedule', id: 'lena', patient: 'Lena Brooks', mrn: '10355', phone: '(555) 555-0134', visit: 'Follow-up visit with Samuel Ortiz, NP', visitAt: lenaAt, offered: lenaSlots,
@@ -122,7 +139,7 @@ export const SAMPLE_TEXT_THREADS: TextThread[] = [
     why: 'The patient wrote in their own words that they cannot come. The agent texted three open times and is waiting for a pick.',
   },
   {
-    kind: 'reschedule', id: 'walter', patient: 'Walter Novak', mrn: '10329', phone: '(555) 555-0156', visit: 'Colonoscopy with Marcus Reed, MD', visitAt: walterAt,
+    kind: 'reschedule', id: 'walter', patient: 'Walter Novak', mrn: '10276', phone: '(555) 555-0115', visit: 'Colonoscopy with Marcus Reed, MD', visitAt: walterAt,
     person: { to: 'Front desk', reason: 'A procedure is never moved by text: the prep, the driver and the insurance check all change with the date.' },
     messages: [
       { from: 'practice', text: reminder('Walter', walterAt), at: ago(150) },
@@ -132,7 +149,7 @@ export const SAMPLE_TEXT_THREADS: TextThread[] = [
     why: 'The visit is a procedure, so the agent offered no times and opened a call task for the front desk.',
   },
   {
-    kind: 'reschedule', id: 'aisha', patient: 'Aisha Rahman', mrn: '10361', phone: '(555) 555-0188', visit: 'Follow-up visit with Marcus Reed, MD', visitAt: aishaAt,
+    kind: 'reschedule', id: 'aisha', patient: 'Aisha Rahman', mrn: '10339', phone: '(555) 555-0124', visit: 'Follow-up visit with Marcus Reed, MD', visitAt: aishaAt,
     person: { to: 'Nurse', reason: 'The reply mentions pain and vomiting. The agent does not offer times to someone who may need to be seen sooner.' },
     messages: [
       { from: 'practice', text: reminder('Aisha', aishaAt), at: ago(200) },
@@ -154,17 +171,17 @@ export const SAMPLE_TEXT_THREADS: TextThread[] = [
     why: 'The patient picked the first time and staff approved the move.',
   },
   {
-    kind: 'review', id: 'review-nora', patient: 'Nora Whitfield', mrn: '10370', phone: '(555) 555-0142', visit: 'New patient visit with Samuel Ortiz, NP', checkedOut: lastCheckout, via: 'Text',
+    kind: 'review', id: 'review-clara', patient: 'Clara Johansson', mrn: '10353', phone: '(555) 555-0126', visit: 'New patient visit with Samuel Ortiz, NP', checkedOut: lastCheckout, via: 'Text',
     messages: [],
     why: `The visit is checked out. The request goes out ${REVIEW_AFTER_HOURS} hours after checkout, and never outside ${REVIEW_HOURS}.`,
   },
   {
-    kind: 'review', id: 'review-theodore', patient: 'Theodore Banks', mrn: '10360', phone: '(555) 555-0102', visit: 'Follow-up visit with Marcus Reed, MD', checkedOut: earlier(190), via: 'Text',
+    kind: 'review', id: 'review-theodore', patient: 'Theodore Banks', mrn: '10360', phone: '(555) 555-0127', visit: 'Follow-up visit with Marcus Reed, MD', checkedOut: earlier(190), via: 'Text',
     messages: [{ from: 'practice', text: reviewText('Theodore'), at: earlier(70) }],
     why: 'Sent 2 hours after checkout. The patient agreed to texts and was not asked in the last 90 days.',
   },
   {
-    kind: 'review', id: 'review-grace', patient: 'Grace Lindqvist', mrn: '10288', phone: '(555) 555-0127', visit: 'Follow-up visit with Marcus Reed, MD', checkedOut: earlier(260), via: 'Text', replied: true,
+    kind: 'review', id: 'review-grace', patient: 'Grace Lindqvist', mrn: '10255', phone: '(555) 555-0112', visit: 'Follow-up visit with Marcus Reed, MD', checkedOut: earlier(260), via: 'Text', replied: true,
     messages: [
       { from: 'practice', text: reviewText('Grace'), at: earlier(140) },
       { from: 'patient', text: 'I waited 50 minutes past my appointment time. Not happy.', at: earlier(122) },
@@ -172,26 +189,26 @@ export const SAMPLE_TEXT_THREADS: TextThread[] = [
     why: 'The patient answered the request with a complaint. The agent never replies to it: it opened a task for the practice administrator.',
   },
   {
-    kind: 'review', id: 'review-victor', patient: 'Victor Santana', mrn: '10317', phone: '(555) 555-0163', visit: 'Follow-up visit with Samuel Ortiz, NP', checkedOut: earlier(230), via: 'Text',
+    kind: 'review', id: 'review-victor', patient: 'Victor Santana', mrn: '10318', phone: '(555) 555-0121', visit: 'Follow-up visit with Samuel Ortiz, NP', checkedOut: earlier(230), via: 'Text',
     held: `Asked 34 days ago. One request per patient in ${REVIEW_EVERY_DAYS} days.`,
     messages: [],
     why: 'The patient was already asked this quarter, so the agent holds this request back.',
   },
   {
-    kind: 'review', id: 'review-henry', patient: 'Henry Castellano', mrn: '10338', phone: '(555) 555-0148', visit: 'Colonoscopy with Marcus Reed, MD', checkedOut: earlier(245), via: 'Text',
+    kind: 'review', id: 'review-henry', patient: 'Henry Castellano', mrn: '10262', phone: '(555) 555-0113', visit: 'Colonoscopy with Marcus Reed, MD', checkedOut: earlier(245), via: 'Text',
     held: 'The visit was a procedure with sedation. No request is sent that day.',
     messages: [],
     why: 'A patient may not remember the visit well on the day of sedation, so the agent holds this request back.',
   },
   {
-    kind: 'review', id: 'review-philip', patient: 'Philip Mercer', mrn: '10388', phone: '(555) 555-0158', visit: 'Follow-up visit with Samuel Ortiz, NP', checkedOut: earlier(280), via: 'Text',
+    kind: 'review', id: 'review-philip', patient: 'Philip Mercer', mrn: '10388', phone: '(555) 555-0131', visit: 'Follow-up visit with Samuel Ortiz, NP', checkedOut: earlier(280), via: 'Text',
     failed: 'The number did not accept the text. Tried twice.',
     messages: [],
     why: 'The text could not be delivered. No email is sent the same day, so the patient is not asked twice.',
   },
   {
-    kind: 'review', id: 'review-lucille', patient: 'Lucille Abernathy', mrn: '10296', phone: '(555) 555-0175', visit: 'Follow-up visit with Marcus Reed, MD', checkedOut: earlier(300), via: 'Email', email: 'lucille.abernathy@example.com',
-    messages: [{ from: 'practice', text: reviewText('Lucille', 'Email'), at: earlier(180) }],
+    kind: 'review', id: 'review-leonard', patient: 'Leonard Fischer', mrn: '10346', phone: '(555) 555-0125', visit: 'Follow-up visit with Marcus Reed, MD', checkedOut: earlier(300), via: 'Email', email: 'leonard.fischer@example.com',
+    messages: [{ from: 'practice', text: reviewText('Leonard', 'Email'), at: earlier(180) }],
     why: 'The patient did not agree to texts, so the request went by email.',
   },
 ];
