@@ -31,6 +31,7 @@ const TITLE: Record<TextStatus, string> = {
   sent: 'Review request sent',
   held: 'No review request for this visit',
   reply: 'The patient replied to the review request',
+  failed: 'The review request could not be sent',
 };
 
 /** The texts of a thread, oldest first, as the patient saw them. */
@@ -139,7 +140,8 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
                 <Box sx={textBubbleSx}>{reviewText(first, review.via)}</Box>
               </Box>
             ) : null}
-            {review?.held ? <Typography sx={textSx}>{review.held}</Typography> : null}
+            {review && status === 'held' ? <Typography sx={textSx}>{review.held ?? 'Review requests are turned off for the practice. Nothing goes out for this visit.'}</Typography> : null}
+            {review?.failed ? <Typography sx={textSx}>{review.failed}</Typography> : null}
             {status === 'reply' ? (
               <Box sx={noteSx()} role="status">
                 <MaterialSymbol name="warning" size={18} />
@@ -154,7 +156,8 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
                   <li>Every patient gets the same words, whatever happened at the visit. Nobody is left out for a poor visit, so staff have no button to stop one request.</li>
                   <li>By text when the patient agreed to texts, otherwise by email. One request in {REVIEW_EVERY_DAYS} days.</li>
                   <li>Not sent after a procedure with sedation, to a patient who opted out, or for a visit that was not checked out.</li>
-                  <li>One switch in the practice's settings turns review requests off for everyone.</li>
+                  <li>The switch below the list turns review requests off for the whole practice. It needs the permission for agent settings.</li>
+                  <li>A text that fails is tried once more, then shown as "Could not send". No email follows the same day.</li>
                 </ul>
               </Box>
             ) : (

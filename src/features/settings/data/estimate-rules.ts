@@ -64,7 +64,7 @@ export const PLAN_RULES = [
   { plan: 'Summit Mutual PPO', referral: 'Not required', authorization: 'Colonoscopy, EGD, infusion' },
   { plan: 'Northstar Insurance PPO', referral: 'Not required', authorization: 'Colonoscopy, EGD' },
   { plan: 'Blue Horizon Health HMO', referral: 'Required', authorization: 'None' },
-  { plan: 'Blue Horizon Health PPO', referral: 'Not required', authorization: 'None for EGD and clinic visits. No rule yet for other procedures' },
+  { plan: 'Blue Horizon Health PPO', referral: 'Not required', authorization: 'None for EGD, infusion and clinic visits. No rule yet for other procedures' },
   { plan: 'Medicare', referral: 'Not required', authorization: 'None' },
 ] as const;
 

@@ -230,11 +230,11 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
     id: 'scribe', nextPhase: true, name: 'AI scribe', summary: 'Drafts the visit note from the conversation', worksIn: 'Schedule > Encounters > Visit note',
     mode: 'staff', unfinishedTo: 'Provider', waitLimit: '4 hours', connections: [{ name: 'Speech service', stops: 'Nothing is recorded or drafted. The provider writes the note.', lastOk: 90 }],
     steps: [
+      { name: 'Ask the patient for consent to record', by: 'person', rule: 'Nothing is recorded without it' },
       { name: 'Write out the visit', by: 'agent' },
       { name: 'Draft the note', by: 'agent' },
-      { name: 'Ask the patient for consent to record', by: 'person', rule: 'Nothing is recorded without it' },
       { name: 'Copy each section into the note', by: 'person', rule: 'The clinician accepts each section. The agent never writes into the note' },
-      { name: 'Delete the recording and the draft', by: 'staff', rule: 'Only after the note is signed' },
+      { name: 'Delete the recording and the draft', by: 'staff', rule: 'When the note is signed, after 7 days unsigned, and at once when the patient withdraws consent' },
       { name: 'Sign the note', by: 'person', rule: 'The clinician is responsible for what the note says' },
     ],
   },

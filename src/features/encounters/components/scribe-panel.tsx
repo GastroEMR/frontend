@@ -129,7 +129,7 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
           <TonePill tone="neutral" label="Simulated" />
           <IconButton aria-label="Close AI scribe" size="small" onClick={onClose}><MaterialSymbol name="close" size={20} /></IconButton>
         </Box>
-        <AgentModeNote agent="scribe" name="The AI scribe" alone="It copies each drafted section into the note while the note is not signed. Signing stays with the clinician." still="This demo screen still shows the approval step." />
+        <AgentModeNote agent="scribe" name="The AI scribe" alone="It drafts each section without waiting. Copying a section into the note and signing stay with the clinician." still="This demo screen still shows the approval step." />
       </Box>
 
       {phase === 'consent' || phase === 'refused' ? (

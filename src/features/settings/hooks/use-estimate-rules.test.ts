@@ -25,7 +25,9 @@ describe('estimate rules design', () => {
   });
 
   it('marks every row of an imported price list that cannot be used as read', () => {
-    expect(importProblems(SAMPLE_IMPORT.rows)).toEqual({ 2: 'The price is not a number', 4: 'The code is not 5 digits' });
+    expect(importProblems(SAMPLE_IMPORT.rows)).toEqual({ 2: 'The price is not a number', 4: 'The code is not 5 digits, or a letter and 4 digits' });
+    // A drug code is read, and a price of 0 is never confirmed.
+    expect(importProblems([{ id: '7', code: 'J1745', price: '912.40' }, { id: '8', code: '99213', price: '0.00' }])).toEqual({ 8: 'The price is 0' });
     const fixed = SAMPLE_IMPORT.rows.map((row) => ({ ...row, price: row.price.replace('O', '0'), code: row.code.replace('?', '9') }));
     expect(importProblems(fixed)).toEqual({});
     expect(importProblems([...fixed, { id: '6', code: '45378', price: '10' }])).toEqual({ 6: 'The code is listed twice' });

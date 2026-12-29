@@ -90,13 +90,19 @@ export function useScribe(visit?: ScribeVisit, draftedAt?: string) {
     lost,
     copied,
     ended: heard >= total,
-    record: () => { set({ phase: 'recording', consentAt: state.consentAt ?? dayjs().toISOString() }); setLost(false); setListening(true); },
+    record: () => {
+      // Recording again after a draft adds sentences to sections already copied: they have to be copied again.
+      if (state.phase === 'draft') setCopied([]);
+      set({ phase: 'recording', consentAt: state.consentAt ?? dayjs().toISOString() });
+      setLost(false);
+      setListening(true);
+    },
     lose: () => { setListening(false); setLost(true); },
     pause: () => setListening(false),
     stop: () => { setListening(false); setLost(false); set({ phase: 'draft' }); },
     /** The patient said no, before or during: nothing that was heard is kept. */
-    refuse: () => { setListening(false); setLost(false); set({ ...FRESH, phase: 'refused' }); },
-    askAgain: () => { setCopied([]); set(FRESH); },
+    refuse: () => { setListening(false); setLost(false); set({ ...FRESH, consentAt: undefined, phase: 'refused' }); },
+    askAgain: () => { setCopied([]); set({ ...FRESH, consentAt: undefined }); },
     answer: (id: string, answer?: CheckAnswer) => set({ answers: { ...state.answers, [id]: answer } }),
     markCopied: (field: string) => setCopied((fields) => [...fields, field]),
   };

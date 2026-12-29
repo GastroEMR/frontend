@@ -14,7 +14,7 @@ export type TextStatus =
   /** Rescheduling. */
   | 'approve' | 'waiting' | 'moved' | 'person' | 'call' | 'closed'
   /** Review requests. */
-  | 'scheduled' | 'sent' | 'held' | 'reply';
+  | 'scheduled' | 'sent' | 'held' | 'reply' | 'failed';
 
 export const TEXT_BADGE: Record<TextStatus, Parameters<typeof AgentPill>[0]> = {
   approve: { label: 'Needs approval', tone: 'warning' },
@@ -27,6 +27,7 @@ export const TEXT_BADGE: Record<TextStatus, Parameters<typeof AgentPill>[0]> = {
   sent: { label: 'Review request sent', tone: 'success' },
   held: { label: 'Not sent', tone: 'neutral' },
   reply: { label: 'Needs a person', tone: 'critical' },
+  failed: { label: 'Could not send', tone: 'neutral' },
 };
 
 export const TEXT_VIEWS: { id: string; label: string; has?: TextStatus[] }[] = [
@@ -34,19 +35,24 @@ export const TEXT_VIEWS: { id: string; label: string; has?: TextStatus[] }[] = [
   { id: 'approve', label: 'Needs approval', has: ['approve'] },
   { id: 'person', label: 'Needs a person', has: ['person', 'call', 'reply'] },
   { id: 'waiting', label: 'Waiting', has: ['waiting', 'scheduled'] },
-  { id: 'done', label: 'Done', has: ['moved', 'closed', 'sent', 'held'] },
+  { id: 'done', label: 'Done', has: ['moved', 'closed', 'sent', 'held', 'failed'] },
 ];
 
 /** What staff have done. Keys are thread ids; every value is the time it happened. */
-export type TextState = Record<'moved' | 'byPhone' | 'closed', Record<string, string | undefined>>;
+export type TextState = Record<'moved' | 'byPhone' | 'closed', Record<string, string | undefined>> & {
+  /** Review requests are turned off for the whole practice: nothing scheduled goes out. */
+  reviewsOff?: boolean;
+};
 export const EMPTY_TEXT_STATE: TextState = { moved: {}, byPhone: {}, closed: {} };
 
 export function textStatus(thread: TextThread, state: TextState): TextStatus {
   const { id } = thread;
   if (thread.kind === 'review') {
     if (thread.held) return 'held';
+    if (thread.failed) return 'failed';
     if (thread.replied) return state.closed[id] ? 'closed' : 'reply';
-    return thread.messages.length ? 'sent' : 'scheduled';
+    if (thread.messages.length) return 'sent';
+    return state.reviewsOff ? 'held' : 'scheduled';
   }
   if (state.closed[id]) return 'closed';
   if (thread.person) return 'person';
@@ -81,7 +87,9 @@ export function useTextAgent() {
   return {
     state,
     /** Records that something happened to a thread, now. */
-    mark: (what: keyof TextState, id: string) => {
+    /** The practice-wide switch for review requests. */
+    setReviews: (on: boolean) => { kept = { ...kept, reviewsOff: !on }; setState(kept); },
+    mark: (what: 'moved' | 'byPhone' | 'closed', id: string) => {
       kept = { ...kept, [what]: { ...kept[what], [id]: dayjs().toISOString() } };
       setState(kept);
     },

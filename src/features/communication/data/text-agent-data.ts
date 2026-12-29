@@ -59,6 +59,8 @@ export interface ReviewRequest extends TextBase {
   held?: string;
   /** The patient answered the request with words, not a review: a person reads it. */
   replied?: boolean;
+  /** Why the request could not be sent, after one retry. */
+  failed?: string;
 }
 
 export type TextThread = RescheduleThread | ReviewRequest;
@@ -180,6 +182,12 @@ export const SAMPLE_TEXT_THREADS: TextThread[] = [
     held: 'The visit was a procedure with sedation. No request is sent that day.',
     messages: [],
     why: 'A patient may not remember the visit well on the day of sedation, so the agent holds this request back.',
+  },
+  {
+    kind: 'review', id: 'review-philip', patient: 'Philip Mercer', mrn: '10388', phone: '(555) 555-0158', visit: 'Follow-up visit with Samuel Ortiz, NP', checkedOut: earlier(280), via: 'Text',
+    failed: 'The number did not accept the text. Tried twice.',
+    messages: [],
+    why: 'The text could not be delivered. No email is sent the same day, so the patient is not asked twice.',
   },
   {
     kind: 'review', id: 'review-lucille', patient: 'Lucille Abernathy', mrn: '10296', phone: '(555) 555-0175', visit: 'Follow-up visit with Marcus Reed, MD', checkedOut: earlier(300), via: 'Email', email: 'lucille.abernathy@example.com',

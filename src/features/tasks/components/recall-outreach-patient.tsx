@@ -15,8 +15,9 @@ import { quoteSx } from './recall-outreach-styles';
 export default function RecallOutreachPatient({ patient, run, onBack }: { patient: OutreachPatient; run: RecallOutreachRun; onBack: () => void }) {
   const { state, set } = run;
   const now = progressOf(patient, state);
-  const emails = now.events.filter(({ step }) => step === 'First email' || step === 'Second email').length;
-  const contactBy = patient.missed?.procedure ? 'Phone. A missed procedure is never a message' : patient.noEmail ? 'Phone. No email on file' : patient.bounced ? 'Phone. Email bounced' : patient.texts ? 'Email and text. Agreed to texts' : 'Email. Has not agreed to texts';
+  // Every message counts toward the limit: the two emails and the text that goes with the second one.
+  const emails = now.events.filter(({ step, text }) => step === 'First email' || step === 'Second email' || text.startsWith('Text sent')).length;
+  const contactBy = patient.missed?.procedure ? 'Phone. A missed procedure is never a message' : patient.missed?.again ? 'Phone. A second missed visit in a row is never a message' : patient.noEmail ? 'Phone. No email on file' : patient.bounced ? 'Phone. Email bounced' : patient.texts ? 'Email and text. Agreed to texts' : 'Email. Has not agreed to texts';
   const facts: [string, string][] = [
     ...patient.recalls.flatMap(({ ref, type, overdue }): [string, string][] => [[`Recall ${ref}`, type], ['Was due', shownDay(-overdue)]]),
     ...(patient.missed ? [['Missed visit', patient.missed.visit], ['Missed on', shownDay(-patient.missed.daysAgo)], ['New time booked', 'No']] as [string, string][] : []),

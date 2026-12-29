@@ -10,6 +10,13 @@ describe('since the last visit design', () => {
     expect(sinceVisitFor('10304')).toBeUndefined();
   });
 
+  it('measures from the first visit for a new patient, who has no last visit', () => {
+    const first = sinceVisitFor('10304', 'New Patient Visit', true)!;
+    expect(first.lastVisit).toBeUndefined();
+    expect(summaryLines(first, { medicine: 'keep' })[0]).toBe('Received before the first visit:');
+    expect(sinceVisitFor('10304', 'Follow-up', true)!.lastVisit).toBeTruthy();
+  });
+
   it('ties every sentence to lines of a document that was read', () => {
     for (const { from } of since.sentences) {
       const item = readItems(since).find(({ id }) => id === from.item);

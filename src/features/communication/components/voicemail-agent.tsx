@@ -156,7 +156,7 @@ function Buttons({ voicemail, status, run, onSend, onRaise, onResult, onSuccess 
   if (status === 'urgent') {
     main = (
       <>
-        <PermissionGate permission="encounters.sign_encounter">
+        <PermissionGate permission="chart.sign_order">
           <CustomButton sx={buttonMd} onClick={() => mark('accepted', 'The call-back is yours. No more alerts go out.')}>I will call back</CustomButton>
         </PermissionGate>
         <Box component="span" sx={quietSx}>For a clinician. Nobody is on the line: this is a recorded message.</Box>
@@ -165,10 +165,10 @@ function Buttons({ voicemail, status, run, onSend, onRaise, onResult, onSuccess 
   } else if (status === 'accepted') {
     main = (
       <>
-        <PermissionGate permission="encounters.sign_encounter">
+        <PermissionGate permission="chart.sign_order">
           <CustomButton sx={buttonMd} onClick={onResult}>I reached the caller</CustomButton>
         </PermissionGate>
-        <PermissionGate permission="encounters.sign_encounter">
+        <PermissionGate permission="chart.sign_order">
           <CustomButton variant="outline" sx={buttonMd} onClick={() => mark('missed', 'Noted. The voicemail stays open.')}>No answer</CustomButton>
         </PermissionGate>
         <Box component="span" sx={quietSx}>Only a clinician closes an urgent message.</Box>

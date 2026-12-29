@@ -71,6 +71,10 @@ describe('review request design', () => {
 
   it('holds a second request back, and leaves a reply to a person', () => {
     expect(textStatus(thread('review-victor'), EMPTY_TEXT_STATE)).toBe('held');
+    expect(textStatus(thread('review-philip'), EMPTY_TEXT_STATE)).toBe('failed');
+    // The practice switch stops what is scheduled, and changes nothing already sent.
+    expect(textStatus(thread('review-nora'), { ...EMPTY_TEXT_STATE, reviewsOff: true })).toBe('held');
+    expect(textStatus(thread('review-theodore'), { ...EMPTY_TEXT_STATE, reviewsOff: true })).toBe('sent');
     expect(textStatus(thread('review-henry'), { ...EMPTY_TEXT_STATE, closed: { 'review-henry': at } })).toBe('held');
     expect(textStatus(thread('review-grace'), EMPTY_TEXT_STATE)).toBe('reply');
     expect(textStatus(thread('review-grace'), { ...EMPTY_TEXT_STATE, closed: { 'review-grace': at } })).toBe('closed');

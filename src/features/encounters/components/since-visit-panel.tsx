@@ -9,7 +9,7 @@ import { agentFootSx, agentHeadSx, agentScrollSx, boxSx, checkedSx, effectsSx, h
 import { noteSx } from '../../schedule/components/coverage-run-styles';
 import type { NoteInsert } from '../constants/visit-note-templates';
 import { SUMMARY_SECTIONS, type SinceVisit, type SummarySentence } from '../data/since-visit-data';
-import { readItems, summaryLines, summaryLock, unreadItems, type SinceRun } from '../hooks/use-since-visit';
+import { readItems, sinceText, summaryLines, summaryLock, unreadItems, type SinceRun } from '../hooks/use-since-visit';
 
 /** A summary sentence is a button: it opens the lines of the document it came from. */
 const sentenceSx: SxProps<Theme> = {
@@ -99,14 +99,14 @@ export default function SinceVisitPanel({ since, patient, run, onCopy, onClose, 
 
       {!run.opened ? (
         <Box sx={agentScrollSx}>
-          <AgentWorking title="Reading what came in" pace={800} steps={[`Finds the last signed visit: ${since.lastVisit}`, `Collects the ${since.items.length} documents filed to the chart since then`, 'Summarizes only what each document says', 'Marks what it could not read']} onDone={run.open} />
+          <AgentWorking title="Reading what came in" pace={800} steps={[since.lastVisit ? `Finds the last signed visit: ${since.lastVisit}` : 'Finds no signed visit: this is the first one', `Collects the ${since.items.length} documents filed to the chart ${since.lastVisit ? 'since then' : 'so far'}`, 'Summarizes only what each document says', 'Marks what it could not read']} onDone={run.open} />
         </Box>
       ) : (
         <>
           <Box sx={agentScrollSx}>
             <div>
               <Typography component="h3" sx={titleSx}>{inserted ? 'The summary is in the note' : `${since.items.length} documents came in for ${patient}`}</Typography>
-              <Typography sx={textSx}>{inserted ? `Under ${inserted}. Edit it there like anything you typed. Only you can sign the note.` : `Since the last signed visit on ${since.lastVisit}. Nothing is in the note yet. Click a sentence to see the lines it came from.`}</Typography>
+              <Typography sx={textSx}>{inserted ? `Under ${inserted}. Edit it there like anything you typed. Only you can sign the note.` : `Received ${sinceText(since)}. Nothing is in the note yet. Click a sentence to see the lines it came from.`}</Typography>
             </div>
 
             <Box component="section" aria-label="Summary" sx={boxSx}>
@@ -135,7 +135,7 @@ export default function SinceVisitPanel({ since, patient, run, onCopy, onClose, 
                   </li>
                 ))}
               </Box>
-              <Typography sx={quietSx}>Only documents filed to this chart are here. A fax still waiting in the fax queue is not.</Typography>
+              <Typography sx={quietSx}>Only documents filed to this chart are here, at most 20, newest first. A fax still waiting in the fax queue is not.</Typography>
             </Box>
           </Box>
 

@@ -99,7 +99,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                 <>
                   <Typography sx={quietSx}>Only a clinician can decide on these. The agent found them in the chart and stopped.</Typography>
                   {progress.stopped || work ? null : (
-                    <PermissionGate permission="encounters.sign_encounter">
+                    <PermissionGate permission="chart.sign_order">
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                       <CustomButton variant="outline" sx={buttonMd} onClick={() => clear('medical', 'A clinician cleared the medical check')}>Clinician: clear the medical check</CustomButton>
                       <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { stopped: 'A clinician wants to see the patient before this procedure is scheduled.' }, 'A clinician asked for a visit first'); onSuccess('Order stopped. A visit is needed first.'); }}>Needs a visit first</CustomButton>
@@ -193,7 +193,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
               {status === 'clearance' ? null : (
                 <Box sx={agentFootSx}>
                   {status === 'person' && progress.stopped ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { stopped: undefined, offered: undefined, offeredAt: undefined }, 'You asked the agent to look again'); onSuccess('The agent is looking again.'); }}>Look for times again</CustomButton> : null}
-                  {status === 'person' && !progress.stopped ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { authUntil: inDays(45) }, 'You recorded that the plan extended the authorization'); setWorking('finding'); }}>The plan extended the authorization</CustomButton> : null}
+                  {status === 'person' && !progress.stopped ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { authUntil: inDays(45), offered: undefined, offeredAt: undefined }, 'You recorded that the plan extended the authorization'); setWorking('finding'); }}>The plan extended the authorization</CustomButton> : null}
                   {status === 'ready' ? <CustomButton sx={buttonMd} onClick={() => send('You approved the times and the agent sent them')}>Approve and send times</CustomButton> : null}
                   {status === 'ready' ? (
                     <CustomButton
@@ -210,7 +210,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                   ) : null}
                   {clearance && !clearance.received ? <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { clearanceAt: dayjs().toISOString() }, `You recorded that the ${clearance.from.toLowerCase()} clearance arrived`); onSuccess('Clearance recorded.'); }}>The clearance arrived</CustomButton> : null}
                   {status === 'failed' ? <CustomButton sx={buttonMd} onClick={() => send('You checked the number. The agent sent the times again')}>I checked the number, send again</CustomButton> : null}
-                  {status === 'answer' ? <CustomButton sx={buttonMd} onClick={() => { run.record(order, { packetRead: dayjs().toISOString() }, 'A clinician read the flagged answer'); onSuccess('Answer marked as read by a clinician.'); }}>Clinician: I read the answer</CustomButton> : null}
+                  {status === 'answer' ? <PermissionGate permission="chart.sign_order"><CustomButton sx={buttonMd} onClick={() => { run.record(order, { packetRead: dayjs().toISOString() }, 'A clinician read the flagged answer'); onSuccess('Answer marked as read by a clinician.'); }}>Clinician: I read the answer</CustomButton></PermissionGate> : null}
                   {status === 'prep' ? <CustomButton sx={buttonMd} onClick={() => { run.record(order, { prepRead: true }, 'You went through the prep with the patient by phone'); onSuccess('Prep marked as explained.'); }}>I went through the prep by phone</CustomButton> : null}
                   {status === 'offered' || status === 'noreply' ? <Link to={`/pick-a-time?order=${id}`}><CustomButton sx={buttonMd}>Open the patient page</CustomButton></Link> : null}
                   {status === 'noreply' ? <CustomButton variant="outline" sx={buttonMd} onClick={() => send('You called. The agent sent the times again')}>I called, send them again</CustomButton> : null}

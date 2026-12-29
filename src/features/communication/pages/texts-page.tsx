@@ -4,6 +4,7 @@ import { CustomButton, MaterialSymbol } from '../../../components/common';
 import { useSnackbar } from '../../../hooks/use-snackbar';
 import { palette } from '../../../theme/palette';
 import { NAVBAR_HEIGHT } from '../../navbar';
+import PermissionGate from '../../auth/components/permission-gate';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import { agentBodySx, quietSx, titleSx } from '../../referrals/components/referral-fax-agent-styles';
 import AgentQueueList from '../components/agent-queue-list';
@@ -28,6 +29,7 @@ export default function TextsPage() {
   const run = useTextAgent();
   const { showSuccess, snackbar } = useSnackbar();
   const [params, setParams] = useSearchParams();
+  const reviewsOn = !run.state.reviewsOff;
   const open = TEXT_THREADS.find(({ id }) => id === params.get(THREAD_PARAM));
   // Newest first, as on every list.
   const rows = [...TEXT_THREADS].sort((a, b) => lastAt(b).localeCompare(lastAt(a))).map((thread) => {
@@ -46,6 +48,13 @@ export default function TextsPage() {
       <Box sx={bodySx}>
         <Box component="aside" aria-label="Texts" sx={[cardSx, { width: { xs: '100%', md: 340 }, flexShrink: 0, display: { xs: open ? 'none' : 'flex', md: 'flex' } }] as never}>
           <AgentQueueList label="Text" rows={rows} views={TEXT_VIEWS} selected={open?.id} onSelect={(id) => setParams({ [THREAD_PARAM]: id })} />
+          {/* The one switch for review requests: the whole practice, never one patient or one visit. */}
+          <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.25, borderTop: `1px solid ${palette.neutral['10']}` }}>
+            <Box component="span" sx={[quietSx, { flex: 1 }] as never}>Review requests are {reviewsOn ? 'on' : 'off'} for the practice.</Box>
+            <PermissionGate permission="users.edit_role_permissions">
+              <CustomButton variant="outline" size="sm" onClick={() => { run.setReviews(!reviewsOn); showSuccess(reviewsOn ? 'Review requests turned off. Nothing scheduled goes out.' : 'Review requests turned on.'); }}>{reviewsOn ? 'Turn off' : 'Turn on'}</CustomButton>
+            </PermissionGate>
+          </Box>
         </Box>
         <Box component="main" sx={[cardSx, { flex: 1, minWidth: 0, display: { xs: open ? 'flex' : 'none', md: 'flex' } }] as never}>
           {open ? (

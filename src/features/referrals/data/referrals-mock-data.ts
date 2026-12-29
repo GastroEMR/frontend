@@ -9,6 +9,7 @@ import type { DirectoryPatient, DocumentType, OcrExtract } from '../types';
 
 export const REJECTION_REASONS = [
   'Duplicate referral',
+  'Not for this practice',
   'Incomplete clinical information',
   'Outside our scope of practice',
   'Patient not eligible — out of area',

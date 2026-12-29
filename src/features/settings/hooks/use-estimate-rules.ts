@@ -21,8 +21,10 @@ export function rulesLock({ cash, pairs, codes }: Pick<EstimateRules, 'cash' | '
 export function importProblems(rows: ImportRow[]): Record<string, string> {
   const twice = rows.filter(({ code }, at) => rows.findIndex((row) => row.code.trim() === code.trim()) !== at).map(({ id }) => id);
   return Object.fromEntries(rows.flatMap(({ id, code, price }): [string, string][] => {
-    if (!/^\d{5}$/.test(code.trim())) return [[id, 'The code is not 5 digits']];
+    // A procedure code is 5 digits; a drug or supply code is a letter and 4 digits (J1745).
+    if (!/^(\d{5}|[A-Z]\d{4})$/.test(code.trim())) return [[id, 'The code is not 5 digits, or a letter and 4 digits']];
     if (!/^\d+(\.\d{1,2})?$/.test(price.trim())) return [[id, 'The price is not a number']];
+    if (!Number(price)) return [[id, 'The price is 0']];
     return twice.includes(id) ? [[id, 'The code is listed twice']] : [];
   }));
 }

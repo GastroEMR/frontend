@@ -86,8 +86,8 @@ export default function ClinicVisitPage() {
   const scribe = useScribe(scribeVisit, appointment?.visit_note_status ? appointment.start_datetime : undefined);
   const [scribeOpen, setScribeOpen] = useState(false);
   // What arrived since the last visit, summarized: a design on the dummy data, so there is none on the real API.
-  const sinceVisit = sinceVisitFor(appointment?.patient.mrn);
-  const since = useSinceVisit(appointment?.patient.mrn);
+  const sinceVisit = sinceVisitFor(appointment?.patient.mrn, appointment?.appointment_type?.name);
+  const since = useSinceVisit(uuid);
   const [sinceOpen, setSinceOpen] = useState(false);
   // The earlier signed notes, summarized for reading before the visit: a design on the dummy data.
   // Not for a role refused the note itself: the summary would show what the note may not.

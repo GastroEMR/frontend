@@ -166,7 +166,7 @@ function Approve({ run, onApprove }: { run: RecallOutreachRun; onApprove: () => 
   const locked = contacted.length ? emailLock(state) : 'Nobody is selected.';
   const plan = [
     ...(emailed.length ? [{ day: 0, what: 'First email, now', who: plural(emailed.length, 'patient') }] : []),
-    ...(called.length ? [{ day: 0, what: 'Call task for the front desk', who: `${plural(called.length, 'patient')} with no email, or who missed a procedure` }] : []),
+    ...(called.length ? [{ day: 0, what: 'Call task for the front desk', who: `${plural(called.length, 'patient')} with no email, or who missed a procedure or two visits in a row` }] : []),
     ...(emailed.length ? [
       { day: SECOND_EMAIL_DAY, what: 'Second email', who: 'Only patients who have not booked' },
       { day: SECOND_EMAIL_DAY, what: 'Text message', who: `Of those, only patients who agreed to texts (${emailed.filter(({ texts }) => texts).length} in this batch)` },

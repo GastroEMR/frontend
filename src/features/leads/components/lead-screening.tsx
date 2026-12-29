@@ -89,7 +89,7 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
             </Box>
           ) : null}
           {result === 'prompt' ? <Box sx={warningAlertSx}><MaterialSymbol name="warning" size={18} /><span>An answer needs a prompt look. A clinician decides what it means; the agent does not.</span></Box> : null}
-          {open && result === 'prompt' && !reviewed ? <Box><CustomButton variant="outline" sx={buttonMd} onClick={() => { mark('reviewed', lead.phone); onSuccess('Review noted.'); }}>Clinician: I reviewed the answers</CustomButton></Box> : null}
+          {open && result === 'prompt' && !reviewed ? <Box><PermissionGate permission="chart.sign_order"><CustomButton variant="outline" sx={buttonMd} onClick={() => { mark('reviewed', lead.phone); onSuccess('Review noted.'); }}>Clinician: I reviewed the answers</CustomButton></PermissionGate></Box> : null}
           {result === 'incomplete' ? <Box sx={warningAlertSx}><MaterialSymbol name="warning" size={18} /><span>They left the page before sending the request. The agent saved the lead anyway, with the answers so far.</span></Box> : null}
           {open && result === 'incomplete' && !reached ? <Box><CustomButton variant="outline" sx={buttonMd} onClick={() => { mark('reached', lead.phone); onSuccess('Call noted.'); }}>I called to finish the request</CustomButton></Box> : null}
           {onFile && match === 'other' ? <Typography sx={quietSx}>You marked the referral fax from {onFile.fax.from} as another patient. It is not linked to this request.</Typography> : null}
@@ -131,7 +131,7 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
           {confirmed ? <Typography sx={quietSx}>Next: convert the lead to a patient, then {picked ? `put ${shownTime(picked)} on the schedule in` : 'book the visit in'} <Link to="/schedule/appointments">Schedule &gt; Appointments</Link>.</Typography> : null}
           {open && result === 'emergency' && !called && !taken ? (
             <Box sx={{ display: 'grid', gap: 1 }}>
-              <PermissionGate permission="encounters.sign_encounter">
+              <PermissionGate permission="chart.sign_order">
                 <Box><CustomButton sx={buttonMd} onClick={() => { mark('taken', lead.phone); onSuccess('The call-back is yours. No more alerts go out.'); }}>I will call back</CustomButton></Box>
               </PermissionGate>
               <Typography sx={quietSx}>For a clinician. Call from your own phone or the office phone: GastroEMR does not place or record the call.</Typography>
@@ -139,7 +139,7 @@ export default function LeadScreening({ lead, onSuccess }: { lead: Lead; onSucce
           ) : null}
           {open && result === 'emergency' && taken && !called && !closing ? (
             <Box sx={{ display: 'grid', gap: 1 }}>
-              <PermissionGate permission="encounters.sign_encounter">
+              <PermissionGate permission="chart.sign_order">
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                   <CustomButton sx={buttonMd} onClick={() => setClosing(true)}>I reached the person</CustomButton>
                   <CustomButton variant="outline" sx={buttonMd} onClick={() => { mark('tried', lead.phone); onSuccess('Noted. The lead stays open and on top.'); }}>No answer</CustomButton>

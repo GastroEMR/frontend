@@ -1,7 +1,7 @@
 /**
  * The Fax Intake Agent as a design: what it would have read, matched and
- * proposed for nine sample faxes. No agent exists behind it, so it shows only
- * on the dummy data (`dummy-data/data/referrals.ts` puts the same nine faxes
+ * proposed for eleven sample faxes. No agent exists behind it, so it shows only
+ * on the dummy data (`dummy-data/data/referrals.ts` puts the same eleven faxes
  * in the queue) and is dropped from every build that uses the real API.
  */
 import { idOf } from '../../../dummy-data/fill';
@@ -122,7 +122,7 @@ const labs = (id: string, name: string, dob: string, mrn: string, test: string, 
 
 export const SAMPLE_AGENT_FAXES: AgentFax[] = [
   {
-    id: 'AGENT-READING', subject: 'New fax, being read', type: 'Patient records', from: 'Valley Internal Medicine', number: '(555) 555-0514',
+    id: 'AGENT-READING', subject: 'New fax, being read', type: 'Patient records', from: 'Valley Internal Medicine', number: '(555) 555-0516',
     received: ago(2), pages: 4, line: 'Records for an existing patient', stopped: 'working',
     page: { label: 'Page 1 of 4', head: 'VALLEY INTERNAL MEDICINE', sub: 'Fax cover sheet', lines: [['Date', printed()], ['To', 'Gastroenterology'], ['Pages', '4 including cover']], note: 'Records enclosed.' },
     patients: [{
@@ -308,7 +308,7 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
   {
     // Sent to the wrong number. It is not advertising: it holds another practice's patient, so it is never filed or filtered out.
     id: 'AGENT-MISSENT', subject: 'Not for this practice', type: 'Unknown', from: 'Northgate Imaging Group', number: '(555) 555-0519',
-    received: ago(47), pages: 2, line: 'Addressed to another practice, nothing filed', patients: [], stopped: 'person',
+    received: ago(47), pages: 2, line: 'Addressed to another practice, nothing filed', patients: [], stopped: 'person', extracted: {},
     person: {
       title: 'This fax is not for this practice.',
       text: 'It is addressed to Riverside Cardiology and names a patient you do not have. The agent filed nothing, created no chart and opened a task for the front desk: tell the sender it reached the wrong number, then reject the fax.',

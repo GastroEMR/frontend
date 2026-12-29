@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DEFAULT_LENGTH, sampleChartSummary, type ChartSummary, type SummaryLength } from '../data/chart-summary-data';
+import { DEFAULT_LENGTH, SUMMARY_LENGTHS, sampleChartSummary, type ChartSummary, type SummaryLength } from '../data/chart-summary-data';
 
 /** Compared inline so a build on the real API drops the sample: no model there reads a note. */
 export const HAS_CHART_SUMMARY = import.meta.env.VITE_USE_DUMMY_DATA === 'true';
@@ -15,8 +15,15 @@ export const chartSummaryFor = (mrn: string | undefined, visitType = '', on = HA
 export const sourcesOf = ({ visits }: ChartSummary, from: string[]): string[] =>
   visits.filter(({ id }) => from.includes(id)).map(({ title, date }) => `${title}, ${date}`);
 
-// The length a clinician picked is theirs for every patient, while the app is open. A refresh starts over.
-let kept: SummaryLength = DEFAULT_LENGTH;
+const LENGTH_KEY = 'chart-summary-length';
+/** The length this clinician picked last, kept in this browser. The backend keeps it per user. */
+function storedLength(): SummaryLength {
+  try {
+    const stored = localStorage.getItem(LENGTH_KEY);
+    return SUMMARY_LENGTHS.find(({ value }) => value === stored)?.value ?? DEFAULT_LENGTH;
+  } catch { return DEFAULT_LENGTH; }
+}
+let kept: SummaryLength = storedLength();
 // Summaries already shown once: opening one again does not replay the reading.
 let seen: Record<string, boolean> = {};
 
@@ -25,7 +32,11 @@ export function useChartSummary(mrn: string | undefined) {
   const [opened, setOpened] = useState(seen);
   return {
     length,
-    setLength: (next: SummaryLength) => { kept = next; setLength(next); },
+    setLength: (next: SummaryLength) => {
+      kept = next;
+      setLength(next);
+      try { localStorage.setItem(LENGTH_KEY, next); } catch { /* A browser with storage off keeps it until a refresh. */ }
+    },
     opened: Boolean(mrn && opened[mrn]),
     open: () => { if (mrn) { seen = { ...seen, [mrn]: true }; setOpened(seen); } },
   };

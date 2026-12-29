@@ -31,8 +31,8 @@ export interface SummarySentence {
 }
 
 export interface SinceVisit {
-  /** The last signed visit, as shown. */
-  lastVisit: string;
+  /** The last signed visit, as shown. None for a new patient: everything in the chart came before the first visit. */
+  lastVisit?: string;
   items: ReceivedItem[];
   sentences: SummarySentence[];
 }
