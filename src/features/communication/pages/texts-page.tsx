@@ -1,0 +1,77 @@
+import { Box, Typography } from '@mui/material';
+import { useSearchParams } from 'react-router-dom';
+import { CustomButton, MaterialSymbol } from '../../../components/common';
+import { useSnackbar } from '../../../hooks/use-snackbar';
+import { palette } from '../../../theme/palette';
+import { NAVBAR_HEIGHT } from '../../navbar';
+import { buttonMd } from '../../referrals/components/referral-control-styles';
+import { agentBodySx, quietSx, titleSx } from '../../referrals/components/referral-fax-agent-styles';
+import AgentQueueList from '../components/agent-queue-list';
+import CommunicationSections from '../components/communication-sections';
+import TextThreadAgent, { TextThreadMessages } from '../components/text-thread-agent';
+import { bodySx, cardSx, messageHeadSx } from '../components/voicemail-styles';
+import type { TextThread } from '../data/text-agent-data';
+import { TEXT_BADGE, TEXT_THREADS, TEXT_VIEWS, textStatus, useTextAgent } from '../hooks/use-text-agent';
+
+/** The open thread, in the URL so Back returns to the list. */
+const THREAD_PARAM = 'thread';
+
+/** When the thread last moved: its last text, or the checkout a review request waits on. */
+const lastAt = (thread: TextThread) => thread.messages.at(-1)?.at ?? (thread.kind === 'review' ? thread.checkedOut : thread.visitAt);
+
+/**
+ * Texts: patients who replied to a reminder that they cannot come, with the times the rescheduling agent offered, and
+ * the review requests sent after visits. A design on sample threads (`data/text-agent-data.ts`), on the dummy data
+ * only: what is done here changes this screen only.
+ */
+export default function TextsPage() {
+  const run = useTextAgent();
+  const { showSuccess, snackbar } = useSnackbar();
+  const [params, setParams] = useSearchParams();
+  const open = TEXT_THREADS.find(({ id }) => id === params.get(THREAD_PARAM));
+  // Newest first, as on every list.
+  const rows = [...TEXT_THREADS].sort((a, b) => lastAt(b).localeCompare(lastAt(a))).map((thread) => {
+    const status = textStatus(thread, run.state);
+    return {
+      id: thread.id, name: thread.patient, phone: thread.phone, at: lastAt(thread), line: thread.visit, badge: TEXT_BADGE[status],
+      icon: thread.kind === 'review' ? 'star' as const : 'event' as const,
+      foot: [thread.kind === 'review' ? 'Review request' : 'Reschedule'], problem: status === 'person' || status === 'reply',
+      view: TEXT_VIEWS.find(({ has }) => has?.includes(status))?.id ?? '',
+    };
+  });
+
+  return (
+    <Box sx={{ height: `calc(100dvh - ${NAVBAR_HEIGHT}px)`, display: 'flex', flexDirection: 'column', gap: 2, px: { xs: 2, sm: 4 }, py: { xs: 2, sm: 3 } }}>
+      <Box sx={{ flexShrink: 0 }}><CommunicationSections value="texts" /></Box>
+      <Box sx={bodySx}>
+        <Box component="aside" aria-label="Texts" sx={[cardSx, { width: { xs: '100%', md: 340 }, flexShrink: 0, display: { xs: open ? 'none' : 'flex', md: 'flex' } }] as never}>
+          <AgentQueueList label="Text" rows={rows} views={TEXT_VIEWS} selected={open?.id} onSelect={(id) => setParams({ [THREAD_PARAM]: id })} />
+        </Box>
+        <Box component="main" sx={[cardSx, { flex: 1, minWidth: 0, display: { xs: open ? 'flex' : 'none', md: 'flex' } }] as never}>
+          {open ? (
+            <>
+              <Box sx={messageHeadSx}>
+                <Box sx={{ display: { md: 'none' } }}>
+                  <CustomButton variant="outline" sx={buttonMd} onClick={() => setParams({})}>Back to list</CustomButton>
+                </Box>
+                <Typography component="h2" sx={titleSx}>{open.patient}</Typography>
+                <Box component="span" sx={quietSx}>{open.kind === 'review' ? 'Review request' : 'Reschedule'} · {open.phone}</Box>
+              </Box>
+              <Box sx={agentBodySx}>
+                <TextThreadMessages key={`${open.id} texts`} thread={open} movedAt={run.state.moved[open.id]} />
+                <TextThreadAgent key={`${open.id} agent`} thread={open} status={textStatus(open, run.state)} run={run} onSuccess={showSuccess} />
+              </Box>
+            </>
+          ) : (
+            <Box sx={{ m: 'auto', p: 3, textAlign: 'center' }}>
+              <MaterialSymbol name="chat_bubble" size={32} color={palette.secondary['50']} />
+              <Typography component="h2" sx={titleSx}>Select a text to open it</Typography>
+              <Typography sx={quietSx}>A patient who cannot come gets three open times by text, and staff approve the pick. After a visit, every patient gets one review request.</Typography>
+            </Box>
+          )}
+        </Box>
+      </Box>
+      {snackbar}
+    </Box>
+  );
+}

@@ -7,7 +7,7 @@ Client-side static configuration for Settings. `settings-cards.ts` defines the l
 ## Interface
 
 - `settingsCards: SettingsCard[]` - ordered groups with `id`, `title`, `icon`, `items` [settings-cards.ts:settingsCards]
-- `SAMPLE_AI_AGENTS: AiAgent[]` - design samples: eight agents, their steps (`by` agent, staff or person, with a `rule`), mode, `unfinishedTo`, `waitLimit`, last week's counts, recent activity [ai-agents.ts:SAMPLE_AI_AGENTS]
+- `SAMPLE_AI_AGENTS: AiAgent[]` - design samples: ten agents, their steps (`by` agent, staff or person, with a `rule`), mode, `unfinishedTo`, `waitLimit`, last week's counts, recent activity [ai-agents.ts:SAMPLE_AI_AGENTS]
 - `TEAMS`, `WAIT_LIMITS` and types `AgentMode`, `StepBy`, `AgentStep`, `Team`, `WaitLimit` [ai-agents.ts:TEAMS]
 - Child: [practice-data](./practice-data/EGM.md) - sample documents for print previews
 

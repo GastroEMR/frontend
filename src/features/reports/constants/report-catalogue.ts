@@ -1,4 +1,5 @@
 import type { PermissionRequirement } from '../../navbar/nav-items';
+import { HAS_REPORT_SCHEDULES } from '../data/report-schedules-data';
 
 export interface ReportEntry {
   id: string;
@@ -36,6 +37,8 @@ export const REPORTS: ReportEntry[] = [
   },
   // Real data (`encounters/procedure/cahps/`): the OAS CAHPS file the ASC sends its survey vendor.
   { id: 'cahps-report', label: 'CAHPS Report', permission: 'reports.cahps_report' },
+  // A design on the dummy data: reports that run on their own and are emailed (`docs/ai-agents/23-scheduled-reports.md`).
+  ...(HAS_REPORT_SCHEDULES ? [{ id: 'scheduled', label: 'Scheduled Reports', permission: 'reports.view_reports' }] : []),
 ];
 
 export const DEFAULT_REPORT = REPORTS[0].id;

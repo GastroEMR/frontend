@@ -53,6 +53,7 @@ export default function ReferralQueueShell<V extends string>({
   hasMore,
   loadingMore,
   onLoadMore,
+  below,
   children,
 }: {
   channel: ReferralChannel;
@@ -83,6 +84,8 @@ export default function ReferralQueueShell<V extends string>({
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
+  /** Drawn under the quick views: the fax desk's buckets. */
+  below?: ReactNode;
   children: ReactNode;
 }) {
   const sentinel = useRef<HTMLDivElement | null>(null);
@@ -179,6 +182,7 @@ export default function ReferralQueueShell<V extends string>({
           </Box>
         ))}
       </Box>
+      {below}
       <Box sx={listSx}>
         {loading ? [0, 1, 2, 3].map((i) => <Skeleton key={i} variant="rounded" height={84} sx={{ m: '8px 10px' }} />) : null}
         {!loading && error ? <Typography sx={listEmptySx}>{errorText}</Typography> : null}

@@ -4,7 +4,7 @@ import { Box, Typography } from '@mui/material';
 import { CustomButton, CustomInput, CustomLabel, CustomRadio, CustomSelect, MaterialSymbol, PillTabs } from '../../../components/common';
 import dayjs from '../../../lib/dayjs';
 import { palette } from '../../../theme/palette';
-import { chartDocumentsPath, FAX_TYPES, NEW_CHART, type AgentFax, type AgentPage, type AgentPatient, type FaxType } from '../data/fax-agent-data';
+import { chartDocumentsPath, FAX_TYPES, NEW_CHART, type AgentFax, type AgentPatient, type FaxType } from '../data/fax-agent-data';
 import {
   AGENT_BADGE,
   agentEmail,
@@ -40,10 +40,6 @@ import {
   fieldsSx,
   headingSx,
   historySx,
-  paperLineSx,
-  paperRuleSx,
-  paperSx,
-  paperWrapSx,
   quietSx,
   resultsSx,
   sectionHeadSx,
@@ -53,33 +49,9 @@ import {
 import { buttonMd } from './referral-control-styles';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 import { matchOf, requestFor } from '../../leads/hooks/use-screening';
+import FaxMarkup from './referral-fax-markup';
 
 const time = (iso: string | undefined) => (iso ? dayjs(iso).format('hh:mm A') : '');
-
-/** The fax's page, with the line the agent is unsure of marked until someone checks it. */
-function FaxPage({ page, marked }: { page: AgentPage; marked?: string }) {
-  return (
-    <Box component="section" aria-label="Fax page" sx={paperWrapSx}>
-      <Box sx={sectionHeadSx}>
-        <Box component="span" sx={quietSx}>{page.label}</Box>
-        <Box component="span" sx={quietSx}>Original fax</Box>
-      </Box>
-      <Box sx={paperSx}>
-        <strong>{page.head}</strong>
-        <Box sx={page.unreadable ? { filter: 'blur(2.5px)', opacity: 0.45 } : undefined}>
-          <Box sx={paperRuleSx}>{page.sub}</Box>
-          {page.lines.map(([label, value]) => (
-            <Box key={label} sx={paperLineSx(label === marked)}>
-              <span>{label}</span>
-              <strong>{value}</strong>
-            </Box>
-          ))}
-          <Box sx={{ mt: '16px' }}>{page.note}</Box>
-        </Box>
-      </Box>
-    </Box>
-  );
-}
 
 /** The same patient also asked for a visit themselves: the referring office faxes the chart note and hands them the card. */
 function RequestNote({ patient }: { patient: AgentPatient }) {
@@ -358,7 +330,17 @@ export default function ReferralFaxAgent({
         </Box>
       ) : null}
       <Box sx={agentBodySx}>
-        {page ? <FaxPage page={page} marked={unchecked} /> : null}
+        {page ? (
+          <FaxMarkup
+            key={page.label}
+            page={page}
+            marked={unchecked}
+            pageKey={`${fax.id}-${page.label.replace(/\W+/g, '-')}`}
+            received={fax.received}
+            chart={patient && own === 'done' && !isFiling ? `the chart of ${patient.name}` : undefined}
+            onSuccess={onSuccess}
+          />
+        ) : null}
         <Box component="section" aria-label="Fax agent" sx={agentPanelSx}>
           <Box sx={agentHeadSx}>
             <Typography component="h3" sx={headingSx}>Fax agent</Typography>

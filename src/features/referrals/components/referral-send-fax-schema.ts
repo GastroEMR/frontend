@@ -25,6 +25,9 @@ export const sendFaxSchema = z.object({
   files: z.array(z.custom<FileItem>()).min(1, msg.select('File')).max(MAX_FILES),
 });
 
+/** The same form when its pages were picked in the page builder: an uploaded PDF is then an extra, not a must. */
+export const builtFaxSchema = sendFaxSchema.extend({ files: z.array(z.custom<FileItem>()).max(MAX_FILES) });
+
 export type SendFaxValues = z.infer<typeof sendFaxSchema>;
 
 export const SEND_FAX_DEFAULTS: SendFaxValues = {

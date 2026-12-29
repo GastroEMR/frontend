@@ -5,7 +5,9 @@ import { formatPhone } from '../../../lib/formatters';
 import type { IncomingFax } from '../../../sdk/schemas';
 import { FAX_STATES, FAX_VIEWS, faxBadge, faxExtract, faxPatientNames, type FaxView } from '../hooks/use-referral-faxes';
 import type { ReferralChannel } from '../types';
-import { AGENT_BADGE, AGENT_VIEWS, HAS_FAX_AGENT, type FaxAgent } from '../hooks/use-fax-agent';
+import { AGENT_BADGE, AGENT_FAXES, AGENT_VIEWS, HAS_FAX_AGENT, type FaxAgent } from '../hooks/use-fax-agent';
+import { DESK_VIEWS, HAS_FAX_DESK, type FaxDesk } from '../hooks/use-fax-desk';
+import { BucketChips, FaxDeskLine } from './referral-fax-desk';
 import { AgentPill, StatPill, TonePill } from './referral-badges';
 import { cardProblemSx, faxGlyphSx } from './referral-fax-styles';
 import type { DateRange } from '../hooks/use-paged-list';
@@ -15,7 +17,7 @@ import ReferralQueueShell from './referral-queue-shell';
 import { cardBodySx, cardFootSx, cardLineSx, cardNameSx, cardSx, cardTopSx, cardWhenSx, unreadDotSx } from './referral-queue-styles';
 
 /** One fax, however many patients it carries: named by the number it came from. */
-function FaxCard({ fax, agent, selected, today, onSelect }: { fax: IncomingFax; agent: FaxAgent; selected: boolean; today: string; onSelect: () => void }) {
+function FaxCard({ fax, agent, desk, selected, today, onSelect }: { fax: IncomingFax; agent: FaxAgent; desk: FaxDesk; selected: boolean; today: string; onSelect: () => void }) {
   const badge = faxBadge(fax);
   const agentFax = agent.find(fax);
   const agentState = agent.status(fax);
@@ -51,6 +53,7 @@ function FaxCard({ fax, agent, selected, today, onSelect }: { fax: IncomingFax; 
           {(agentFax || names.length > 1) && fax.page_count ? ' · ' : null}
           {fax.page_count ? `${fax.page_count} document${fax.page_count === 1 ? '' : 's'}` : null}
         </Box>
+        {HAS_FAX_DESK && agentFax && !reading ? <FaxDeskLine fax={agentFax} desk={desk} /> : null}
         {problem && fax.failure_reason ? <Box sx={cardProblemSx}>{fax.failure_reason}</Box> : null}
       </Box>
     </Box>
@@ -61,6 +64,9 @@ function FaxCard({ fax, agent, selected, today, onSelect }: { fax: IncomingFax; 
 export default function ReferralFaxQueue(props: {
   faxes: IncomingFax[];
   agent: FaxAgent;
+  desk: FaxDesk;
+  bucket: string;
+  onBucketChange: (bucket: string) => void;
   loading: boolean;
   error: boolean;
   hasMore: boolean;
@@ -86,7 +92,8 @@ export default function ReferralFaxQueue(props: {
     <ReferralQueueShell
       channel="fax"
       ariaLabel="Fax queue"
-      views={HAS_FAX_AGENT ? AGENT_VIEWS : FAX_VIEWS}
+      views={HAS_FAX_AGENT ? [...AGENT_VIEWS, ...DESK_VIEWS] : FAX_VIEWS}
+      below={HAS_FAX_DESK ? <BucketChips faxes={AGENT_FAXES.filter(({ stopped }) => stopped !== 'filtered')} desk={props.desk} bucket={props.bucket} onBucketChange={props.onBucketChange} /> : null}
       view={props.view}
       onViewChange={props.onViewChange}
       onQueryChange={props.onQueryChange}
@@ -108,7 +115,7 @@ export default function ReferralFaxQueue(props: {
       onLoadMore={props.onLoadMore}
     >
       {props.faxes.map((fax) => (
-        <FaxCard key={fax.uuid} fax={fax} agent={props.agent} today={today} selected={fax.uuid === props.selectedUuid} onSelect={() => props.onSelect(fax.uuid)} />
+        <FaxCard key={fax.uuid} fax={fax} agent={props.agent} desk={props.desk} today={today} selected={fax.uuid === props.selectedUuid} onSelect={() => props.onSelect(fax.uuid)} />
       ))}
     </ReferralQueueShell>
   );

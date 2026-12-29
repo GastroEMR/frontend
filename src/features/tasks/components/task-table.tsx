@@ -19,7 +19,7 @@ import { chartSectionPath } from '../../patients/hooks/use-chart-section';
 import { getPatientsAvatarRetrieveUrl } from '../../../sdk/patients';
 import { palette } from '../../../theme/palette';
 import SettingsToneChip from '../../settings/components/settings-tone-chip';
-import { assigneeLabel, dueLabel, isUnowned, patientName, isAutoTask, TASK_STATUS_META, taskTypeLabel } from '../constants/tasks-constants';
+import { assigneeLabel, dueLabel, isUnowned, patientName, isAutoTask, TASK_STATUS_META, taskCategoryLabel, taskTypeLabel } from '../constants/tasks-constants';
 import TaskPriorityChip from './task-priority-chip';
 import type { Task, TaskSortKey, TaskTab } from '../types';
 
@@ -62,7 +62,7 @@ const ellipsis = { maxWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } a
 const age = (dob: string | null | undefined) => (dob ? `${dayjs().diff(dayjs(dob), 'year')} y` : '');
 
 export function PatientCell({ patient }: { patient: Task['patient'] }) {
-  if (!patient) return <Typography sx={{ fontSize: 14, color: palette.text.disabled }}>—</Typography>;
+  if (!patient) return <Typography noWrap title="This task is not about a patient with a chart." sx={{ fontSize: 13, color: palette.text.secondary }}>No patient</Typography>;
   const facts = [patient.dob && formatDate(patient.dob), age(patient.dob), patient.sex].filter(Boolean).join(' · ');
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
@@ -124,29 +124,33 @@ export default function TaskTable(props: TaskTableProps) {
   const all = tab === 'all';
   const columns: DataTableColumn<Task>[] = [
     {
-      id: 'reference', label: 'Task', width: '9%',
+      id: 'reference', label: 'Task', width: '8%',
       render: (row) => (
         <Typography sx={{ fontSize: 13, fontWeight: 600, color: palette.primary['80'], fontVariantNumeric: 'tabular-nums' }}>{row.reference}</Typography>
       ),
     },
-    { id: 'patient', label: 'Patient', width: all ? '15%' : '22%', cellSx: ellipsis, render: (row) => <PatientCell patient={row.patient} /> },
+    { id: 'patient', label: 'Patient', width: all ? '14%' : '20%', cellSx: ellipsis, render: (row) => <PatientCell patient={row.patient} /> },
     {
-      id: 'subject', label: sortable('Subject', 'subject'), width: all ? '18%' : '30%', cellSx: ellipsis,
+      id: 'subject', label: sortable('Subject', 'subject'), width: all ? '17%' : '26%', cellSx: ellipsis,
       render: (row) => (
         <Box sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 14, fontWeight: 500, color: palette.text.primary }}>{row.subject}</Typography>
+          <Typography noWrap title={row.subject} sx={{ fontSize: 14, fontWeight: 500, color: palette.text.primary }}>{row.subject}</Typography>
           {row.message && <Typography noWrap sx={{ fontSize: 12, color: palette.text.secondary }}>{row.message.split('\n')[0]}</Typography>}
         </Box>
       ),
     },
     {
-      id: 'priority', label: sortable('Priority', 'priority'), width: all ? '8%' : '10%',
+      id: 'category', label: 'Category', width: all ? '10%' : '12%', cellSx: ellipsis,
+      render: (row) => <Typography noWrap title={taskCategoryLabel(row.task_type)} sx={{ fontSize: 13, color: palette.text.primary }}>{taskCategoryLabel(row.task_type)}</Typography>,
+    },
+    {
+      id: 'priority', label: sortable('Priority', 'priority'), width: all ? '7%' : '9%',
       render: (row) => <TaskPriorityChip priority={row.priority} />,
     },
-    ...(all ? [{ id: 'assigned', label: 'Assigned To', width: '12%', cellSx: ellipsis, render: (row: Task) => assigneeLabel(row) }] : []),
-    { id: 'from', label: 'From', width: all ? '9%' : '12%', cellSx: ellipsis, render: (row) => row.created_by?.full_name ?? 'System' },
+    ...(all ? [{ id: 'assigned', label: 'Assigned To', width: '12%', cellSx: ellipsis, render: (row: Task) => <Box component="span" title={assigneeLabel(row)}>{assigneeLabel(row)}</Box> }] : []),
+    { id: 'from', label: 'From', width: all ? '10%' : '12%', cellSx: ellipsis, render: (row) => <Box component="span" title={row.created_by?.full_name ?? 'System'}>{row.created_by?.full_name ?? 'System'}</Box> },
     {
-      id: 'due', label: sortable('Due', 'due_date'), width: all ? '8%' : '9%',
+      id: 'due', label: sortable('Due', 'due_date'), width: all ? '7%' : '9%',
       render: (row) => (
         <Typography title={row.due_date ? formatDate(row.due_date) : undefined} sx={{ fontSize: 13, color: row.display_status === 'overdue' ? palette.negative.main : palette.text.primary }}>
           {dueLabel(row.due_date)}
@@ -154,7 +158,7 @@ export default function TaskTable(props: TaskTableProps) {
       ),
     },
     {
-      id: 'status', label: sortable('Status', 'status'), width: '10%',
+      id: 'status', label: sortable('Status', 'status'), width: '9%',
       render: (row) => <SettingsToneChip label={TASK_STATUS_META[row.display_status].label} tone={TASK_STATUS_META[row.display_status].tone} />,
     },
     { id: 'actions', label: 'Action', width: ACTIONS_COLUMN_WIDTH, align: 'right', render: (row) => <ActionMenu ariaLabel={`Actions for ${row.reference}`} items={menu(row)} /> },
@@ -213,7 +217,7 @@ export default function TaskTable(props: TaskTableProps) {
       getRowKey={(row) => row.uuid}
       loading={props.loading}
       tableLayout="fixed"
-      minWidth={all ? 1120 : 860}
+      minWidth={all ? 1240 : 960}
       fillHeight
       onRowClick={props.onView}
       rowSx={(row) => (row.uuid === props.openTaskId ? { backgroundColor: palette.primary['00'] } : undefined)}

@@ -43,3 +43,18 @@ export const textBubbleSx: SxProps<Theme> = {
   color: palette.neutral['80'],
   overflowWrap: 'anywhere',
 };
+
+/** A conversation turn by turn (a call with the voice agent, a text thread): who spoke, then what was said. */
+export const turnsSx: SxProps<Theme> = {
+  m: 0,
+  p: 0,
+  listStyle: 'none',
+  display: 'grid',
+  gap: '8px',
+  fontSize: 14,
+  lineHeight: 1.5,
+  color: palette.neutral['80'],
+  '& li': { maxWidth: '88%', p: '8px 12px', borderRadius: '12px 12px 12px 2px', backgroundColor: palette.primary['00'], overflowWrap: 'anywhere' },
+  '& li[data-who=caller], & li[data-who=patient]': { justifySelf: 'end', borderRadius: '12px 12px 2px 12px', backgroundColor: palette.neutral['05'] },
+  '& li > span': { display: 'block', fontSize: 12, fontWeight: 600, color: palette.neutral['60'] },
+};

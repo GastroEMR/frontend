@@ -20,7 +20,9 @@ import ReferralSentPane from '../components/referral-sent-pane';
 import ReferralSentQueue from '../components/referral-sent-queue';
 import { useEmailActions, useReferralEmails, type EmailView } from '../hooks/use-referral-emails';
 import { syncMessage, useFaxActions, useReferralFaxes, type FaxView } from '../hooks/use-referral-faxes';
+import dayjs from '../../../lib/dayjs';
 import { useFaxAgent } from '../hooks/use-fax-agent';
+import { deskShows, useFaxDesk } from '../hooks/use-fax-desk';
 import { NO_RANGE, type DateRange } from '../hooks/use-paged-list';
 import { useReferralToasts } from '../hooks/use-referral-toasts';
 import { useSentEmails, type SentEmailView } from '../hooks/use-sent-emails';
@@ -90,7 +92,11 @@ export default function ReferralsPage() {
   const faxList = useReferralFaxes(search, faxView, range, faxState, liveFax);
   const faxActions = useFaxActions();
   const faxAgent = useFaxAgent();
-  const faxRows = faxList.rows.filter((fax) => faxAgent.inView(fax, faxView));
+  const faxDesk = useFaxDesk();
+  const [bucket, setBucket] = useState('');
+  const deskDay = dayjs().format('YYYY-MM-DD');
+  const faxRows = faxList.rows.filter((fax) => faxAgent.inView(fax, faxView)
+    && deskShows(faxAgent.find(fax), ['done', 'alone', 'filtered', 'byHand'].includes(faxAgent.status(fax) ?? ''), faxDesk.state, faxView, bucket, deskDay));
   // One card per fax, however many patients it carries. The open record stays
   // on screen after it leaves the current view (read in Unread, say); the
   // list copy wins while it is there.
@@ -312,6 +318,9 @@ export default function ReferralsPage() {
               <ReferralFaxQueue
                 faxes={faxRows}
                 agent={faxAgent}
+                desk={faxDesk}
+                bucket={bucket}
+                onBucketChange={setBucket}
                 loading={faxList.isLoading}
                 error={faxList.isError}
                 hasMore={faxList.hasMore}
@@ -333,6 +342,7 @@ export default function ReferralsPage() {
                 <ReferralFaxPane
                   fax={selectedFax}
                   agent={faxAgent}
+                  desk={faxDesk}
                   onProcess={(fax) => setProcessing(faxProcessSource(fax, faxActions, showError))}
                   onSuccess={showSuccess}
                   onError={showError}

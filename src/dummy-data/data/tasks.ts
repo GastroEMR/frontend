@@ -31,13 +31,19 @@ const taskRows = () => times(24, (i): Row => {
   };
 });
 
+/** The team the agents' unfinished items go to (Settings > AI Agents): nobody owns the task until one of them takes it. */
+const FRONT_DESK = { uuid: idOf('role Front Desk / Scheduler'), name: 'Front Desk / Scheduler' };
+
+/** The patient a voicemail was matched to. A caller the agent matched to no chart has none: the task says who to call back. */
+const chartOf = (name?: string) => { const at = PATIENTS.findIndex((row) => `${row.first_name} ${row.last_name}` === name); return at < 0 ? null : at; };
+
 /** Tasks the agents opened before the demo started, so their screens and this list agree. */
 const agentRows = (): Row[] => [
   ...SAMPLE_ORDERS.flatMap((order): [string, string, number | null, string][] => (order.task ? [[order.task, 'Procedure scheduling agent', PATIENTS.findIndex((row) => row.mrn === order.mrn), bookedSlotOf(order) ? 'clinical' : 'general']] : [])),
-  ...SAMPLE_VOICEMAILS.flatMap((message): [string, string, number | null, string][] => (message.action === 'task' || message.failed ? [[`Call back ${message.name || message.phone}: ${message.reason}`, 'Voicemail agent', null, 'general']] : [])),
+  ...SAMPLE_VOICEMAILS.flatMap((message): [string, string, number | null, string][] => (message.action === 'task' || message.failed ? [[`Call back ${message.name || message.phone}: ${message.reason}`, 'Voicemail agent', chartOf(message.match?.name), 'general']] : [])),
 ].map(([subject, agent, patient, task_type], n): Row => ({
   uuid: idOf(`agent task ${n}`), reference: `T-${1041 + n}`, subject, message: `${subject}. Opened by the ${agent.toLowerCase()}.`, task_type, priority: 'medium', status: 'open', display_status: 'open', patient: patient === null ? null : patientRef(patient),
-  assigned_to: null, assigned_role: null, location: locationRef(0), created_by: { uuid: idOf(agent), full_name: agent, avatar_url: '' }, start_date: day(0), due_date: day(1), completed_at: null, created_at: at(0, '07:30'), updated_at: at(0, '07:30'),
+  assigned_to: null, assigned_role: FRONT_DESK, location: locationRef(0), created_by: { uuid: idOf(agent), full_name: agent, avatar_url: '' }, start_date: day(0), due_date: day(1), completed_at: null, created_at: at(0, '07:30'), updated_at: at(0, '07:30'),
 }));
 
 /** The recall outreach agent's overdue list (`features/tasks/data/recall-outreach-data.ts`), so the table and the agent agree. */

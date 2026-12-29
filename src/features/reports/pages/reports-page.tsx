@@ -27,6 +27,7 @@ import AppointmentCancellationReport from '../components/appointment-cancellatio
 import QualityReportTable from '../components/quality-report-table';
 import CahpsReportTable from '../components/cahps-report-table';
 import GeneralReport from '../components/general-report';
+import ScheduledReports from '../components/scheduled-reports';
 import TimeReportPage from './time-report-page';
 import TimeExceptionsPage from './time-exceptions-page';
 import { ReportActionsSlot } from '../components/report-actions-slot';
@@ -115,6 +116,7 @@ export default function ReportsPage() {
             {report === 'asc-09-follow-up-interval-average-risk-patients' && <QualityReportTable measure="asc09" />}
             {report === 'cahps-report' && <CahpsReportTable />}
             {report === 'general' && <GeneralReport />}
+            {report === 'scheduled' && <ScheduledReports />}
           </Box>
         </Box>
       </Box>

@@ -18,6 +18,8 @@ import {
   useFaxActions,
 } from '../hooks/use-referral-faxes';
 import { AGENT_BADGE, type FaxAgent } from '../hooks/use-fax-agent';
+import { HAS_FAX_DESK, type FaxDesk } from '../hooks/use-fax-desk';
+import { FaxDeskStrip } from './referral-fax-desk';
 import { AgentPill, StatPill, TonePill } from './referral-badges';
 import { buttonSm } from './referral-control-styles';
 import {
@@ -254,12 +256,14 @@ function FaxBanner({ fax }: { fax: IncomingFax }) {
 export default function ReferralFaxPane({
   fax,
   agent,
+  desk,
   onProcess,
   onSuccess,
   onError,
 }: {
   fax: IncomingFax | null;
   agent: FaxAgent;
+  desk: FaxDesk;
   /** Process document: the page opens the OCR review screen, one tab per patient. */
   onProcess: (fax: IncomingFax) => void;
   onSuccess: (message: string) => void;
@@ -410,6 +414,7 @@ export default function ReferralFaxPane({
           </Box>
         </Box>
 
+        {HAS_FAX_DESK && agentFax && agentState !== 'working' && agentState !== 'filtered' ? <FaxDeskStrip key={fax.uuid} fax={agentFax} desk={desk} onSuccess={onSuccess} /> : null}
         <FaxBanner fax={fax} />
         {fax.outgoing.length ? (
           <Box sx={sentListSx} aria-label="Faxes sent from this one">

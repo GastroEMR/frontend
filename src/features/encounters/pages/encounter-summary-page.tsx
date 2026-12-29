@@ -32,6 +32,8 @@ import {
   documentScrollSx, draftChipSx, footerSx, headerSx, pageSx, panesSx, railCardSx, railSx, railTitleSx, signedChipSx, subtitleSx, titleSx,
 } from './encounter-summary-page-styles';
 import PermissionGate from '../../auth/components/permission-gate';
+import SendNoteDialog from '../components/send-note-dialog';
+import { HAS_NOTE_SEND, useNoteSend } from '../hooks/use-note-send';
 
 const DASH = '—';
 
@@ -61,7 +63,10 @@ export default function EncounterSummaryPage() {
     : null;
   const { url: logoUrl } = useObjectUrl(logoPath);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const { showError, snackbar } = useSnackbar();
+  const { showError, showSuccess, snackbar } = useSnackbar();
+  // Sending the signed note, or a prescription from the visit: a design on the dummy data.
+  const [sending, setSending] = useState(false);
+  const noteSend = useNoteSend(uuid);
   const paperSize = config?.paperSize ?? 'letter';
   const orientation = config?.orientation ?? 'portrait';
   const pageWidthIn = orientation === 'portrait' ? PAPER_INCHES[paperSize].width : PAPER_INCHES[paperSize].height;
@@ -128,6 +133,11 @@ export default function EncounterSummaryPage() {
             {note.template.title} · {start.format(DATETIME_FORMAT)} · {appointment.provider.name}
           </Typography>
         </Box>
+        {HAS_NOTE_SEND && note.signed ? (
+          <CustomButton variant="outline" icon={<MaterialSymbol name="send" size={18} />} onClick={() => setSending(true)}>
+            Send{noteSend.sent.length ? ` (${noteSend.sent.length} sent)` : ''}
+          </CustomButton>
+        ) : null}
         <PermissionGate permission="encounters.print_note">
           <CustomButton variant="outline" icon={<PrintOutlinedIcon sx={{ fontSize: 18 }} />} onClick={() => setPrinting(true)}>
             Print
@@ -228,6 +238,17 @@ export default function EncounterSummaryPage() {
           </Box>
         </Box>
       </CustomDialog>
+      {HAS_NOTE_SEND ? (
+        <SendNoteDialog
+          open={sending}
+          noteTitle={note.template.title}
+          patient={appointment.patient.name}
+          signed={Boolean(note.signed)}
+          sent={noteSend.sent}
+          onSend={(choice) => { const item = noteSend.send(choice); showSuccess(`Simulated: ${item.label}. Nothing was sent.`); }}
+          onClose={() => setSending(false)}
+        />
+      ) : null}
       {snackbar}
     </Box>
   );

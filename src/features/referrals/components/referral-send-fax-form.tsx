@@ -32,12 +32,16 @@ import {
   drawerSectionTitleSx,
 } from './referral-create-drawer-styles';
 import { gridSx, sectionBodySx, sectionSx, sectionTitleSx } from './referral-process-view-styles';
+import type { FaxPageItem } from '../data/fax-pages-data';
+import { HAS_FAX_PAGES, pagesLock } from '../hooks/use-fax-pages';
+import ReferralFaxPageBuilder from './referral-fax-page-builder';
 import {
   MAX_FILES,
   MAX_NUMBERS,
   RETRY_OPTIONS,
   SEND_ACCEPT,
   SEND_FAX_DEFAULTS,
+  builtFaxSchema,
   sendFaxSchema,
   type SendFaxValues,
 } from './referral-send-fax-schema';
@@ -63,8 +67,10 @@ export default function ReferralSendFaxForm({
   const sender = useReferralsFaxOutboundSenderRetrieve();
   const send = useInvalidatingMutation(useReferralsFaxOutboundCreate, getReferralsFaxOutboundListQueryKey());
   const [error, setError] = useState('');
+  // The page builder's pages, in the order they go out. A design on the dummy data: empty on the real API.
+  const [pages, setPages] = useState<FaxPageItem[]>([]);
   const { control, handleSubmit } = useForm<SendFaxValues>({
-    resolver: zodResolver(sendFaxSchema),
+    resolver: zodResolver(pages.length ? builtFaxSchema : sendFaxSchema),
     defaultValues: SEND_FAX_DEFAULTS,
   });
   const numbers = useFieldArray({ control, name: 'numbers' });
@@ -76,6 +82,13 @@ export default function ReferralSendFaxForm({
   const submit = handleSubmit((values) => {
     setError('');
     const targets = broadcast ? values.numbers : values.numbers.slice(0, 1);
+    if (pages.length) {
+      // Built page by page: a design, so it says what would go out and sends nothing.
+      const lock = pagesLock(pages);
+      if (lock) setError(lock);
+      else onSent(`Simulated: a fax of ${pages.length} page${pages.length === 1 ? '' : 's'} would go to ${targets.length} number${targets.length === 1 ? '' : 's'}, in the order shown. Nothing was sent.`);
+      return;
+    }
     send
       .mutateAsync({
         data: {
@@ -212,6 +225,17 @@ export default function ReferralSendFaxForm({
             ) : null}
           </Box>
         </Box>
+
+        {HAS_FAX_PAGES ? (
+          <Box component="section" sx={sectionSx}>
+            <Typography component="h3" sx={[sectionTitleSx, drawerSectionTitleSx] as object}>
+              Pages
+            </Typography>
+            <Box sx={[sectionBodySx, drawerSectionBodySx] as object}>
+              <ReferralFaxPageBuilder pages={pages} onChange={(next) => { setError(''); setPages(next); }} />
+            </Box>
+          </Box>
+        ) : null}
 
         <Box component="section" sx={sectionSx}>
           <Typography component="h3" sx={[sectionTitleSx, drawerSectionTitleSx] as object}>

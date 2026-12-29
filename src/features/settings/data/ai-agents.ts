@@ -1,5 +1,5 @@
 /**
- * Settings > AI Agents as a design: the eight agents, what each one does step by step, and who does the step.
+ * Settings > AI Agents as a design: the ten agents, what each one does step by step, and who does the step.
  * No agent exists behind it, so the screen is on the dummy data only and is dropped from every build that uses the
  * real API.
  */
@@ -46,12 +46,14 @@ export const SAMPLE_VENDORS: Vendor[] = [
   { name: 'Fax service', sees: 'Every incoming fax', signed: '10-14-2026', by: 'Practice administrator' },
   { name: 'Document reader', sees: 'The pages of every fax', signed: '10-14-2026', by: 'Practice administrator' },
   { name: 'Eligibility service', sees: 'Name, birth date and member ID', signed: '09-02-2026', by: 'Billing manager' },
-  { name: 'Phone system', sees: 'Voicemail recordings and caller numbers', signed: '10-20-2026', by: 'Practice administrator' },
+  { name: 'Phone system', sees: 'Calls, voicemail recordings and caller numbers', signed: '10-20-2026', by: 'Practice administrator' },
   { name: 'Text messages', sees: 'Phone numbers and the text of each message', signed: '10-20-2026', by: 'Practice administrator' },
   { name: 'Card payments (test mode)', sees: 'Name and amount. Card numbers never reach the EHR', signed: '11-05-2026', by: 'Billing manager' },
   { name: 'Email service', sees: 'Email addresses and the text of each message', signed: '10-20-2026', by: 'Practice administrator' },
   // Not signed: the scribe stays simulated and records nothing until it is.
   { name: 'Speech service', sees: 'The recorded visit' },
+  // Not signed: the voice agent stays simulated and answers no real call until it is.
+  { name: 'Voice assistant service', sees: 'What callers say on the calls it answers' },
 ];
 
 /** A service the agent cannot work without. Checked on a timer, so a stop is seen before staff miss the work. */
@@ -234,6 +236,40 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
       { name: 'Copy each section into the note', by: 'person', rule: 'The clinician accepts each section. The agent never writes into the note' },
       { name: 'Delete the recording and the draft', by: 'staff', rule: 'Only after the note is signed' },
       { name: 'Sign the note', by: 'person', rule: 'The clinician is responsible for what the note says' },
+    ],
+  },
+  {
+    id: 'voice', name: 'Voice agent', summary: 'Answers the phone, offers the next open times and holds the one the caller picks', worksIn: 'Communication > Calls', aloneLabel: 'Booked by agent',
+    aloneSample: [{ id: 'vc-1', what: 'Booked a follow-up visit at the time the caller picked', step: 'Confirm the held time and book the visit' }],
+    mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '1 hour', connections: [{ name: 'Phone system', stops: 'Calls ring at the front desk as before. Nothing is answered by the agent.', lastOk: 25, endsIn: 5, quietAfter: '1 business day' }, { name: 'Voice assistant service', stops: 'Calls ring at the front desk as before.', lastOk: 4 }, { name: 'Text messages', stops: 'Confirmations are not sent. Staff call the patient.', lastOk: 25 }],
+    steps: [
+      { name: 'Say that an automated assistant answers and that the call is recorded', by: 'agent' },
+      { name: 'Transfer the call to a clinician at once on urgent words, and ask nothing more', by: 'agent' },
+      { name: 'Transfer to a person whenever the caller asks, and for anything that is not booking an office visit', by: 'agent' },
+      { name: 'Ask for name and birth date and look for the chart', by: 'agent' },
+      { name: 'Offer the next three open times for an office visit and hold the one picked', by: 'agent' },
+      { name: 'Create a lead for a caller with no chart', by: 'agent' },
+      { name: 'Open a call-back task when no time fits or the caller wants a procedure', by: 'agent' },
+      { name: 'Confirm the held time and book the visit', by: 'staff', rule: 'Only for an existing patient whose name and birth date match one chart, when the time is still open and the plan needs no referral check' },
+      { name: 'Turn a lead into a patient', by: 'staff', rule: 'Only with a name and birth date, when no chart looks similar' },
+      { name: 'Take an urgent call', by: 'person', rule: 'A clinician. The agent never judges how serious it is and gives no advice' },
+      { name: 'Schedule a procedure', by: 'person', rule: 'It needs clearance, prep and a driver. The agent books office visits only' },
+    ],
+  },
+  {
+    id: 'reschedule', name: 'Rescheduling agent', summary: 'Texts three open times to a patient who cannot come, and moves the visit to the one picked', worksIn: 'Communication > Texts', aloneLabel: 'Moved by agent',
+    aloneSample: [{ id: 'rs-1', what: 'Moved a follow-up visit to the time the patient picked', step: 'Move the visit to the picked time' }],
+    mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '4 hours', connections: [{ name: 'Text messages', stops: 'Replies to reminders are not read and no times are offered. Patients call the office.', lastOk: 25, quietAfter: '1 business day' }],
+    steps: [
+      { name: 'Read the reply to a reminder', by: 'agent' },
+      { name: 'Text the next three open times with the same provider and visit type', by: 'agent' },
+      { name: 'Hold the time the patient picks, and keep the first visit booked', by: 'agent' },
+      { name: 'Open a call task when nobody picks within 4 hours', by: 'agent' },
+      { name: 'Send the safety message and alert the nurse when a reply mentions symptoms', by: 'agent' },
+      { name: 'Stop on STOP, and send nothing more to that number', by: 'agent' },
+      { name: 'Move the visit to the picked time', by: 'staff', rule: 'Only an office visit, to a time with the same provider that is still open, and never within 2 hours of the first visit' },
+      { name: 'Move or cancel a procedure', by: 'person', rule: 'The prep, the driver and the insurance check all change with the date' },
+      { name: 'Call a patient whose reply mentions symptoms', by: 'person', rule: 'A clinical decision' },
     ],
   },
 ];

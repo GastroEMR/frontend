@@ -19,6 +19,10 @@ import ClinicalRail from '../components/clinical-rail';
 import JoinCallControl from '../components/join-call-control';
 import PatientCard from '../components/patient-card';
 import ScribePanel from '../components/scribe-panel';
+import ChartSummaryPanel from '../components/chart-summary-panel';
+import SinceVisitPanel from '../components/since-visit-panel';
+import { chartSummaryFor, useChartSummary } from '../hooks/use-chart-summary';
+import { sinceVisitFor, useSinceVisit } from '../hooks/use-since-visit';
 import VisitVitalsPanel from '../components/visit-vitals-panel';
 import SignAndLockDialog from '../components/visit-note/sign-and-lock-dialog';
 import VisitCodingCard from '../components/visit-note/visit-coding-card';
@@ -81,6 +85,15 @@ export default function ClinicVisitPage() {
   // A sample encounter that already has a note shows what the scribe drafted; a visit just started asks for consent first.
   const scribe = useScribe(scribeVisit, appointment?.visit_note_status ? appointment.start_datetime : undefined);
   const [scribeOpen, setScribeOpen] = useState(false);
+  // What arrived since the last visit, summarized: a design on the dummy data, so there is none on the real API.
+  const sinceVisit = sinceVisitFor(appointment?.patient.mrn);
+  const since = useSinceVisit(appointment?.patient.mrn);
+  const [sinceOpen, setSinceOpen] = useState(false);
+  // The earlier signed notes, summarized for reading before the visit: a design on the dummy data.
+  // Not for a role refused the note itself: the summary would show what the note may not.
+  const chartSummary = note.templatesForbidden ? undefined : chartSummaryFor(appointment?.patient.mrn, appointment?.appointment_type?.name);
+  const chart = useChartSummary(appointment?.patient.mrn);
+  const [chartOpen, setChartOpen] = useState(false);
 
   if (appointmentQuery.isPending || note.isLoading || triage.isPending) {
     return <Box sx={{ p: 3 }}><CardSkeleton fields={8} /></Box>;
@@ -99,6 +112,11 @@ export default function ClinicVisitPage() {
   const noScribe = scribeLock(appointment.visit_mode);
   const canScribe = mayScribe && !noScribe;
   const showsScribe = canScribe && scribeOpen;
+  // Inserting writes into the note, so it is offered to whoever may write this note, while it is not signed.
+  const canSince = Boolean(sinceVisit && note.template && !note.signed && canWrite);
+  const showsSince = canSince && sinceOpen && !showsScribe;
+  // Read only, so whoever may open the visit may read it.
+  const showsChart = Boolean(chartSummary) && chartOpen && !showsScribe && !showsSince;
 
   return (
     <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -116,14 +134,24 @@ export default function ClinicVisitPage() {
           <JoinCallControl link={appointment.meeting_link} />
         )}
         {mayScribe && noScribe ? <Typography sx={{ maxWidth: 260, fontSize: 12, lineHeight: 1.35, color: palette.text.secondary }}>{noScribe}</Typography> : null}
+        {chartSummary && !showsChart && (
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="description" size={18} />} onClick={() => { setScribeOpen(false); setSinceOpen(false); setChartOpen(true); }}>
+            Chart summary
+          </CustomButton>
+        )}
+        {canSince && !showsSince && sinceVisit && (
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="inbox" size={18} />} onClick={() => { setScribeOpen(false); setChartOpen(false); setSinceOpen(true); }}>
+            Since last visit ({sinceVisit.items.length})
+          </CustomButton>
+        )}
         {canScribe && !scribeOpen && (
-          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="mic" size={18} />} onClick={() => setScribeOpen(true)}>
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="mic" size={18} />} onClick={() => { setSinceOpen(false); setChartOpen(false); setScribeOpen(true); }}>
             {scribe.listening ? 'AI scribe: recording' : 'AI scribe'}
           </CustomButton>
         )}
       </Box>
 
-      <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: `${LEFT_WIDTH}px minmax(0, 1fr) ${showsScribe ? '420px' : railOpen ? '336px' : '40px'}` }, gridTemplateRows: { xs: 'auto minmax(max(480px, calc(100dvh - 120px)), 1fr) auto', md: 'minmax(0, 1fr)' }, overflowY: { xs: 'auto', md: 'visible' } }}>
+      <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: `${LEFT_WIDTH}px minmax(0, 1fr) ${showsScribe || showsSince || showsChart ? '420px' : railOpen ? '336px' : '40px'}` }, gridTemplateRows: { xs: 'auto minmax(max(480px, calc(100dvh - 120px)), 1fr) auto', md: 'minmax(0, 1fr)' }, overflowY: { xs: 'auto', md: 'visible' } }}>
         {/* Below md the page scrolls, so the patient panel takes its full height rather than a clipped inner scroll. */}
         <Box sx={{ p: 1.5, overflowY: { md: 'auto' }, minHeight: { md: 0 }, backgroundColor: palette.solid.white, borderRight: { md: `1px solid ${palette.neutral['10']}` }, ...hiddenScrollbarSx }}>
           {patientQuery.isLoading ? <CardSkeleton fields={5} /> : <PatientCard patient={patient} providerName={appointment.provider.name} />}
@@ -218,6 +246,18 @@ export default function ClinicVisitPage() {
             onSuccess={showSuccess}
             onError={showError}
           />
+        ) : showsSince && sinceVisit ? (
+          <SinceVisitPanel
+            since={sinceVisit}
+            patient={appointment.patient.name}
+            run={since}
+            onCopy={(field, insert) => addToNoteRef.current?.(field, insert) ?? false}
+            onClose={() => setSinceOpen(false)}
+            onSuccess={showSuccess}
+            onError={showError}
+          />
+        ) : showsChart && chartSummary ? (
+          <ChartSummaryPanel summary={chartSummary} patient={appointment.patient.name} run={chart} onClose={() => setChartOpen(false)} />
         ) : (
         <ClinicalRail
           patientUuid={appointment.patient.uuid}

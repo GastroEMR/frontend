@@ -37,6 +37,8 @@ const AS_IS = new Set(['DocSpec', 'ReportOptions']);
 /** A value of `shape`: what `value` has, and a plain default for what it lacks. */
 export function fill(shape: Shape, value?: unknown, key = '', depth = 0): unknown {
   if (typeof shape === 'string') return value ?? plain(shape, key);
+  // A record the sample data says is absent stays absent, as on the API: a task with no patient or no owner (the schema does not mark them nullable).
+  if (value === null && shape.r) return null;
   if (value === null || (value === undefined && shape.null)) return shape.null ? null : fill({ ...shape, null: undefined }, undefined, key, depth);
   if (shape.t) return value ?? plain(shape.t, key);
   if (shape.e) return value ?? (shape.e.includes('') ? '' : shape.e[0]);

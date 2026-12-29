@@ -1,0 +1,200 @@
+import { useState } from 'react';
+import { Box, Typography } from '@mui/material';
+import { CustomButton, MaterialSymbol } from '../../../components/common';
+import dayjs from '../../../lib/dayjs';
+import { formatDateTime } from '../../../lib/formatters';
+import PermissionGate from '../../auth/components/permission-gate';
+import AgentWorking from '../../referrals/components/agent-working';
+import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
+import { buttonMd } from '../../referrals/components/referral-control-styles';
+import {
+  agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, quietSx, textSx, titleSx,
+} from '../../referrals/components/referral-fax-agent-styles';
+import { noteSx } from '../../schedule/components/coverage-run-styles';
+import AgentModeNote from '../../settings/components/agent-mode-note';
+import {
+  LOOK_AHEAD_DAYS, PICK_WITHIN, REVIEW_AFTER_HOURS, REVIEW_EVERY_DAYS, REVIEW_HOURS, SLOTS_OFFERED, reviewText, slotLabel, type TextThread,
+} from '../data/text-agent-data';
+import { TEXT_BADGE, moveSteps, pickedSlot, reviewDue, type TextRun, type TextStatus } from '../hooks/use-text-agent';
+import { textBubbleSx, turnsSx } from './voicemail-styles';
+
+const WHO = { practice: 'Practice', agent: 'Agent', patient: 'Patient' };
+
+const TITLE: Record<TextStatus, string> = {
+  approve: 'The patient picked a new time',
+  waiting: 'Waiting for the patient to pick',
+  moved: 'Visit moved',
+  person: 'The agent left this to a person',
+  call: 'Call task created',
+  closed: 'Closed',
+  scheduled: 'A review request is scheduled',
+  sent: 'Review request sent',
+  held: 'No review request for this visit',
+  reply: 'The patient replied to the review request',
+};
+
+/** The texts of a thread, oldest first, as the patient saw them. */
+export function TextThreadMessages({ thread, movedAt }: { thread: TextThread; movedAt?: string }) {
+  const email = thread.kind === 'review' && thread.via === 'Email';
+  // Approving a move texts the confirmation: shown here once it is done.
+  const messages = movedAt && thread.kind === 'reschedule'
+    ? [...thread.messages, { from: 'practice' as const, text: `Your visit is moved to ${pickedSlot(thread)}. See you then.`, at: movedAt }]
+    : thread.messages;
+  return (
+    <Box component="section" aria-label="Messages" sx={agentPanelSx}>
+      <Box sx={agentScrollSx}>
+        <Box sx={boxSx}>
+          <Typography component="h3" sx={headingSx}>Messages</Typography>
+          {messages.length ? (
+            <Box component="ul" sx={turnsSx}>
+              {messages.map(({ from, text, at }) => <li key={at + text} data-who={from}><span>{WHO[from]} · {dayjs(at).format('hh:mm A')}</span>{text}</li>)}
+            </Box>
+          ) : <Typography sx={textSx}>Nothing was sent to this patient.</Typography>}
+          <Typography sx={quietSx}>{email ? 'A sample email. It says nothing about the visit, and its link at the bottom stops these emails.' : 'Sample messages. No text says why the patient is seen. STOP ends every text from the practice.'}</Typography>
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
+/**
+ * The agent beside a text thread: the Rescheduling Agent for a patient who cannot come, or the review request after a
+ * visit. A design on sample threads (`data/text-agent-data.ts`): nothing is sent and no visit is moved.
+ */
+export default function TextThreadAgent({ thread, status, run, onSuccess }: { thread: TextThread; status: TextStatus; run: TextRun; onSuccess: (message: string) => void }) {
+  const { id, patient, mrn, phone, why } = thread;
+  const [moving, setMoving] = useState(false);
+  const reschedule = thread.kind === 'reschedule' ? thread : undefined;
+  const review = thread.kind === 'review' ? thread : undefined;
+  const first = patient.split(' ')[0];
+
+  return (
+    <Box component="section" aria-label={reschedule ? 'Rescheduling agent' : 'Review request'} sx={agentPanelSx}>
+      <Box sx={agentHeadSx}>
+        <Typography component="h3" sx={headingSx}>{reschedule ? 'Rescheduling agent' : 'Review request'}</Typography>
+        {moving ? <AgentPill tone="info" label="Moving" /> : <AgentPill {...TEXT_BADGE[status]} />}
+        <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
+        {reschedule ? <AgentModeNote agent="reschedule" name="The rescheduling agent" alone="It moves an office visit to the time the patient picked with no approval, when the new time is with the same provider, is still open and is not within 2 hours of the first visit." still="This demo screen still shows the approval step." /> : null}
+      </Box>
+      {moving && reschedule ? (
+        <Box sx={agentScrollSx}>
+          <AgentWorking title="Moving the visit" steps={moveSteps(reschedule)} pace={900} onDone={() => { run.mark('moved', id); setMoving(false); onSuccess(`Visit moved. ${first} was texted.`); }} />
+        </Box>
+      ) : (
+        <>
+          <Box sx={agentScrollSx} key={status}>
+            <div>
+              <Typography component="h4" sx={titleSx}>{TITLE[status]}</Typography>
+              <Typography sx={quietSx}>{thread.visit}</Typography>
+            </div>
+            <Typography sx={textSx}>{why}</Typography>
+
+            {reschedule?.person ? (
+              <Box sx={noteSx()} role="status">
+                <MaterialSymbol name="warning" size={18} />
+                <div><strong>A task is open for the {reschedule.person.to.toLowerCase()}.</strong>{reschedule.person.reason}</div>
+              </Box>
+            ) : null}
+
+            {reschedule ? (
+              <Box sx={boxSx}>
+                <Typography component="h4" sx={headingSx}>Booked now</Typography>
+                <Typography sx={status === 'moved' ? [textSx, { textDecoration: 'line-through' }] as never : textSx}>{slotLabel(reschedule.visitAt)}</Typography>
+                {status === 'moved' ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />Moved to {pickedSlot(reschedule)}</Box>
+                  : <Typography sx={quietSx}>{status === 'call' || status === 'closed' ? 'This visit was not moved. Move or cancel it from the Schedule after the call.' : 'This visit stays booked until staff approve a new time, so the patient is never left with none.'}</Typography>}
+              </Box>
+            ) : null}
+
+            {reschedule?.offered && status !== 'moved' ? (
+              <Box sx={boxSx}>
+                <Typography component="h4" sx={headingSx}>The {SLOTS_OFFERED} times the agent texted</Typography>
+                <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: '6px', fontSize: 14 }}>
+                  {reschedule.offered.map((iso, at) => (
+                    <Box component="li" key={iso} sx={at === reschedule.picked ? checkedSx : textSx}>
+                      {at === reschedule.picked ? <MaterialSymbol name="check_circle" size={16} /> : null}{at + 1}) {slotLabel(iso)}{at === reschedule.picked ? ' · picked by the patient' : ''}
+                    </Box>
+                  ))}
+                </Box>
+                <Typography sx={quietSx}>The next open times in {LOOK_AHEAD_DAYS} days with the same provider and visit type. {status === 'waiting' ? `With no pick in ${PICK_WITHIN} the agent opens a call task.` : status === 'approve' ? 'The picked time is held until staff decide.' : 'No time is held any more.'}</Typography>
+              </Box>
+            ) : null}
+
+            {status === 'approve' && reschedule ? (
+              <Box sx={effectsSx}>
+                <Typography component="h4" sx={headingSx}>When you approve</Typography>
+                <ul>{moveSteps(reschedule).map((step) => <li key={step}>{step}</li>)}</ul>
+              </Box>
+            ) : null}
+
+            {status === 'call' || status === 'person' ? (
+              <Box sx={effectsSx}>
+                <Typography component="h4" sx={headingSx}>Call {patient} on <Box component="a" href={`tel:${phone.replace(/\D/g, '')}`} sx={{ color: 'inherit' }}>{phone}</Box></Typography>
+                <Typography sx={quietSx}>The same task is in Task Management. Move or cancel the visit from the Schedule after the call.</Typography>
+              </Box>
+            ) : null}
+
+            {review && status === 'scheduled' ? (
+              <Box sx={boxSx}>
+                <Typography component="h4" sx={headingSx}>{review.via} to {review.via === 'Email' ? review.email : phone} on {formatDateTime(reviewDue(review))}</Typography>
+                <Box sx={textBubbleSx}>{reviewText(first, review.via)}</Box>
+              </Box>
+            ) : null}
+            {review?.held ? <Typography sx={textSx}>{review.held}</Typography> : null}
+            {status === 'reply' ? (
+              <Box sx={noteSx()} role="status">
+                <MaterialSymbol name="warning" size={18} />
+                <div><strong>A task is open for the practice administrator.</strong>The agent sends nothing more to this patient. A person answers, by phone.</div>
+              </Box>
+            ) : null}
+            {review ? (
+              <Box sx={effectsSx}>
+                <Typography component="h4" sx={headingSx}>How review requests work</Typography>
+                <ul>
+                  <li>Sent {REVIEW_AFTER_HOURS} hours after the visit is checked out, between {REVIEW_HOURS}. A later visit is asked the next morning.</li>
+                  <li>Every patient gets the same words, whatever happened at the visit. Nobody is left out for a poor visit, so staff have no button to stop one request.</li>
+                  <li>By text when the patient agreed to texts, otherwise by email. One request in {REVIEW_EVERY_DAYS} days.</li>
+                  <li>Not sent after a procedure with sedation, to a patient who opted out, or for a visit that was not checked out.</li>
+                  <li>One switch in the practice's settings turns review requests off for everyone.</li>
+                </ul>
+              </Box>
+            ) : (
+              <Box sx={effectsSx}>
+                <Typography component="h4" sx={headingSx}>How rescheduling works</Typography>
+                <ul>
+                  <li>With no open time in {LOOK_AHEAD_DAYS} days the agent texts "Our staff will call you" and opens a call task.</li>
+                  <li>A reply it cannot read gets one "Reply R if you cannot come" text, then a call task.</li>
+                  <li>"Just cancel" is a call task. The agent never cancels a visit alone and charges no late-cancel fee.</li>
+                  <li>A procedure is never moved by text. A reply about symptoms goes to the nurse.</li>
+                  <li>STOP ends every text, and the front desk calls instead.</li>
+                </ul>
+              </Box>
+            )}
+
+            <Box sx={boxSx}>
+              <Typography component="h4" sx={headingSx}>Chart</Typography>
+              <Typography sx={textSx}>{patient}, MRN {mrn}. {review ? `Visit checked out ${formatDateTime(review.checkedOut)}.` : 'The reply came from the number on the chart.'}</Typography>
+            </Box>
+          </Box>
+          {status === 'approve' ? (
+            <Box sx={agentFootSx}>
+              <PermissionGate permission="schedule.book_appointment">
+                <CustomButton sx={buttonMd} onClick={() => setMoving(true)}>Approve and move visit</CustomButton>
+              </PermissionGate>
+              <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.mark('byPhone', id); onSuccess('Call task created. The visit was not moved.'); }}>Call instead</CustomButton>
+            </Box>
+          ) : null}
+          {status === 'waiting' ? (
+            <Box sx={agentFootSx}>
+              <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.mark('byPhone', id); onSuccess('Call task created.'); }}>Call instead</CustomButton>
+            </Box>
+          ) : null}
+          {status === 'call' || status === 'person' || status === 'reply' ? (
+            <Box sx={agentFootSx}>
+              <CustomButton sx={buttonMd} onClick={() => { run.mark('closed', id); onSuccess('Closed.'); }}>I reached the patient</CustomButton>
+            </Box>
+          ) : null}
+        </>
+      )}
+    </Box>
+  );
+}

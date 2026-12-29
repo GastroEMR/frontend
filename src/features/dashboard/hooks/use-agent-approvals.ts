@@ -1,3 +1,5 @@
+import { TEXT_THREADS, textStatus, useTextAgent } from '../../communication/hooks/use-text-agent';
+import { VOICE_CALLS, callStatus, useVoiceCalls } from '../../communication/hooks/use-voice-calls';
 import { VOICEMAILS, useVoicemail, voicemailStatus } from '../../communication/hooks/use-voicemail';
 import { AGENT_FAXES, agentStatus, unseenFaxes, useFaxAgent } from '../../referrals/hooks/use-fax-agent';
 import { COVERAGE_VISITS, coverageStatus, unseenEstimates, useCoverageRun } from '../../schedule/hooks/use-coverage-run';
@@ -19,6 +21,8 @@ type Line = AgentApproval & { agent: string };
 export function useAgentApprovals(): Line[] {
   const fax = useFaxAgent().state;
   const voicemail = useVoicemail().state;
+  const calls = useVoiceCalls().state;
+  const texts = useTextAgent().state;
   const coverage = useCoverageRun().state;
   const orders = useProcedureOrders();
   const checkIn = useSelfCheckIn();
@@ -28,6 +32,8 @@ export function useAgentApprovals(): Line[] {
     { agent: 'insurance', label: 'Estimates to send', icon: 'payments', to: '/schedule/coverage', count: COVERAGE_VISITS.filter((visit) => ['review', 'changed'].includes(coverageStatus(visit, coverage))).length },
     { agent: 'recall', label: 'Recall batch to start', icon: 'mail', to: '/task-management?tab=recalls', count: OUTREACH_PATIENTS.length && !recall.approvedAt ? 1 : 0 },
     { agent: 'voicemail', label: 'Voicemail texts to send', icon: 'mic', to: '/communications/voicemail', count: VOICEMAILS.filter((message) => voicemailStatus(message, voicemail) === 'review').length },
+    { agent: 'voice', label: 'Held call times to confirm', icon: 'mic', to: '/communications/calls', count: VOICE_CALLS.filter((call) => callStatus(call, calls) === 'hold').length },
+    { agent: 'reschedule', label: 'Visit moves to approve', icon: 'event', to: '/communications/texts', count: TEXT_THREADS.filter((thread) => textStatus(thread, texts) === 'approve').length },
     { agent: 'procedures', label: 'Procedure times to send', icon: 'event', to: '/schedule/procedures', count: ORDERS.filter((order) => orders.statusOf(order) === 'ready').length },
     { agent: 'check-in', label: 'New insurance cards', icon: 'how_to_reg', to: '/schedule/self-check-in', count: CHECK_INS.filter((visit) => statusOf(visit, checkIn.progressOf(visit)) === 'approve').length },
   ];
