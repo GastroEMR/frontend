@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
-import { CustomButton, CustomInput, CustomLabel } from '../../../components/common';
+import { CustomButton, CustomLabel } from '../../../components/common';
 import { RHFDatePicker, RHFInput } from '../../../components/common/rhf-wrappers';
 import { useSnackbar } from '../../../hooks/use-snackbar';
 import { describeApiError } from '../../../lib/api-error';
@@ -16,8 +16,8 @@ import { useLeadsRegisterCreate } from '../../../sdk/leads';
 import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
-import { CLINIC, EMERGENCY_SIGNS, HOLD, officeFor, openTimes, PICKED, PLANS, PROMPT_SIGNS, shownTime, VISIT_TYPES, WANTS, YES_NO, type Answers } from '../data/screening-data';
-import { codeLock, offersTimes, useScreening } from '../hooks/use-screening';
+import { CALL_WITHIN_HOURS, CLINIC, officeFor, PLANS, REASONS, VISIT_TYPES, WANTS, YES_NO, type Answers } from '../data/screening-data';
+import { useScreening } from '../hooks/use-screening';
 import { doneCheckSx, doneSx, nameRowSx, registerCardSx, registerHeadingSx, registerPageSx, registerSubtitleSx } from './lead-register-page-styles';
 
 const whoSchema = z.object({ firstName: required('First Name'), lastName: required('Last Name'), phone: requiredPhone() });
@@ -25,7 +25,7 @@ type Who = z.infer<typeof whoSchema>;
 const moreSchema = z.object({ dob: optionalDob(), email: optionalEmail('Email Address') });
 type More = z.infer<typeof moreSchema>;
 
-type Step = 'start' | 'who' | 'emergency' | 'questions' | 'sending' | 'when' | 'code' | 'done' | 'call' | 'blocked';
+type Step = 'start' | 'who' | 'questions' | 'sending' | 'when' | 'done' | 'blocked';
 
 const choiceSx = (on: boolean) => ({
   width: '100%', display: 'block', textAlign: 'left', p: '12px 14px', borderRadius: '10px', cursor: 'pointer', font: 'inherit', fontSize: 14,
@@ -34,8 +34,6 @@ const choiceSx = (on: boolean) => ({
   '&:focus-visible': { outline: `2px solid ${palette.primary.main}`, outlineOffset: 2 },
 });
 const stackSx = { display: 'flex', flexDirection: 'column', gap: 2 };
-const NO_TIME = 'None of these work. Call me';
-const listSx = { m: 0, pl: 2.5, fontSize: 14, lineHeight: 1.7, color: palette.text.primary };
 
 /** One question with its answers as large buttons; `many` lets several be on. */
 function Choices({ label, options, value, onPick }: { label: ReactNode; options: readonly string[]; value: string[]; onPick: (option: string) => void }) {
@@ -50,9 +48,10 @@ function Choices({ label, options, value, onPick }: { label: ReactNode; options:
 }
 
 /**
- * "Request a visit": the page a phone opens from the QR card or a referring office's link. The Referral Screening
- * Agent asks the first questions and saves a lead; it books nothing and gives no medical advice. For an office visit
- * with no warning answer the patient may pick an open time, which is held until staff confirm it. A design on the dummy
+ * "Request a visit": the page a phone opens from the website or a QR card. The Website lead agent asks a few
+ * questions and saves a lead (a new patient self-referral); it books nothing and gives no medical advice. No answer is
+ * treated as urgent, and the page offers no times: the practice calls every lead within 24 hours and schedules the
+ * visit on that call. A design on the dummy
  * data only: the route does not exist on the real API.
  */
 export default function RequestVisitPage() {
@@ -67,24 +66,16 @@ export default function RequestVisitPage() {
   const [who, setWho] = useState<Who>();
   const [answers, setAnswers] = useState<Answers>({});
   const [wants, setWants] = useState(WANTS[0]);
-  // Open times, for an office visit with no warning answer. '' is "none of these work": the clinic calls, as before.
-  const [times] = useState(() => openTimes());
-  const [picked, setPicked] = useState(times[0]);
-  const canPick = offersTimes({ visit, answers });
-  // A time is held only for a phone that proved it is the patient's: the last step waits here for the texted code.
-  const [more, setMore] = useState<More>();
-  const [code, setCode] = useState('');
-  const [tried, setTried] = useState(false);
   const whoForm = useForm<Who>({ resolver: zodResolver(whoSchema), defaultValues: { firstName: '', lastName: '', phone: '' } });
   const moreForm = useForm<More>({ resolver: zodResolver(moreSchema), defaultValues: { dob: '', email: '' } });
 
   /** Saves the lead as it stands, so a page closed half way still leaves someone to call. */
   const office = officeFor(params.get('o'), params.get('from'));
-  const store = (person: Who, next: Answers, more: Partial<More> & { wants?: string; picked?: string } = {}) => {
+  const store = (person: Who, next: Answers, more: Partial<More> & { wants?: string } = {}) => {
     const dob = more.dob ? dayjs(more.dob).format('YYYY-MM-DD') : '';
     const email = more.email ?? '';
     save({
-      phone: person.phone, first: person.firstName, last: person.lastName, dob, email, received, visit, answers: next, wants: more.wants, picked: more.picked,
+      phone: person.phone, first: person.firstName, last: person.lastName, dob, email, received, visit, answers: next, wants: more.wants,
       source: office.source, office: office.name,
     });
     return register
@@ -93,8 +84,6 @@ export default function RequestVisitPage() {
       .catch((error) => showError(describeApiError(error, 'Could not save your request. Please call us.')));
   };
 
-  const held = canPick ? picked : '';
-
   const answer = (next: Answers, to: Step) => {
     setAnswers(next);
     if (who) void store(who, next);
@@ -102,8 +91,8 @@ export default function RequestVisitPage() {
   };
   const pick = (change: Partial<Answers>) => setAnswers((before) => ({ ...before, ...change }));
   const flip = (sign: string) => setAnswers((before) => {
-    const signs = before.signs ?? [];
-    return { ...before, signs: signs.includes(sign) ? signs.filter((s) => s !== sign) : [...signs, sign] };
+    const reasons = before.reasons ?? [];
+    return { ...before, reasons: reasons.includes(sign) ? reasons.filter((s) => s !== sign) : [...reasons, sign] };
   });
   const call = <Box component="a" href={`tel:${CLINIC.phone.replace(/\D/g, '')}`} sx={{ fontWeight: 700, color: palette.primary.main }}>{CLINIC.phone}</Box>;
   const answeredAll = answers.colonoscopy && answers.thinner && answers.plan;
@@ -122,7 +111,7 @@ export default function RequestVisitPage() {
               </Box>
             ))}
             <Typography sx={{ fontSize: 12, lineHeight: 1.5, color: palette.text.secondary }}>
-              This is a request, not a booked visit. In an emergency call 911. Referring offices: please let the patient fill this in.
+              This is a request, not a booked visit. We call every request within {CALL_WITHIN_HOURS} hours. In an emergency call 911.
             </Typography>
             <Typography sx={{ fontSize: 12, lineHeight: 1.5, color: palette.text.secondary }}>
               Keep this page handy: on iPhone tap Share, then Add to Home Screen. On Android tap the menu, then Add to Home screen.
@@ -131,7 +120,7 @@ export default function RequestVisitPage() {
         ) : null}
 
         {step === 'who' ? (
-          <Box component="form" noValidate sx={stackSx} onSubmit={whoForm.handleSubmit((values) => { setWho(values); void store(values, {}); setStep('emergency'); })}>
+          <Box component="form" noValidate sx={stackSx} onSubmit={whoForm.handleSubmit((values) => { setWho(values); void store(values, {}); setStep('questions'); })}>
             <Typography component="h1" sx={registerHeadingSx}>Who is the visit for?</Typography>
             <Typography sx={registerSubtitleSx}>{visit}. We ask for a name and phone first, so we can always call you back.</Typography>
             <Box sx={nameRowSx}>
@@ -144,15 +133,6 @@ export default function RequestVisitPage() {
           </Box>
         ) : null}
 
-        {step === 'emergency' ? (
-          <>
-            <Typography component="h1" sx={registerHeadingSx}>Do you have any of these right now?</Typography>
-            <Box component="ul" sx={listSx}>{EMERGENCY_SIGNS.map((sign) => <li key={sign}>{sign}</li>)}</Box>
-            <Box component="button" type="button" sx={choiceSx(false)} onClick={() => answer({ emergency: true }, 'call')}>Yes, at least one</Box>
-            <Box component="button" type="button" sx={choiceSx(false)} onClick={() => answer({ emergency: false }, 'questions')}>No, none of these</Box>
-          </>
-        ) : null}
-
         {step === 'blocked' ? (
           <Box role="alert" sx={stackSx}>
             <Typography component="h1" sx={registerHeadingSx}>Please call us instead</Typography>
@@ -160,24 +140,14 @@ export default function RequestVisitPage() {
           </Box>
         ) : null}
 
-        {step === 'call' ? (
-          <Box role="alert" sx={stackSx}>
-            <Typography component="h1" sx={[registerHeadingSx, { color: palette.negative.main }] as never}>Call 911 now</Typography>
-            <Typography sx={{ fontSize: 15, lineHeight: 1.6, color: palette.text.primary }}>
-              These signs can need care right away. Call 911, or go to the nearest emergency room. You can also call us now on {call}.
-            </Typography>
-            <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: palette.text.secondary }}>We have saved your name and number, and our team will call you back.</Typography>
-          </Box>
-        ) : null}
-
         {step === 'questions' ? (
           <>
             <Typography component="h1" sx={registerHeadingSx}>A few questions</Typography>
-            <Choices label="In the last month, have you had any of these? Pick all that fit." options={PROMPT_SIGNS} value={answers.signs ?? []} onPick={flip} />
+            <Choices label="What brings you in? Pick all that fit." options={REASONS} value={answers.reasons ?? []} onPick={flip} />
             <Choices label="Have you had a colonoscopy before?" options={YES_NO} value={[answers.colonoscopy ?? '']} onPick={(colonoscopy) => pick({ colonoscopy })} />
             <Choices label="Do you take a blood thinner?" options={YES_NO} value={[answers.thinner ?? '']} onPick={(thinner) => pick({ thinner })} />
             <Choices label="Your insurance plan" options={PLANS} value={[answers.plan ?? '']} onPick={(plan) => pick({ plan })} />
-            <CustomButton disabled={!answeredAll} onClick={() => answer({ ...answers, signs: answers.signs ?? [] }, 'sending')}>Continue</CustomButton>
+            <CustomButton disabled={!answeredAll} onClick={() => answer({ ...answers, reasons: answers.reasons ?? [] }, 'sending')}>Continue</CustomButton>
           </>
         ) : null}
 
@@ -185,47 +155,23 @@ export default function RequestVisitPage() {
 
         {step === 'when' ? (
           <Box component="form" noValidate sx={stackSx} onSubmit={moreForm.handleSubmit((values) => {
-            if (held) { setMore(values); setStep('code'); return; }
             if (who) void store(who, answers, { ...values, wants });
             setStep('done');
           })}>
             <Typography component="h1" sx={registerHeadingSx}>Last step</Typography>
-            {canPick ? (
-              <Choices
-                label={`Pick a time with ${CLINIC.provider}`}
-                options={[...times.map(shownTime), NO_TIME]}
-                value={[picked ? shownTime(picked) : NO_TIME]}
-                onPick={(option) => setPicked(times.find((time) => shownTime(time) === option) ?? '')}
-              />
-            ) : null}
-            {held ? <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>We keep this time for you for {HOLD}. Next we text you a code, to check that this phone is yours. The time is yours once our team confirms it by text.</Typography> : <Choices label="When would you like to come?" options={WANTS} value={[wants]} onPick={setWants} />}
+            <Choices label="When would you like to come?" options={WANTS} value={[wants]} onPick={setWants} />
             <Box><CustomLabel label="Date of Birth" /><RHFDatePicker<More> name="dob" control={moreForm.control} maxDate={dayjs()} /></Box>
             <Box><CustomLabel label="Email Address" /><RHFInput<More> name="email" control={moreForm.control} placeholder="Enter email address" isEmail bgWhite /></Box>
-            <CustomButton type="submit">{held ? 'Ask for this time' : 'Send request'}</CustomButton>
-          </Box>
-        ) : null}
-
-        {step === 'code' && who ? (
-          <Box sx={stackSx}>
-            <Typography component="h1" sx={registerHeadingSx}>Enter the code we texted you</Typography>
-            <Typography sx={registerSubtitleSx}>We sent a 6-digit code to {who.phone}. It shows that this phone is yours, so we keep {shownTime(picked)} for the right person.</Typography>
-            <Box>
-              <CustomLabel label="Code" isRequired />
-              <CustomInput name="code" placeholder="6 digits" ariaLabel="Code" value={code} bgWhite hasError={tried && Boolean(codeLock(code))} errorMessage={tried ? codeLock(code) : undefined} onChange={(event) => setCode(event.target.value)} />
-            </Box>
-            <CustomButton onClick={() => { setTried(true); if (codeLock(code)) return; void store(who, answers, { ...more, wants: PICKED, picked }); setStep('done'); }}>Keep this time</CustomButton>
-            <CustomButton variant="outline" onClick={() => { setPicked(''); void store(who, answers, { ...more, wants: NO_TIME }); setStep('done'); }}>I did not get a code. Call me</CustomButton>
+            <CustomButton type="submit">Send request</CustomButton>
           </Box>
         ) : null}
 
         {step === 'done' ? (
           <Box sx={doneSx}>
             <CheckIcon sx={doneCheckSx} />
-            <Typography component="h1" sx={registerHeadingSx}>{held ? 'Time requested' : 'Request received'}</Typography>
+            <Typography component="h1" sx={registerHeadingSx}>Request received</Typography>
             <Typography sx={[registerSubtitleSx, { mt: 0 }] as never}>
-              {held
-                ? <>Thank you, {who?.firstName}. We are keeping {shownTime(held)} with {CLINIC.provider} for you. It is not booked yet: our team checks your request and texts you to confirm, within {HOLD}. If you feel worse, call {call}, or 911 in an emergency.</>
-                : <>Thank you, {who?.firstName}. This is a request, not a booked visit: our team will call you to agree a time. If you feel worse, call {call}, or 911 in an emergency.</>}
+              Thank you, {who?.firstName}. This is a request, not a booked visit: our team will call you within {CALL_WITHIN_HOURS} hours to agree a time. Questions? Call {call}.
             </Typography>
           </Box>
         ) : null}
@@ -233,8 +179,7 @@ export default function RequestVisitPage() {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pt: 2, borderTop: `1px solid ${palette.neutral['10']}`, fontSize: 13 }}>
           <Box sx={{ flex: 'none' }}><TonePill tone="neutral" label="Simulated" /></Box>
           {step === 'start' ? <Box component="button" type="button" onClick={() => setStep('blocked')} sx={{ p: 0, border: 0, background: 'none', font: 'inherit', color: palette.text.secondary, textDecoration: 'underline', cursor: 'pointer' }}>For the demo: too many requests from this phone</Box> : null}
-          {step === 'code' ? <Box component="button" type="button" onClick={() => setCode('482913')} sx={{ p: 0, border: 0, background: 'none', font: 'inherit', color: palette.text.secondary, textDecoration: 'underline', cursor: 'pointer' }}>For the demo: fill in the code</Box> : null}
-          {step === 'done' || step === 'call' ? <Box component={Link} to="/leads/active" sx={{ fontWeight: 600, color: palette.primary.main }}>For the demo: see this request in Leads</Box> : null}
+          {step === 'done' ? <Box component={Link} to="/leads/active" sx={{ fontWeight: 600, color: palette.primary.main }}>For the demo: see this request in Leads</Box> : null}
         </Box>
       </Box>
       {snackbar}

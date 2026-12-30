@@ -67,7 +67,7 @@ export default function QrCardDialog({ onClose }: { onClose: () => void }) {
         <Typography sx={quietSx}>
           The web address behind the code never changes once cards are printed. Give cards first to the three to five offices that refer most.
         </Typography>
-        <Typography sx={quietSx}>Offices that refer by email get the same page as a link: <Link to="/request-visit?o=northgate">open the referral link page</Link>.</Typography>
+        <Typography sx={quietSx}>Offices that refer by email get the same page as a link: <Link to="/request-visit?o=northgate">open the website link page</Link>.</Typography>
         <Typography sx={quietSx}>For the office&apos;s referral coordinator, with the cards: plans we accept are {PLANS.filter((plan) => !/^No|^Not/.test(plan)).join(', ')}. For any other plan, call {CLINIC.phone} first.</Typography>
       </Box>
     </CustomDialog>

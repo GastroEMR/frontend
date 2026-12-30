@@ -1,45 +1,32 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
-import { VOICEMAILS, type CallResult } from '../../communication/hooks/use-voicemail';
+import { VOICEMAILS } from '../../communication/hooks/use-voicemail';
 import type { AgentPill } from '../../referrals/components/referral-badges';
 import type { AgentFax } from '../../referrals/data/fax-agent-data';
 import { AGENT_FAXES } from '../../referrals/hooks/use-fax-agent';
-import type { AloneItem } from '../../settings/data/ai-agents';
-import { aloneRoom } from '../../settings/hooks/use-ai-agents';
-import { SAMPLE_SCREENINGS, SELF_BOOK, type Screening } from '../data/screening-data';
+import { CALL_WITHIN_HOURS, REACH_OUTS, SAMPLE_SCREENINGS, shownTime, type ReachOut, type Screening } from '../data/screening-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
 export const HAS_SCREENING = import.meta.env.VITE_USE_DUMMY_DATA === 'true';
 const SCREENINGS: Screening[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_SCREENINGS : [];
 
-export type ScreeningResult = 'emergency' | 'prompt' | 'routine' | 'incomplete';
+/** No result is urgent: the practice calls every lead within 24 hours and treats none ahead of another. */
+export type ScreeningResult = 'routine' | 'incomplete';
 
 export const SCREENING_BADGE: Record<ScreeningResult, Parameters<typeof AgentPill>[0]> = {
-  emergency: { label: 'Urgent, call now', tone: 'critical' },
-  prompt: { label: 'Urgent, clinician to review', tone: 'warning' },
-  routine: { label: 'Routine', tone: 'success' },
+  routine: { label: 'Request complete', tone: 'success' },
   incomplete: { label: 'Not finished', tone: 'neutral' },
 };
 
-/** Emergency wins. A page left before "Send request" is never read as routine: `wants` is its last answer. */
-export function resultOf({ answers: { emergency, signs }, wants }: Pick<Screening, 'answers' | 'wants'>): ScreeningResult {
-  if (emergency) return 'emergency';
-  if (!wants || signs === undefined) return 'incomplete';
-  return signs.length ? 'prompt' : 'routine';
+/** A page left before "Send request" is never read as complete: `wants` is its last answer. */
+export function resultOf({ answers: { reasons }, wants }: Pick<Screening, 'answers' | 'wants'>): ScreeningResult {
+  return !wants || reasons === undefined ? 'incomplete' : 'routine';
 }
 
-/**
- * Whether the request page offers open times to pick from. Only for an office visit, and only when every warning
- * question was answered with no: an emergency or a sign that needs a prompt look always goes to a person first.
- */
-export const offersTimes = ({ visit, answers: { emergency, signs } }: Pick<Screening, 'visit' | 'answers'>) =>
-  SELF_BOOK.includes(visit) && emergency === false && signs?.length === 0;
-
-/** The same phone sending the form again stays one lead, and never talks an emergency answer down. */
+/** The same phone sending the form again stays one lead, with the reach-outs already made. */
 export function mergeScreening(before: Screening | undefined, next: Screening): Screening {
   if (!before || before.received === next.received) return next;
-  const keepUrgent = before.answers.emergency && !next.answers.emergency;
-  return { ...next, answers: keepUrgent ? before.answers : next.answers, wants: keepUrgent ? before.wants : next.wants, sentTwice: true };
+  return { ...next, reachOuts: before.reachOuts, sentTwice: true };
 }
 
 /** Many HMO plans pay only when the primary care doctor has entered a referral. */
@@ -49,31 +36,16 @@ export const needsReferralCheck = (plan = '') => /\bHMO\b/i.test(plan);
 export interface ScreeningState {
   added: Record<string, Screening>;
   opened: Record<string, string | undefined>;
-  called: Record<string, string | undefined>;
-  /** A clinician took the call-back of an emergency lead: the alerts stop. The call is made outside the system. */
-  taken: Record<string, string | undefined>;
-  /** A call-back nobody answered. The lead stays open. */
-  tried: Record<string, string | undefined>;
-  /** What the clinician decided on the call. An emergency lead closes only with it. */
-  results: Record<string, CallResult | undefined>;
-  confirmed: Record<string, string | undefined>;
-  /** A clinician read the answers that need a prompt look. */
-  reviewed: Record<string, string | undefined>;
+  /** The reach-outs staff recorded on this screen, oldest first. Added to the sample ones. */
+  reachOuts: Record<string, ReachOut[] | undefined>;
   /** Staff checked whether the plan needs a referral. */
   referral: Record<string, string | undefined>;
-  /** Staff called someone who left the page half way. */
-  reached: Record<string, string | undefined>;
   /** Staff looked at a possible match between a request and a referral fax: it is the same patient, or it is not. */
   same: Record<string, string | undefined>;
   other: Record<string, string | undefined>;
-  /** The agent confirmed the request with no approval, while it ran fully autonomous, and when a person looked at that. */
-  alone: Record<string, string | undefined>;
-  looked: Record<string, string | undefined>;
-  /** Staff rejected the lead: there is nothing left to confirm. */
-  rejected: Record<string, string | undefined>;
 }
 
-export const EMPTY_SCREENING_STATE: ScreeningState = { added: {}, opened: {}, called: {}, taken: {}, tried: {}, results: {}, confirmed: {}, reviewed: {}, referral: {}, reached: {}, same: {}, other: {}, alone: {}, looked: {}, rejected: {} };
+export const EMPTY_SCREENING_STATE: ScreeningState = { added: {}, opened: {}, reachOuts: {}, referral: {}, same: {}, other: {} };
 // Kept while the app is open, so a request sent from the patient page is in Leads afterwards. A refresh starts over.
 let kept = EMPTY_SCREENING_STATE;
 
@@ -89,9 +61,6 @@ export function matchDecision(match: 'sure' | 'possible', decided: { same?: stri
 /** The same, for a request by its phone, as the fax screen needs it. */
 export const matchOf = (match: 'sure' | 'possible', phone: string) => matchDecision(match, { same: kept.same[phoneKey(phone)], other: kept.other[phoneKey(phone)] });
 
-/** Why the texted code is not accepted yet, or nothing. A typed number is not proof: no time is held without the code. */
-export const codeLock = (code: string) => (/^\d{6}$/.test(code.trim()) ? '' : 'Enter the 6 digits from the text');
-
 export const phoneKey = (phone: string | null | undefined) => (phone ?? '').replace(/\D/g, '').slice(-10);
 
 /** The screening that came with a lead. A lead and its screening share a phone number. */
@@ -100,17 +69,36 @@ export function screeningFor(phone: string | null | undefined): Screening | unde
   return key ? (kept.added[key] ?? SCREENINGS.find((row) => phoneKey(row.phone) === key)) : undefined;
 }
 
-/** The badge a lead carries. Once someone has called an urgent one back, it stops asking for a call. */
+/** Every reach-out made to a lead, oldest first: the sample ones, then what staff recorded here. */
+export const reachOutsFor = (phone: string | null | undefined, state: ScreeningState = kept): ReachOut[] =>
+  [...(screeningFor(phone)?.reachOuts ?? []), ...(state.reachOuts[phoneKey(phone)] ?? [])];
+
+/** When the first call is due: 24 hours after the request, the same for every lead. */
+export const callBy = (received: string) => dayjs(received).add(CALL_WITHIN_HOURS, 'hour').toISOString();
+
+/**
+ * Where the 24-hour call stands. Nothing once a reach-out is made or the visit is booked. `late` only says the
+ * limit passed: it does not move the lead ahead of others.
+ */
+export function callDue({ received, appointment }: Pick<Screening, 'received' | 'appointment'>, reachOuts: number, now = dayjs()): 'due' | 'late' | undefined {
+  if (reachOuts || appointment) return undefined;
+  return now.isAfter(callBy(received)) ? 'late' : 'due';
+}
+
+/** The appointment the front desk booked for a lead, for the lead list. */
+export function appointmentFor(phone: string | null | undefined): string | undefined {
+  const appointment = screeningFor(phone)?.appointment;
+  return appointment ? shownTime(appointment) : undefined;
+}
+
+/** The badge a lead carries on the list. */
 export function screeningBadge(phone: string | null | undefined) {
   const screening = screeningFor(phone);
   if (!screening) return undefined;
   const result = resultOf(screening);
-  const key = phoneKey(phone);
-  if (result === 'emergency' && kept.called[key]) return { label: 'Urgent, called back', tone: 'warning' as const };
-  if (result === 'emergency' && kept.taken[key]) return { label: 'Urgent, calling back', tone: 'warning' as const };
-  if (result === 'prompt' && kept.reviewed[key]) return { label: 'Reviewed by clinician', tone: 'info' as const };
-  if (result === 'incomplete' && kept.reached[key]) return { label: 'Called to finish', tone: 'neutral' as const };
-  if (kept.alone[key] && kept.confirmed[key] && !kept.looked[key]) return { label: 'Confirmed by agent', tone: 'info' as const };
+  const due = callDue(screening, reachOutsFor(phone).length);
+  if (due === 'late') return { label: 'Call overdue', tone: 'warning' as const };
+  if (due === 'due' && result === 'routine') return { label: `Call within ${CALL_WITHIN_HOURS} hours`, tone: 'info' as const };
   return SCREENING_BADGE[result];
 }
 
@@ -159,65 +147,24 @@ export function leadSource(phone: string | null | undefined): string {
   return screeningFor(phone)?.source ?? 'Website';
 }
 
-/** Every request, a second one from the same phone in place of the first. */
-const requestsIn = (state: ScreeningState, samples: Screening[]) => [
-  ...samples.map((row) => state.added[phoneKey(row.phone)] ?? row),
-  ...Object.values(state.added).filter((row) => !samples.some(({ phone }) => phoneKey(phone) === phoneKey(row.phone))),
-];
-
-/** The requests staff could still confirm: sent to the end, on a lead that is still open. */
-export const toConfirm = (state: ScreeningState = kept, samples: Screening[] = SCREENINGS) => requestsIn(state, samples)
-  .filter((row) => row.wants && resultOf(row) !== 'emergency' && !state.confirmed[phoneKey(row.phone)] && !state.rejected[phoneKey(row.phone)]);
-
-/**
- * The requests the agent may confirm with nobody approving: no answer raised a warning, the plan needs no referral
- * check, and no referral fax waits for a person to say whether it is the same patient. What it confirmed once it never
- * confirms again, so one staff took back stays open.
- */
-export const requestsAlone = (state: ScreeningState, room: number, samples: Screening[] = SCREENINGS, faxes: AgentFax[] = AGENT_FAXES) => toConfirm(state, samples).filter((row) => {
-  const key = phoneKey(row.phone);
-  const fax = referralFaxFor(row, faxes);
-  const undecided = fax && matchDecision(fax.match, { same: state.same[key], other: state.other[key] }) === 'open';
-  return resultOf(row) === 'routine' && !needsReferralCheck(row.answers.plan) && !undecided && !state.alone[key];
-}).slice(0, room);
-
-/** Fully autonomous (Settings > AI Agents): confirms every request that passes the rule, and says how many. */
-export function confirmAlone(): number {
-  const now = dayjs().toISOString();
-  const sure = requestsAlone(kept, aloneRoom('screening', kept.alone)).map(({ phone }) => phoneKey(phone));
-  sure.forEach((key) => { kept = { ...kept, confirmed: { ...kept.confirmed, [key]: now }, alone: { ...kept.alone, [key]: now } }; });
-  return sure.length;
-}
-
-/** A row per request the agent confirmed alone, with the step whose rule let it: the review list in Settings > AI Agents. No patient names. */
-export const aloneRows = (state: ScreeningState = kept, samples: Screening[] = SCREENINGS): AloneItem[] => requestsIn(state, samples).flatMap(({ phone, picked }) => {
-  const key = phoneKey(phone);
-  const at = state.alone[key];
-  return at ? [{ id: key, what: picked ? 'Confirmed an office visit at the time the patient picked' : 'Confirmed a request, for the front desk to book', step: 'Confirm the request or the picked time', at, looked: Boolean(state.looked[key]) || !state.confirmed[key] }] : [];
-});
-
-/** For the Leads list: staff rejected this lead, or opened it again. */
-export const setRejected = (phone: string | null | undefined, rejected: boolean) => {
-  kept = { ...kept, rejected: { ...kept.rejected, [phoneKey(phone)]: rejected ? dayjs().toISOString() : undefined } };
-};
-
 export function useScreening() {
   const [state, setState] = useState(kept);
   const set = (next: ScreeningState) => {
     kept = next;
-    // The request may be a new one, or its last open question may just be answered.
-    confirmAlone();
     setState(kept);
   };
   return {
     state,
     /** Records that staff did something about a lead, now. */
-    mark: (what: Exclude<keyof ScreeningState, 'added' | 'results' | 'alone' | 'rejected'>, phone: string | null) =>
+    mark: (what: Exclude<keyof ScreeningState, 'added' | 'reachOuts'>, phone: string | null) =>
       set({ ...kept, [what]: { ...kept[what], [phoneKey(phone)]: dayjs().toISOString() } }),
-    /** Staff take back what the agent confirmed alone: the request waits for them again. */
-    undo: (phone: string | null) => set({ ...kept, confirmed: { ...kept.confirmed, [phoneKey(phone)]: undefined } }),
-    /** Closes an emergency lead with what the clinician decided on the call. */
-    finish: (phone: string | null, result: CallResult) => set({ ...kept, called: { ...kept.called, [phoneKey(phone)]: dayjs().toISOString() }, results: { ...kept.results, [phoneKey(phone)]: result } }),
+    /** Records one reach-out to the lead, now: who, and what came of it. At most three have a column. */
+    reachOut: (phone: string | null, by: string, result: string) => {
+      const key = phoneKey(phone);
+      const made = kept.reachOuts[key] ?? [];
+      if (reachOutsFor(phone).length >= REACH_OUTS.length) return;
+      set({ ...kept, reachOuts: { ...kept.reachOuts, [key]: [...made, { at: dayjs().toISOString(), by, result }] } });
+    },
     /** Saves what the request page has so far. */
     save: (screening: Screening) => set({ ...kept, added: { ...kept.added, [phoneKey(screening.phone)]: mergeScreening(screeningFor(screening.phone), screening) } }),
   };

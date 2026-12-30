@@ -12,7 +12,7 @@ const voicemailLeads: Row[] = SAMPLE_VOICEMAILS.filter(({ action }) => action ==
   email: '', status: 'new', created_at: received, updated_at: received, rejection: null, conversion: null, draft: null,
 }));
 
-/** The requests the referral screening agent saved (`features/leads/data/screening-data.ts`). */
+/** The requests the website lead agent saved (`features/leads/data/screening-data.ts`). */
 const screenedLeads: Row[] = SAMPLE_SCREENINGS.map(({ first, last, dob, phone, email, received }) => ({
   uuid: idOf(`lead ${first} ${last}`), first_name: first, last_name: last, dob, phone, email,
   status: 'new', created_at: received, updated_at: received, rejection: null, conversion: null, draft: null,

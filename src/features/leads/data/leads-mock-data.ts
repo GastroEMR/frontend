@@ -21,7 +21,7 @@ export const LEAD_STATUS_META: Record<
 };
 
 /** Where a lead can come from. The agents' channels are designs on the dummy data. */
-export const LEAD_SOURCES = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? ['Website', 'QR card', 'Referral link', 'Voicemail'] : ['Website'];
+export const LEAD_SOURCES = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? ['Website', 'QR card', 'Website link', 'Voicemail'] : ['Website'];
 
 /**
  * Chosen, not typed: "why was this person turned away" has to be answerable

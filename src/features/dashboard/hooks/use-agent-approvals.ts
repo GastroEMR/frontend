@@ -1,7 +1,6 @@
 import { aloneRows as moveRows, TEXT_THREADS, textStatus, useTextAgent } from '../../communication/hooks/use-text-agent';
 import { aloneRows as callRows, VOICE_CALLS, callStatus, useVoiceCalls } from '../../communication/hooks/use-voice-calls';
 import { aloneRows as voicemailRows, VOICEMAILS, useVoicemail, voicemailStatus } from '../../communication/hooks/use-voicemail';
-import { aloneRows as requestRows, toConfirm } from '../../leads/hooks/use-screening';
 import { AGENT_FAXES, agentStatus, unseenFaxes, useFaxAgent } from '../../referrals/hooks/use-fax-agent';
 import { COVERAGE_VISITS, coverageStatus, unseenEstimates, useCoverageRun } from '../../schedule/hooks/use-coverage-run';
 import { aloneRows as orderRows, ORDERS, useProcedureOrders } from '../../schedule/hooks/use-procedure-orders';
@@ -35,7 +34,6 @@ export function useAgentApprovals(): Line[] {
     { agent: 'fax', label: 'Faxes to file', icon: 'description', to: '/referrals', count: AGENT_FAXES.filter((item) => ['review', 'part'].includes(agentStatus(item, fax))).length },
     { agent: 'insurance', label: 'Estimates to send', icon: 'payments', to: '/schedule/coverage', count: COVERAGE_VISITS.filter((visit) => ['review', 'changed'].includes(coverageStatus(visit, coverage))).length },
     { agent: 'recall', label: 'Recall batch to start', icon: 'mail', to: '/task-management?tab=recalls', count: OUTREACH_PATIENTS.length && !recall.approvedAt ? 1 : 0 },
-    { agent: 'screening', label: 'Requests to confirm', icon: 'person_add', to: '/leads/active', count: toConfirm().length },
     { agent: 'voicemail', label: 'Voicemail texts to send', icon: 'mic', to: '/communications/voicemail', count: VOICEMAILS.filter((message) => voicemailStatus(message, voicemail) === 'review').length },
     { agent: 'voice', label: 'Held call times to confirm', icon: 'mic', to: '/communications/calls', count: VOICE_CALLS.filter((call) => callStatus(call, calls) === 'hold').length },
     { agent: 'reschedule', label: 'Visit moves to approve', icon: 'event', to: '/communications/texts', count: TEXT_THREADS.filter((thread) => textStatus(thread, texts) === 'approve').length },
@@ -47,7 +45,6 @@ export function useAgentApprovals(): Line[] {
     { agent: 'fax', label: 'Faxes filed', icon: 'visibility', to: '/referrals', count: unseenFaxes(fax), look: true },
     { agent: 'insurance', label: 'Estimates sent', icon: 'visibility', to: '/schedule/coverage', count: unseenEstimates(coverage), look: true },
     { agent: 'recall', label: 'Recall batch started', icon: 'visibility', to: '/task-management?tab=recalls', count: notLookedAt(batchRows()), look: true },
-    { agent: 'screening', label: 'Requests confirmed', icon: 'visibility', to: '/leads/active', count: notLookedAt(requestRows()), look: true },
     { agent: 'voicemail', label: 'Voicemail texts sent', icon: 'visibility', to: '/communications/voicemail', count: notLookedAt(voicemailRows()), look: true },
     { agent: 'voice', label: 'Visits booked from calls', icon: 'visibility', to: '/communications/calls', count: notLookedAt(callRows()), look: true },
     { agent: 'reschedule', label: 'Visits moved', icon: 'visibility', to: '/communications/texts', count: notLookedAt(moveRows()), look: true },

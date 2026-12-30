@@ -6,7 +6,7 @@ Leads inbox (Active / Rejected tabs in the URL), lead details, reject and existi
 ## Interface
 - `leadsRoutes` [routes.tsx]: `/leads` -> `/leads/active`; `/leads/:tab` -> `LeadsPage` (authenticated, inside AppLayout).
 - `leadsPublicRoutes` [routes.tsx]: `/register-lead` -> `LeadRegisterPage` (must be spread outside ProtectedRoute).
-- `/request-visit` -> `RequestVisitPage`, public, only when `HAS_SCREENING` (the referral screening agent's design, dummy data) [routes.tsx, hooks/use-screening.ts].
+- `/request-visit` -> `RequestVisitPage`, public, only when `HAS_SCREENING` (the website lead agent's design, dummy data) [routes.tsx, hooks/use-screening.ts].
 - `useScreening`, `resultOf`, `screeningFor`, `screeningBadge`, `leadSource`, `needsReferralCheck` [hooks/use-screening.ts]; `LeadScreening`, `QrCardDialog` [components/]; `SAMPLE_SCREENINGS` [data/screening-data.ts].
 - Exports [index.ts]: `leadsRoutes`, `leadsPublicRoutes`, type `Lead`.
 - Types [types.ts]: `LeadStatus`, `LeadTab`, `LeadFilters`, `LeadSortState`, `DirectoryPatient`.
@@ -15,7 +15,8 @@ Leads inbox (Active / Rejected tabs in the URL), lead details, reject and existi
 ## Invariants
 - Tab lives in the URL (`/leads/:tab`), values `active` | `rejected`.
 - Pages are lazy-loaded chunks.
-- An emergency answer wins, and a half-filled request never reads as routine [hooks/use-screening.ts:resultOf].
+- No answer makes a lead urgent; a half-filled request never reads as complete [hooks/use-screening.ts:resultOf].
+- Every lead is due a call 24 hours after it was received, until a reach-out is recorded or the visit is booked; at most three reach-outs are recorded [hooks/use-screening.ts:callDue, reachOut].
 - A lead and its screening are matched on phone digits; what staff do is kept in memory only.
 
 ## Side Effects

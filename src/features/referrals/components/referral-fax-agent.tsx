@@ -57,7 +57,7 @@ const time = (iso: string | undefined) => (iso ? dayjs(iso).format('hh:mm A') : 
 function RequestNote({ patient }: { patient: AgentPatient }) {
   const found = requestFor(patient.extracted);
   if (!found) return null;
-  const from = `${found.screening.source === 'QR card' ? 'the QR card' : 'the referral link'} at ${time(found.screening.received)}`;
+  const from = `${found.screening.source === 'QR card' ? 'the QR card' : 'the website link'} at ${time(found.screening.received)}`;
   // A possible match stays a question until staff answer it on the lead.
   const decided = matchOf(found.match, found.screening.phone);
   if (decided === 'other') return null;

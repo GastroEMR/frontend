@@ -7,8 +7,6 @@ import { SAMPLE_VOICEMAILS } from '../../communication/data/voicemail-data';
 import { aloneRows as moveRows, EMPTY_TEXT_STATE } from '../../communication/hooks/use-text-agent';
 import { aloneRows as callRows, EMPTY_CALL_STATE } from '../../communication/hooks/use-voice-calls';
 import { aloneRows as voicemailRows, EMPTY_VOICEMAIL_STATE } from '../../communication/hooks/use-voicemail';
-import { SAMPLE_SCREENINGS } from '../../leads/data/screening-data';
-import { aloneRows as requestRows, EMPTY_SCREENING_STATE } from '../../leads/hooks/use-screening';
 import { SAMPLE_ORDERS } from '../../schedule/data/procedure-orders-data';
 import { SAMPLE_CHECK_INS } from '../../schedule/data/self-check-in-data';
 import { aloneRows as orderRows } from '../../schedule/hooks/use-procedure-orders';
@@ -81,7 +79,6 @@ describe('AI agents design', () => {
       voice: callRows({ ...EMPTY_CALL_STATE, booked: { omar: at }, alone: { omar: at } }, SAMPLE_VOICE_CALLS),
       reschedule: moveRows({ ...EMPTY_TEXT_STATE, moved: { omar: at }, alone: { omar: at } }, SAMPLE_TEXT_THREADS),
       voicemail: voicemailRows({ ...EMPTY_VOICEMAIL_STATE, read: { omar: at }, sent: { omar: at }, alone: { omar: at } }, SAMPLE_VOICEMAILS),
-      screening: requestRows({ ...EMPTY_SCREENING_STATE, confirmed: { 5555550845: at }, alone: { 5555550845: at } }, SAMPLE_SCREENINGS),
       'check-in': cardRows(({ checkIn }) => ({ ...checkIn, cardDecision: 'replaced', alone: at }), SAMPLE_CHECK_INS.filter(({ id }) => id === 'henry')),
       procedures: orderRows({ progress: { yuki: { offered: [], offeredAt: at, alone: at } }, log: {}, opened: {}, gone: [] }, SAMPLE_ORDERS),
       recall: batchRows({ ...EMPTY_OUTREACH_STATE, approvedAt: at, alone: true }, SAMPLE_OUTREACH),

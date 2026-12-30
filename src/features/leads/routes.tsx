@@ -20,6 +20,6 @@ export const leadsRoutes = [
 /** The website's registration form — public, so spread OUTSIDE ProtectedRoute. */
 export const leadsPublicRoutes = [
   <Route key="lead-register" path="/register-lead" element={<LeadRegisterPage />} />,
-  // The referral screening agent's page: a design on the dummy data.
+  // The website lead agent's page: a design on the dummy data.
   ...(HAS_SCREENING ? [<Route key="request-visit" path="/request-visit" element={<RequestVisitPage />} />] : []),
 ];

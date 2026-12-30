@@ -12,7 +12,8 @@ import { palette } from '../../../theme/palette';
 import { formatPhone } from '../../../lib/formatters';
 import { AgentPill } from '../../referrals/components/referral-badges';
 import { LEAD_STATUS_META, fullName } from '../data/leads-mock-data';
-import { SCREENING_BADGE, screeningBadge } from '../hooks/use-screening';
+import { REACH_OUTS } from '../data/screening-data';
+import { appointmentFor, reachOutsFor, SCREENING_BADGE, screeningBadge } from '../hooks/use-screening';
 import type { Lead, LeadSortKey, LeadTab, SortDirection } from '../types';
 import { formatDob, formatLeadDate, formatRejection } from './lead-format';
 import { useItemGate, usePermissionCheck } from '../../auth/hooks/use-permissions';
@@ -189,7 +190,7 @@ export default function LeadsTable({
     {
       id: 'name',
       label: sortable('name', 'Lead Name'),
-      width: '16%',
+      width: '15%',
       render: (lead) => {
         const badge = LEAD_STATUS_META[lead.status].open ? screeningBadge(lead.phone) : undefined;
         return (
@@ -231,6 +232,26 @@ export default function LeadsTable({
         </Box>
       ),
     },
+    {
+      id: 'reachOuts',
+      label: 'Reach-outs',
+      width: '13%',
+      // 1st, 2nd and 3rd reach-out, so staff see when each lead was contacted (asked for on the 29 Dec 2026 call).
+      render: (lead) => {
+        const made = reachOutsFor(lead.phone);
+        return made.length ? (
+          <Box sx={{ fontSize: 12, lineHeight: 1.5 }}>
+            {made.slice(0, REACH_OUTS.length).map(({ at }, index) => <div key={at}>{REACH_OUTS[index]}: {dayjs(at).format('MMM D, hh:mm A')}</div>)}
+          </Box>
+        ) : '—';
+      },
+    },
+    {
+      id: 'appointment',
+      label: 'Appointment',
+      width: '11%',
+      render: (lead) => appointmentFor(lead.phone) ?? '—',
+    },
     tab === 'rejected'
       ? {
           id: 'reason',
@@ -260,7 +281,7 @@ export default function LeadsTable({
       columns={columns}
       rows={rows}
       getRowKey={(lead) => lead.id}
-      minWidth={960}
+      minWidth={1180}
       // Below lg: size columns by content so email / DOB / phone show whole (the table scrolls sideways).
       tableLayout={iconOnly ? 'auto' : 'fixed'}
       fillHeight

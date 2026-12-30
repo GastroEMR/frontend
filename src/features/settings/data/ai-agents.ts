@@ -162,18 +162,14 @@ export const SAMPLE_AI_AGENTS: AiAgent[] = [
     ],
   },
   {
-    id: 'screening', nextPhase: true, name: 'Referral screening', summary: 'Asks new patients the first questions after they scan the QR code', worksIn: 'Lead', aloneLabel: 'Confirmed by agent',
-    mode: 'staff', unfinishedTo: 'Nurse', waitLimit: '4 hours', connections: [{ name: 'Public request page', stops: 'Patients cannot send a request from the QR card.', lastOk: 3 }, { name: 'Text messages', stops: 'Confirmations are not sent.', lastOk: 25 }],
+    id: 'screening', nextPhase: true, name: 'Website lead', summary: 'Takes visit requests from the website or a QR card and saves each as a lead for a call within 24 hours', worksIn: 'Lead',
+    mode: 'staff', unfinishedTo: 'Front desk', waitLimit: '4 hours', connections: [{ name: 'Public request page', stops: 'Patients cannot send a request from the QR card.', lastOk: 3 }, { name: 'Text messages', stops: 'Confirmations are not sent.', lastOk: 25 }],
     steps: [
       { name: 'Save the answers and create a lead', by: 'agent' },
-      { name: 'Show the emergency number on an emergency answer', by: 'agent' },
       { name: 'Show the referral fax for the same person', by: 'agent' },
-      { name: 'Offer open times for an office visit when no answer raised a warning, and hold the one picked once a texted code shows the phone is the patient\'s', by: 'agent' },
-      { name: 'Alert the named clinician about an emergency answer, then the backup', by: 'agent' },
+      { name: 'Show when the 24-hour call is due, and save each reach-out as 1st, 2nd or 3rd', by: 'agent' },
       { name: 'Turn the lead into a patient', by: 'staff', rule: 'Only with a name and birth date, when no chart looks similar' },
-      { name: 'Confirm the request or the picked time', by: 'staff', rule: 'Only when the time is still open, no answer raised a warning and the plan needs no referral check' },
-      { name: 'Decide what a warning answer means', by: 'person', rule: 'A clinical decision' },
-      { name: 'Call back an emergency lead and close it', by: 'person', rule: 'A clinician, from their own phone, with what was decided on the call written down' },
+      { name: 'Call every lead within 24 hours and schedule the visit', by: 'person', rule: 'The front desk, in one queue: no lead is treated as more urgent than another' },
     ],
   },
   {

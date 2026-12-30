@@ -17,7 +17,6 @@ import { aloneRows as cardRows, replaceAlone } from '../../schedule/hooks/use-se
 import { aloneRows as callRows, bookAlone } from '../../communication/hooks/use-voice-calls';
 import { aloneRows as moveRows, moveAlone } from '../../communication/hooks/use-text-agent';
 import { aloneRows as voicemailRows, textAlone } from '../../communication/hooks/use-voicemail';
-import { aloneRows as requestRows, confirmAlone } from '../../leads/hooks/use-screening';
 import { aloneRows as batchRows, startAlone } from '../../tasks/hooks/use-recall-outreach';
 
 const told = (count: number, verb: string, one: string, many: string) => (count ? ` It ${verb} ${count} ${count === 1 ? one : many} that passed its rule.` : '');
@@ -29,7 +28,6 @@ const ALONE: Record<string, (limit: number) => string> = {
   voicemail: () => told(textAlone(), 'sent', 'waiting text', 'waiting texts'),
   voice: () => told(bookAlone(), 'booked', 'held time', 'held times'),
   reschedule: () => told(moveAlone(), 'moved', 'visit to the time the patient picked', 'visits to the times the patients picked'),
-  screening: () => told(confirmAlone(), 'confirmed', 'waiting request', 'waiting requests'),
   'check-in': () => told(replaceAlone(), 'replaced the insurance from', 'new card', 'new cards'),
   procedures: () => told(offerAlone(), 'sent the times of', 'order', 'orders'),
   recall: () => { const count = startAlone(); return count ? ` It started the weekly batch for ${count} patients.` : ''; },
@@ -38,7 +36,7 @@ const ALONE: Record<string, (limit: number) => string> = {
 /** What each agent did alone today, read when the page is drawn so it is right after a change on the agent's own screen. */
 const OWN_ROWS: Record<string, () => AloneItem[]> = {
   fax: () => faxRows(), insurance: () => estimateRows(), voicemail: () => voicemailRows(), voice: () => callRows(), reschedule: () => moveRows(),
-  screening: () => requestRows(), 'check-in': () => cardRows(), procedures: () => orderRows(), recall: () => batchRows(),
+  'check-in': () => cardRows(), procedures: () => orderRows(), recall: () => batchRows(),
 };
 const aloneOf = (agent: AiAgent) => OWN_ROWS[agent.id]?.() ?? [];
 

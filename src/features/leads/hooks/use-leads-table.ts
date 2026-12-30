@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { leadSource, setRejected } from './use-screening';
+import { leadSource } from './use-screening';
 import type { ChangeEvent } from 'react';
 import dayjs, { type Dayjs } from '../../../lib/dayjs';
 import { keepPreviousData } from '@tanstack/react-query';
@@ -165,8 +165,6 @@ export function useLeadsTable(tab: LeadTab) {
   const rejectMutation = useInvalidatingMutation(useLeadsRejectCreate, LEADS_QUERY_KEYS);
   const reopenMutation = useInvalidatingMutation(useLeadsReopenCreate, LEADS_QUERY_KEYS);
 
-  /** The screening agent has nothing left to confirm on a rejected lead. */
-  const noteRejected = (id: string, rejected: boolean) => setRejected(pagedRows.find((lead) => lead.id === id)?.phone, rejected);
 
   const rejectLead = async (id: string, reason: string, note: string) => {
     // The dialog's options mirror the API enum; the cast bridges the string type.
@@ -174,12 +172,10 @@ export function useLeadsTable(tab: LeadTab) {
       uuid: id,
       data: { reason: reason as LeadReject['reason'], note },
     });
-    noteRejected(id, true);
   };
 
   const reopenLead = async (id: string) => {
     const reopened = await reopenMutation.mutateAsync({ uuid: id });
-    noteRejected(id, false);
     return reopened;
   };
 
