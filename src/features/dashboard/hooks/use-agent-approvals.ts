@@ -46,7 +46,7 @@ export function useAgentApprovals(): Line[] {
     { agent: 'insurance', label: 'Estimates sent', icon: 'visibility', to: '/schedule/coverage', count: unseenEstimates(coverage), look: true },
     { agent: 'recall', label: 'Recall batch started', icon: 'visibility', to: '/task-management?tab=recalls', count: notLookedAt(batchRows()), look: true },
     { agent: 'voicemail', label: 'Voicemail texts sent', icon: 'visibility', to: '/communications/voicemail', count: notLookedAt(voicemailRows()), look: true },
-    { agent: 'voice', label: 'Visits booked from calls', icon: 'visibility', to: '/communications/calls', count: notLookedAt(callRows()), look: true },
+    { agent: 'voice', label: 'Calls done by the agent', icon: 'visibility', to: '/communications/calls', count: notLookedAt(callRows()), look: true },
     { agent: 'reschedule', label: 'Visits moved', icon: 'visibility', to: '/communications/texts', count: notLookedAt(moveRows()), look: true },
     { agent: 'procedures', label: 'Procedure times sent', icon: 'visibility', to: '/schedule/procedures', count: notLookedAt(orderRows()), look: true },
     { agent: 'check-in', label: 'Insurance replaced', icon: 'visibility', to: '/schedule/self-check-in', count: notLookedAt(cardRows()), look: true },

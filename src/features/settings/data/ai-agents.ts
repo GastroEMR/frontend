@@ -1,5 +1,5 @@
 /**
- * Settings > AI Agents as a design: the ten agents, what each one does step by step, and who does the step.
+ * Settings > AI Agents as a design: the agents, what each one does step by step, and who does the step.
  * No agent exists behind it, so the screen is on the dummy data only and is dropped from every build that uses the
  * real API.
  */
