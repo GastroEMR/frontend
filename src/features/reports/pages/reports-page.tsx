@@ -28,6 +28,7 @@ import QualityReportTable from '../components/quality-report-table';
 import CahpsReportTable from '../components/cahps-report-table';
 import GeneralReport from '../components/general-report';
 import ScheduledReports from '../components/scheduled-reports';
+import { GlenwoodReport, ReferralConversionReport } from '../components/design-reports';
 import TimeReportPage from './time-report-page';
 import TimeExceptionsPage from './time-exceptions-page';
 import { ReportActionsSlot } from '../components/report-actions-slot';
@@ -117,6 +118,8 @@ export default function ReportsPage() {
             {report === 'cahps-report' && <CahpsReportTable />}
             {report === 'general' && <GeneralReport />}
             {report === 'scheduled' && <ScheduledReports />}
+            {report === 'referral-conversion' && <ReferralConversionReport />}
+            {report?.startsWith('glenwood-') && <GlenwoodReport key={report} id={report} />}
           </Box>
         </Box>
       </Box>

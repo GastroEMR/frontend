@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_COVERAGE } from '../data/coverage-run-data';
-import { aloneEstimates, aloneRows, openWarning, amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, unseenEstimates, wrongEstimates, wrongLock, HAS_COVERAGE_RUN, lastCheck, shareOf, sharesOf, sourceOf, type CoverageState } from './use-coverage-run';
+import { aloneEstimates, aloneRows, openWarning, amountOf, coverageLock, coverageStatus, deskLineOf, EMPTY_COVERAGE_STATE, isClinicRule, unseenEstimates, wrongEstimates, wrongLock, HAS_COVERAGE_RUN, lastCheck, shareOf, sharesOf, sourceOf, type CoverageState } from './use-coverage-run';
 
 const visit = (id: string) => SAMPLE_COVERAGE.find((row) => row.id === id)!;
 const state = (part: Partial<CoverageState> = {}): CoverageState => ({ ...EMPTY_COVERAGE_STATE, ...part });
 const typed = (deductible: string, coinsurance: string, copay: string) => state({ figures: { maya: { deductible, coinsurance, copay } } });
 
 describe('insurance and estimate agent design', () => {
-  it('says where the network, referral and authorization lines come from, because payers often leave them out', () => {
+  it('works out the network from the payer answer, and reads the referral and authorization from the clinic rules', () => {
     expect(sourceOf('Deductible left', '$350 of $1,500')).toBeUndefined();
     expect(sourceOf('Copay', '$50 per visit')).toBeUndefined();
-    expect(sourceOf('Network', 'In network')).toContain('list of contracts');
+    // The client cannot give a full list: the agent works it out, and the contract list is only the fallback.
+    expect(sourceOf('Network', 'In network')).toContain("from the payer's answer");
+    expect(sourceOf('Network', 'Out of network')).toContain('only the fallback');
+    expect(isClinicRule('Network')).toBe(false);
+    expect(isClinicRule('Authorization')).toBe(true);
     expect(sourceOf('Primary care referral', 'Not required')).toBe('Clinic rule for this plan');
     expect(sourceOf('Authorization', 'Required, on file')).toBe('Clinic rule for this plan and procedure. Found in the chart');
     expect(sourceOf('Authorization', 'Required, not on file')).toContain('None found');
@@ -80,8 +84,37 @@ describe('insurance and estimate agent design', () => {
   it('gives the front desk an amount only after approval', () => {
     const hannah = visit('hannah');
     expect(deskLineOf(hannah, state())).toBe('No amount yet. The estimate is not approved.');
-    expect(deskLineOf(hannah, state({ decision: { hannah: 'sent' } }))).toContain('Expect $222 to $231 from the patient. Authorization not on file.');
-    expect(deskLineOf(visit('victor'), state())).toBe('No amount yet. Coverage ended. Ask for a new insurance card.');
+    expect(deskLineOf(hannah, state({ decision: { hannah: 'sent' } }))).toContain('Expect $42 to $51 from the patient. Authorization not on file.');
+  });
+
+  it('charges no deductible for a preventive screening colonoscopy', () => {
+    const hannah = visit('hannah');
+    expect(hannah.screening).toBe(true);
+    // $200 of the deductible is left, and none of it is charged: 10% coinsurance on $420 and on $510.
+    expect(sharesOf(hannah, hannah.benefits!)).toEqual([
+      { deductible: 0, coinsurance: 42, copay: 0, owes: 42 },
+      { deductible: 0, coinsurance: 51, copay: 0, owes: 51 },
+    ]);
+    expect(amountOf(hannah, state())).toBe('$42 to $51');
+    // The same colonoscopy when it is not a screening uses the deductible first.
+    expect(sharesOf({ ...hannah, screening: false }, hannah.benefits!).map(({ owes }) => owes)).toEqual([222, 231]);
+    // Daniel's colonoscopy is not a screening: his deductible is charged.
+    expect(sharesOf(visit('daniel'), visit('daniel').benefits!)[0].deductible).toBe(350);
+  });
+
+  it('shows both outcomes of inactive insurance: reached and checked again, or a task for the front desk', () => {
+    // Not reached: no estimate, and the front desk collect the card.
+    const victor = visit('victor');
+    expect(victor.cover).toBe('ended');
+    expect(coverageStatus(victor, state())).toBe('person');
+    expect(victor.stop?.done).toBe('Task created for the front desk');
+    expect(deskLineOf(victor, state())).toBe('No amount yet. The insurance is inactive and the patient was not reached. Collect the insurance card and update the details.');
+    // Reached: the new details were checked again, so the visit is active and priced. Good news is not a warning.
+    const theodore = visit('theodore');
+    expect(theodore.cover).toBe('active');
+    expect(theodore.notes?.[0]).toMatchObject({ good: true });
+    expect(openWarning(theodore)).toBe(false);
+    expect(coverageStatus(theodore, state())).toBe('review');
   });
 
   it('keeps a list of estimates staff reported as wrong, for the biller', () => {

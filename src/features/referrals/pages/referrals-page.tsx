@@ -10,6 +10,7 @@ import ReferralEmailPane from '../components/referral-email-pane';
 import ReferralEmailQueue from '../components/referral-email-queue';
 import ReferralFaxPane from '../components/referral-fax-pane';
 import ReferralFaxQueue from '../components/referral-fax-queue';
+import ReferralList from '../components/referral-list';
 import ReferralProcess, { type ProcessSource } from '../components/referral-process';
 import { emailProcessSource, faxProcessSource } from '../components/referral-process-sources';
 import { buttonMd, buttonSm } from '../components/referral-control-styles';
@@ -23,6 +24,7 @@ import { syncMessage, useFaxActions, useReferralFaxes, type FaxView } from '../h
 import dayjs from '../../../lib/dayjs';
 import { useFaxAgent } from '../hooks/use-fax-agent';
 import { deskShows, useFaxDesk } from '../hooks/use-fax-desk';
+import { HAS_REFERRAL_LIST } from '../hooks/use-referral-list';
 import { NO_RANGE, type DateRange } from '../hooks/use-paged-list';
 import { useReferralToasts } from '../hooks/use-referral-toasts';
 import { useSentEmails, type SentEmailView } from '../hooks/use-sent-emails';
@@ -34,10 +36,14 @@ const DIRECTION_TABS = [
   { value: 'in', label: 'Document In' },
   { value: 'out', label: 'Document Out' },
 ] as const;
+/** The Referral List comes first. It is a design on sample data, so the real API shows the two document tabs only. */
+const PAGE_TABS = [{ value: 'list', label: 'Referral List' }, ...DIRECTION_TABS] as const;
 
 const VIEW_KEY = 'referrals-view';
 
 interface SavedView {
+  /** Whether the Referral List tab was open. */
+  listing?: boolean;
   direction: ReferralDirection;
   channels: Record<ReferralDirection, ReferralChannel>;
   selected: Record<ReferralDirection, string>;
@@ -53,19 +59,23 @@ function savedView(): SavedView | null {
 }
 
 /**
- * Referrals — the intake desk. The queue on the left, the record in the
- * middle. Four live queues: Document In by fax (SRFax) and by email
- * (Resend), Document Out by fax and by email.
+ * Fax & Referrals — the intake desk. The Referral List first (referrals only: new patients sent by another
+ * physician), then the queue on the left, the record in the middle. Four live queues: Document In by fax (SRFax)
+ * and by email (Resend), Document Out by fax and by email.
  */
 export default function ReferralsPage() {
   const saved = savedView();
-  const [direction, setDirection] = useState<ReferralDirection>(saved?.direction ?? 'in');
+  // A link can name the tab (`?tab=in`); a link from a lead to its fax (`?find=`) always means Document In.
+  const [params] = useState(() => new URLSearchParams(window.location.search));
+  const linked = params.get('tab') ?? (params.has('find') ? 'in' : '');
+  const [listing, setListing] = useState(HAS_REFERRAL_LIST && (linked ? linked === 'list' : saved?.listing !== false));
+  const [direction, setDirection] = useState<ReferralDirection>(linked === 'in' || linked === 'out' ? linked : (saved?.direction ?? 'in'));
   // Channel and selection are remembered per direction, so switching
   // Document In ↔ Out and back restores what was open.
   const [channels, setChannels] = useState<Record<ReferralDirection, ReferralChannel>>(saved?.channels ?? { in: 'fax', out: 'fax' });
   const [selected, setSelected] = useState<Record<ReferralDirection, string>>(saved?.selected ?? { in: '', out: '' });
   // A link from a lead opens the list narrowed to that patient's fax (`?find=`).
-  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('find') ?? '');
+  const [query, setQuery] = useState(() => params.get('find') ?? '');
   // The From / To filter, shared by every queue like the search box.
   const [range, setRange] = useState<DateRange>(NO_RANGE);
   const [creating, setCreating] = useState(false);
@@ -74,18 +84,18 @@ export default function ReferralsPage() {
   // Leaving for the patient chart and coming back must land on the same view.
   useEffect(() => {
     try {
-      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ direction, channels, selected }));
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ listing, direction, channels, selected }));
     } catch {
       // storage unavailable — the view simply resets on return
     }
-  }, [direction, channels, selected]);
+  }, [listing, direction, channels, selected]);
 
   const channel = channels[direction];
   const search = useDebouncedValue(query, 300);
-  const liveFax = direction === 'in' && channel === 'fax';
-  const liveSent = direction === 'out' && channel === 'fax';
-  const liveEmail = direction === 'in' && channel === 'email';
-  const liveSentEmail = direction === 'out' && channel === 'email';
+  const liveFax = !listing && direction === 'in' && channel === 'fax';
+  const liveSent = !listing && direction === 'out' && channel === 'fax';
+  const liveEmail = !listing && direction === 'in' && channel === 'email';
+  const liveSentEmail = !listing && direction === 'out' && channel === 'email';
 
   const [faxView, setFaxView] = useState<FaxView>('all');
   const [faxState, setFaxState] = useState('');
@@ -195,16 +205,17 @@ export default function ReferralsPage() {
           component="h1"
           sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}
         >
-          Referrals
+          Fax &amp; Referrals
         </Typography>
         <PillTabs
-          value={direction}
-          options={DIRECTION_TABS}
+          value={listing ? 'list' : direction}
+          options={HAS_REFERRAL_LIST ? PAGE_TABS : DIRECTION_TABS}
           onChange={(next) => {
-            setDirection(next);
+            setListing(next === 'list');
+            if (next !== 'list') setDirection(next);
             setQuery('');
           }}
-          ariaLabel="Document direction"
+          ariaLabel="Fax and referrals"
         />
         <Box sx={pageActionsSx}>
           {liveFax ? (
@@ -218,7 +229,7 @@ export default function ReferralsPage() {
             </CustomButton>
           ) : null}
           {/* Document In arrives on its own (SRFax sync, Resend webhook); only outgoing referrals are created here. */}
-          {direction === 'out' ? (
+          {!listing && direction === 'out' ? (
             <CustomButton variant="primary" sx={buttonMd} icon={<MaterialSymbol name="add" size={18} />} onClick={() => setCreating(true)}>
               Create {DIRECTION_LABEL.out}
             </CustomButton>
@@ -227,7 +238,8 @@ export default function ReferralsPage() {
       </Box>
 
       <Box sx={shellSx}>
-        {selected[direction] ? (
+        {listing ? <ReferralList agentState={faxAgent.state} onSuccess={showSuccess} /> : null}
+        {!listing && selected[direction] ? (
           <Box sx={backBarSx}>
             <CustomButton
               variant="outline"
@@ -240,7 +252,7 @@ export default function ReferralsPage() {
             </CustomButton>
           </Box>
         ) : null}
-        <Box sx={colsSx(false, Boolean(selected[direction]))}>
+        {listing ? null : <Box sx={colsSx(false, Boolean(selected[direction]))}>
           {liveSent ? (
             <>
               <ReferralSentQueue
@@ -350,7 +362,7 @@ export default function ReferralsPage() {
               )}
             </>
           )}
-        </Box>
+        </Box>}
       </Box>
 
       {processing ? (

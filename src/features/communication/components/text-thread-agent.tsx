@@ -14,15 +14,15 @@ import { noteSx } from '../../schedule/components/coverage-run-styles';
 import AgentLookedAt from '../../settings/components/agent-looked-at';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 import {
-  LOOK_AHEAD_DAYS, PICK_WITHIN, REVIEW_AFTER_HOURS, REVIEW_EVERY_DAYS, REVIEW_HOURS, SLOTS_OFFERED, reviewText, slotLabel, type TextThread,
+  LATE_FEE, LATE_WITHIN_HOURS, LOOK_AHEAD_DAYS, PICK_WITHIN, REVIEW_AFTER_HOURS, REVIEW_EVERY_DAYS, REVIEW_HOURS, SLOTS_OFFERED, reviewText, slotLabel, type TextThread,
 } from '../data/text-agent-data';
-import { TEXT_BADGE, moveSteps, pickedSlot, reviewDue, type TextRun, type TextStatus } from '../hooks/use-text-agent';
+import { TEXT_BADGE, aiCalled, moveSteps, pickedSlot, reviewDue, type TextRun, type TextStatus } from '../hooks/use-text-agent';
 import { textBubbleSx, turnsSx } from './voicemail-styles';
 
 /** Takes back a move the agent made alone. */
 const UNDO = 'Put the first visit back and call';
 
-const WHO = { practice: 'Practice', agent: 'Agent', patient: 'Patient' };
+const WHO = { practice: 'Practice', agent: 'Agent', patient: 'Patient', call: 'AI call' };
 
 const TITLE: Record<TextStatus, string> = {
   approve: 'The patient picked a new time',
@@ -30,7 +30,7 @@ const TITLE: Record<TextStatus, string> = {
   alone: 'The agent moved this visit on its own',
   moved: 'Visit moved',
   person: 'The agent left this to a person',
-  call: 'Call task created',
+  call: 'Call task for the front desk',
   closed: 'Closed',
   scheduled: 'A review request is scheduled',
   sent: 'Review request sent',
@@ -74,6 +74,8 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
   const review = thread.kind === 'review' ? thread : undefined;
   const first = patient.split(' ')[0];
   const moved = status === 'moved' || status === 'alone';
+  const byAiCall = aiCalled(thread);
+  const fee = reschedule?.fee;
 
   return (
     <Box component="section" aria-label={reschedule ? 'Rescheduling agent' : 'Review request'} sx={agentPanelSx}>
@@ -81,7 +83,7 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
         <Typography component="h3" sx={headingSx}>{reschedule ? 'Rescheduling agent' : 'Review request'}</Typography>
         {moving ? <AgentPill tone="info" label="Moving" /> : <AgentPill {...TEXT_BADGE[status]} />}
         <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
-        {reschedule ? <AgentModeNote agent="reschedule" name="The rescheduling agent" alone="It moves an office visit to the time the patient picked with no approval, when the new time is with the same provider, is still open and is not within 2 hours of the first visit. A procedure and a reply about symptoms still go to a person." /> : null}
+        {reschedule ? <AgentModeNote agent="reschedule" name="The rescheduling agent" alone="It moves an office visit to the time the patient picked with no approval, when the new time is with the same provider, is still open and is not within 2 hours of the first visit. A late cancellation fee is charged to the card on file in the same step. A procedure and a reply about symptoms still go to a person." /> : null}
       </Box>
       {moving && reschedule ? (
         <Box sx={agentScrollSx}>
@@ -124,11 +126,31 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
                 <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: '6px', fontSize: 14 }}>
                   {reschedule.offered.map((iso, at) => (
                     <Box component="li" key={iso} sx={at === reschedule.picked ? checkedSx : textSx}>
-                      {at === reschedule.picked ? <MaterialSymbol name="check_circle" size={16} /> : null}{at + 1}) {slotLabel(iso)}{at === reschedule.picked ? ' · picked by the patient' : ''}
+                      {at === reschedule.picked ? <MaterialSymbol name="check_circle" size={16} /> : null}{at + 1}) {slotLabel(iso)}{at === reschedule.picked ? ` · picked by the patient${byAiCall ? ' on the AI call' : ''}` : ''}
                     </Box>
                   ))}
                 </Box>
-                <Typography sx={quietSx}>The next open times in {LOOK_AHEAD_DAYS} days with the same provider and visit type. {status === 'waiting' ? `With no pick in ${PICK_WITHIN} the agent opens a call task.` : status === 'approve' ? 'The picked time is held until staff decide.' : 'No time is held any more.'}</Typography>
+                <Typography sx={quietSx}>The next open times in {LOOK_AHEAD_DAYS} days with the same provider and visit type. {status === 'waiting' ? `With no pick in ${PICK_WITHIN} the agent calls the patient and offers the times by phone.` : status === 'approve' ? 'The picked time is held until staff decide.' : 'No time is held any more.'}</Typography>
+              </Box>
+            ) : null}
+
+            {reschedule && byAiCall ? (
+              <Box sx={boxSx}>
+                <Typography component="h4" sx={headingSx}>AI call</Typography>
+                <Typography sx={textSx}>The agent called {first} and offered the times by phone, because no time was picked by text in {PICK_WITHIN}. {reschedule.picked === undefined ? 'No time was picked on the call, so the front desk have a call task.' : 'A time was picked on the call, so the front desk have no call task.'}</Typography>
+                <Typography sx={quietSx}>This call was made by the agent, not by staff.</Typography>
+              </Box>
+            ) : null}
+
+            {fee ? (
+              <Box sx={boxSx}>
+                <Typography component="h4" sx={headingSx}>Late cancellation fee: ${LATE_FEE}</Typography>
+                <Typography sx={textSx}>The patient asked to change less than {LATE_WITHIN_HOURS} hours before the visit. {fee.card
+                  ? (moved ? 'The card on file was charged through the payment company.' : 'A card is on file. It is charged through the payment company when the visit is moved.')
+                  : fee.paid === 'link' ? 'No card is on file. The agent texted a payment link and the patient paid.'
+                    : fee.paid === 'phone' ? 'No card is on file. The agent called and took the card by phone.'
+                      : 'No card is on file. The agent texted a payment link. The visit is moved when the fee is paid.'}</Typography>
+                <Typography sx={quietSx}>The EMR keeps no card number. The practice sets the amount.</Typography>
               </Box>
             ) : null}
 
@@ -142,7 +164,7 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
             {status === 'call' || status === 'person' ? (
               <Box sx={effectsSx}>
                 <Typography component="h4" sx={headingSx}>Call {patient} on <Box component="a" href={`tel:${phone.replace(/\D/g, '')}`} sx={{ color: 'inherit' }}>{phone}</Box></Typography>
-                <Typography sx={quietSx}>The same task is in Task Management. Move or cancel the visit from the Schedule after the call.</Typography>
+                <Typography sx={quietSx}>A staff call, not an AI call. The same task is in Task Management. Move or cancel the visit from the Schedule after the call.</Typography>
               </Box>
             ) : null}
 
@@ -157,7 +179,7 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
             {status === 'reply' ? (
               <Box sx={noteSx()} role="status">
                 <MaterialSymbol name="warning" size={18} />
-                <div><strong>A task is open for the practice administrator.</strong>The agent sends nothing more to this patient. A person answers, by phone.</div>
+                <div><strong>A task is open for the practice manager.</strong>The agent sends nothing more to this patient. A person answers, by phone.</div>
               </Box>
             ) : null}
             {review ? (
@@ -165,9 +187,10 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
                 <Typography component="h4" sx={headingSx}>How review requests work</Typography>
                 <ul>
                   <li>Sent {REVIEW_AFTER_HOURS} hours after the visit is checked out, between {REVIEW_HOURS}. A later visit is asked the next morning.</li>
-                  <li>Every patient gets the same words, whatever happened at the visit. Nobody is left out for a poor visit, so staff have no button to stop one request.</li>
-                  <li>By text when the patient agreed to texts, otherwise by email. One request in {REVIEW_EVERY_DAYS} days.</li>
-                  <li>Not sent after a procedure with sedation, to a patient who opted out, or for a visit that was not checked out.</li>
+                  <li>Every patient gets the same words, whatever happened at the visit.</li>
+                  <li>The front desk can remove the review link for one patient at check-out. It applies to that visit only.</li>
+                  <li>By text when the patient agreed to texts, otherwise by email. Contact limit: one request in {REVIEW_EVERY_DAYS} days.</li>
+                  <li>Not sent when a complication is recorded for the visit, after a procedure with sedation, to a patient who opted out, or for a visit that was not checked out.</li>
                   <li>The switch below the list turns review requests off for the whole practice. It needs the permission for agent settings.</li>
                   <li>A text that fails is tried once more, then shown as "Could not send". No email follows the same day.</li>
                 </ul>
@@ -176,9 +199,13 @@ export default function TextThreadAgent({ thread, status, run, onSuccess }: { th
               <Box sx={effectsSx}>
                 <Typography component="h4" sx={headingSx}>How rescheduling works</Typography>
                 <ul>
+                  <li>With no pick by text in {PICK_WITHIN} the agent calls the patient and offers the times by phone. The front desk get a call task only when no time is picked on the AI call.</li>
+                  <li>A change less than {LATE_WITHIN_HOURS} hours before the visit adds the practice&apos;s late cancellation fee, now ${run.state.lateFee ?? LATE_FEE}.</li>
+                  <li>Card on file: charged through the payment company when the visit is moved. The EMR keeps no card number.</li>
+                  <li>No card on file: the agent texts a payment link, or calls and takes the card by phone. The visit is moved when the fee is paid.</li>
                   <li>With no open time in {LOOK_AHEAD_DAYS} days the agent texts "Our staff will call you" and opens a call task.</li>
                   <li>A reply it cannot read gets one "Reply R if you cannot come" text, then a call task.</li>
-                  <li>"Just cancel" is a call task. The agent never cancels a visit alone and charges no late-cancel fee.</li>
+                  <li>"Just cancel" is a call task. The agent never cancels a visit alone.</li>
                   <li>A procedure is never moved by text. A reply about symptoms goes to the nurse.</li>
                   <li>STOP ends every text, and the front desk calls instead.</li>
                 </ul>

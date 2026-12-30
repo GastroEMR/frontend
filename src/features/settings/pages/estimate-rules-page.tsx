@@ -7,7 +7,7 @@ import { useSnackbar } from '../../../hooks/use-snackbar';
 import { palette } from '../../../theme/palette';
 import { TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
-import { COPAY_TYPES, OTHER_BILLERS, PLAN_RULES, VISIT_KINDS, WARNINGS, type CopayType, type EstimateRules, type OtherBiller, type VisitKind, type WarningId } from '../data/estimate-rules';
+import { COPAY_TYPES, NETWORK_RULE, OTHER_BILLERS, PAYMENT_RULE, PLAN_RULES, SCREENING_RULE, VISIT_KINDS, WARNINGS, type CopayType, type EstimateRules, type OtherBiller, type VisitKind, type WarningId } from '../data/estimate-rules';
 import { rulesLock, useEstimateRules } from '../hooks/use-estimate-rules';
 import { wrongEstimates } from '../../schedule/hooks/use-coverage-run';
 import PriceImport from '../components/price-import';
@@ -146,6 +146,12 @@ export default function EstimateRulesPage() {
               <Typography sx={{ fontSize: 14, fontWeight: 500, color: palette.neutral['80'] }}>When the yearly maximum is already met</Typography>
               <CustomRadio name="at-maximum" label="Collect nothing" supportingText="The estimate says $0 and asks the biller to verify." checked={rules.atMaximum === 'nothing'} onChange={() => set({ atMaximum: 'nothing' })} />
               <CustomRadio name="at-maximum" label="Still collect the visit copay" supportingText="Some plans keep the copay after the maximum." checked={rules.atMaximum === 'copay'} onChange={() => set({ atMaximum: 'copay' })} />
+            </Box>
+          </Section>
+
+          <Section title="Rules set by the practice" why="The agent applies these to every estimate. They are not choices on this screen.">
+            <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 0.75, fontSize: 14, color: palette.neutral['80'], '& li': { display: 'flex', alignItems: 'flex-start', gap: 1 } }}>
+              {[SCREENING_RULE, PAYMENT_RULE, NETWORK_RULE].map((rule) => <li key={rule}><MaterialSymbol name="lock" size={18} />{rule}</li>)}
             </Box>
           </Section>
 

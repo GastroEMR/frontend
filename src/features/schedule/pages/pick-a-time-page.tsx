@@ -16,7 +16,7 @@ import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { TonePill } from '../../referrals/components/referral-badges';
 import { CLINIC_PHONE, packetFor, PAPERWORK, PREP, PROCEDURES, type Slot } from '../data/procedure-orders-data';
-import { followUpTime, ORDERS, packetOf, prepStepsOf, reminderTimes, useProcedureOrders } from '../hooks/use-procedure-orders';
+import { benefitAnswers, followUpTime, ORDERS, packetOf, prepStepsOf, reminderTimes, useProcedureOrders } from '../hooks/use-procedure-orders';
 
 const dobSchema = z.object({ dob: requiredDob() });
 type DobValues = z.infer<typeof dobSchema>;
@@ -53,7 +53,34 @@ function OwnWords({ id, saved, onSave }: { id: string; saved?: string; onSave: (
 }
 
 /**
- * The page a patient's private link opens: pick one of the times staff approved, then read the prep. A design on the
+ * Questions about insurance benefits: the agent answers the listed ones from the insurance check. Anything else goes
+ * to billing as a task, and the patient is told billing will call.
+ */
+function BenefitQuestions({ answers, asked, onAsk }: { answers: [string, string][]; asked?: string; onAsk: (text: string) => void }) {
+  const [open, setOpen] = useState<string>();
+  const [text, setText] = useState('');
+  return (
+    <Box sx={{ display: 'grid', gap: 1, p: 2, borderRadius: '10px', border: `1px solid ${palette.neutral['10']}` }}>
+      <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Questions about your insurance benefits</Typography>
+      {answers.map(([question, answer]) => (
+        <Box key={question}>
+          <Box component="button" type="button" aria-expanded={open === question} onClick={() => setOpen(open === question ? undefined : question)} sx={{ p: 0, border: 0, background: 'none', font: 'inherit', fontSize: 15, fontWeight: 600, textAlign: 'left', cursor: 'pointer', color: palette.primary.main }}>{question}</Box>
+          {open === question ? <Typography sx={{ mt: 0.5, fontSize: 15, lineHeight: 1.5, color: palette.text.secondary }}>{answer}</Typography> : null}
+        </Box>
+      ))}
+      {asked ? <Typography role="status" sx={{ fontSize: 15, fontWeight: 600, color: palette.positive['70'] }}>We sent your question to our billing team. They will call you.</Typography> : (
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+          <Box sx={{ flex: 1 }}><CustomInput name="billing-question" placeholder="Another question" ariaLabel="Another question for billing" value={text} bgWhite onChange={(event) => setText(event.target.value)} /></Box>
+          <CustomButton size="md" variant="outline" disabled={!text.trim()} onClick={() => onAsk(text.trim())}>Ask billing</CustomButton>
+        </Box>
+      )}
+      <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>Sample questions. The answers come from our check of your insurance.</Typography>
+    </Box>
+  );
+}
+
+/**
+ * The page a patient's private link opens: pick one of the times staff approved, pay the pre-procedure fee, then read the prep. A design on the
  * dummy data only: the route does not exist on the real API.
  */
 export default function PickATimePage() {
@@ -70,6 +97,9 @@ export default function PickATimePage() {
   const [justGone, setJustGone] = useState(false);
   // For the demo: someone else books the time this patient picks next, while they are booking it.
   const [race, setRace] = useState(false);
+  // The pre-procedure fee: the card payment running, and a card the bank refused. Test mode: no card is charged.
+  const [paying, setPaying] = useState(false);
+  const [refused, setRefused] = useState(false);
   const { control, handleSubmit, reset } = useForm<DobValues>({ resolver: zodResolver(dobSchema), defaultValues: { dob: '' } });
 
   const progress = order && run.progressOf(order);
@@ -80,6 +110,10 @@ export default function PickATimePage() {
   const followUp = order?.followUp && booked ? followUpTime(booked.start, order.followUp.days) : undefined;
   const asked = Boolean(progress?.stopped && progress.offered);
   const live = Boolean(progress?.offered && !progress.stopped);
+  const fee = order ? `$${PROCEDURES[order.type].fee}` : '';
+  const questions = order ? (
+    <BenefitQuestions answers={benefitAnswers(order)} asked={progress?.billingAsked} onAsk={(text) => run.record(order, { billingAsked: text, billingDone: undefined }, `The patient asked about their insurance benefits: "${text}". The agent opened a task for billing`)} />
+  ) : null;
   const phone = <Box component="a" href={`tel:${CLINIC_PHONE.replace(/\D/g, '')}`} sx={{ fontWeight: 700, whiteSpace: 'nowrap', color: palette.primary.main }}>{CLINIC_PHONE}</Box>;
 
   /** Looked at again now, since nothing is held while the patient thinks. */
@@ -110,6 +144,8 @@ export default function PickATimePage() {
     );
   } else if (picked) {
     body = <AgentWorking title="Booking your time" steps={['Checking that the time is still free', 'Booking it']} pace={900} onDone={book} />;
+  } else if (paying) {
+    body = <AgentWorking title="Taking the payment" steps={['Waiting for the card', 'Asking the bank', 'Saving the receipt']} pace={1000} onDone={() => { setPaying(false); if (order) run.record(order, { feePaid: dayjs().toISOString() }, `The patient paid the pre-procedure fee of ${fee}`); }} />;
   } else if (booked) {
     body = (
       <>
@@ -117,6 +153,17 @@ export default function PickATimePage() {
         <Head title="You are booked">Your {PROCEDURES[order.type].plain} with {order.provider}</Head>
         <Typography sx={{ fontSize: 18, fontWeight: 700, color: palette.text.primary }}>{dayjs(booked.start).format(`dddd, ${DATE_FORMAT}`)}<br />{dayjs(booked.start).format(TIME_FORMAT)}</Typography>
         <Typography sx={textSx}>{booked.place}</Typography>
+        <Box sx={{ display: 'grid', gap: 1, p: 2, borderRadius: '10px', border: `1px solid ${palette.neutral['10']}` }}>
+          <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Pre-procedure fee: {fee}</Typography>
+          {progress?.feePaid ? <Typography role="status" sx={{ fontSize: 15, fontWeight: 600, color: palette.positive['70'] }}>Paid. Thank you.</Typography> : (
+            <>
+              <Typography sx={textSx}>Please pay the pre-procedure fee now, by card.</Typography>
+              {refused ? <Typography role="alert" sx={alertSx}>Your card was not accepted, and nothing was charged. Try again, or call {phone}.</Typography> : null}
+              <CustomButton onClick={() => { setRefused(false); setPaying(true); }}>Pay {fee} now</CustomButton>
+            </>
+          )}
+          <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>Sample amount. The practice sets the fee for each procedure. Test mode: no card is charged.</Typography>
+        </Box>
         <Box sx={{ display: 'grid', gap: 1, p: 2, borderRadius: '10px', backgroundColor: palette.primary['00'] }}>
           <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>How to prepare</Typography>
           <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: 15, lineHeight: 1.6 }}>{PREP.map((line) => <li key={line}>{line}</li>)}</Box>
@@ -191,6 +238,7 @@ export default function PickATimePage() {
             )}
           </Box>
         ) : null}
+        {questions}
         <Typography sx={textSx}>Need to change it? Call {phone}.</Typography>
       </>
     );
@@ -200,6 +248,10 @@ export default function PickATimePage() {
     body = (
       <>
         <Head title={`Hello, ${order.name.split(' ')[0]}`}>{office ? 'You are picking at the clinic, so no link was sent to your phone. ' : ''}Pick a time for your {PROCEDURES[order.type].plain} with {order.provider}.{new Set(times.map(({ place }) => place)).size > 1 ? ' The times are at two places, so please check where each one is.' : ''}</Head>
+        <Box sx={{ p: 2, borderRadius: '10px', backgroundColor: palette.primary['00'] }}>
+          <Typography sx={{ fontSize: 15, lineHeight: 1.5, color: palette.text.primary }}><strong>Pre-procedure fee: {fee}.</strong> You pay it on this page after you pick a time.</Typography>
+          <Typography sx={{ fontSize: 13, color: palette.text.secondary }}>Sample amount. The practice sets the fee for each procedure.</Typography>
+        </Box>
         {justGone ? <Typography role="alert" sx={alertSx}>Sorry, that time has just gone. {times.length ? 'These are still free.' : 'No other time is left, so we will call you.'}</Typography> : null}
         {times.map((slot) => (
           <Box key={slot.id} component="button" type="button" sx={timeSx} onClick={() => { setJustGone(false); setPicked(slot); }}>
@@ -207,6 +259,7 @@ export default function PickATimePage() {
           </Box>
         ))}
         <CustomButton variant="outline" onClick={() => run.record(order, { stopped: `None of the times suited the patient. Call ${order.phone}.` }, 'The patient asked for other times. The agent asked the front desk to call')}>None of these work for me</CustomButton>
+        {questions}
       </>
     );
   }
@@ -221,6 +274,7 @@ export default function PickATimePage() {
         <span>For the demo:</span>
         {order && live && !known ? <button type="button" onClick={() => reset({ dob: order.dob })}>Fill in the birth date</button> : null}
         {known && live && !picked && !booked && times.length > 1 ? <button type="button" aria-pressed={race} onClick={() => setRace(!race)}>{race ? 'Someone else will take the time you pick. Undo' : 'Someone else takes the time I pick'}</button> : null}
+        {paying ? <button type="button" onClick={() => { setPaying(false); setRefused(true); }}>The bank refuses the card</button> : null}
         <Link to={order ? `/schedule/procedures?order=${order.id}` : '/schedule/procedures'}>Staff view</Link>
       </Box>
     </Box>

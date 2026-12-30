@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PATIENTS } from '../../../dummy-data/data/people';
-import { SAMPLE_VOICE_CALLS, SLOTS_OFFERED } from '../data/voice-calls-data';
+import { SAMPLE_VOICE_CALLS, SLOTS_OFFERED, TAUGHT_ANSWERS } from '../data/voice-calls-data';
 import { aloneRows, CALL_BADGE, CALL_VIEWS, EMPTY_CALL_STATE, callHistory, callStatus, callsAlone, confirmSteps, confirmText, type CallStatus } from './use-voice-calls';
 
 const call = (id: string) => SAMPLE_VOICE_CALLS.find((row) => row.id === id)!;
@@ -76,8 +76,8 @@ describe('voice agent design', () => {
 
   it('books alone only for an existing patient, up to the room left today', () => {
     const ids = (room: number, state = EMPTY_CALL_STATE) => callsAlone(SAMPLE_VOICE_CALLS, state, room).map(({ id }) => id);
-    // Marisol has no chart, so that held time still waits for staff.
-    expect(ids(25)).toEqual(['omar']);
+    // Marisol has no chart, so that held time still waits for staff. Rosa's new member ID passes the same rule.
+    expect(ids(25)).toEqual(['omar', 'rosa']);
     expect(ids(0)).toEqual([]);
     const done = { ...EMPTY_CALL_STATE, booked: { omar: at }, alone: { omar: at } };
     expect(callStatus(call('omar'), done)).toBe('alone');
@@ -88,8 +88,34 @@ describe('voice agent design', () => {
     // Staff cancelled it: it stays cancelled, and is off the list to look at.
     const undone = { ...done, booked: {}, released: { omar: at } };
     expect(callStatus(call('omar'), undone)).toBe('released');
-    expect(callsAlone(SAMPLE_VOICE_CALLS, { ...undone, released: {} }, 25)).toEqual([]);
+    expect(callsAlone(SAMPLE_VOICE_CALLS, { ...undone, released: {} }, 25).map(({ id }) => id)).toEqual(['rosa']);
     expect(aloneRows(undone, SAMPLE_VOICE_CALLS)[0].looked).toBe(true);
+  });
+
+  it('answers a taught question, and saves a summary of every call', () => {
+    expect(callStatus(call('hours'), EMPTY_CALL_STATE)).toBe('answered');
+    expect(call('hours').lines.map(({ text }) => text).join()).toContain(TAUGHT_ANSWERS[0].answer);
+    SAMPLE_VOICE_CALLS.forEach(({ summary }) => expect(summary).not.toBe(''));
+    expect(callHistory(call('hours'), EMPTY_CALL_STATE).map(({ text }) => text)).toContain('The agent saved a summary of the call');
+  });
+
+  it('opens a task for billing for a new member ID, and updates the chart alone only when fully autonomous', () => {
+    expect(callStatus(call('rosa'), EMPTY_CALL_STATE)).toBe('billing');
+    expect(callStatus(call('rosa'), { ...EMPTY_CALL_STATE, updated: { rosa: at } })).toBe('updated');
+    const done = { ...EMPTY_CALL_STATE, updated: { rosa: at }, alone: { rosa: at } };
+    expect(callStatus(call('rosa'), done)).toBe('alone');
+    expect(aloneRows(done, SAMPLE_VOICE_CALLS)).toMatchObject([{ id: 'rosa', step: 'Update the member ID or insurance on the chart', looked: false }]);
+    expect(callStatus(call('rosa'), { ...done, looked: { rosa: at } })).toBe('updated');
+    // Staff put the old details back: the task for billing is open again, and the agent does not redo it.
+    const undone = { ...done, updated: {}, released: { rosa: at } };
+    expect(callStatus(call('rosa'), undone)).toBe('billing');
+    expect(callsAlone(SAMPLE_VOICE_CALLS, undone, 25).map(({ id }) => id)).toEqual(['omar']);
+  });
+
+  it('opens a call-back task when nobody picks up a transfer to a live person', () => {
+    expect(callStatus(call('maya'), EMPTY_CALL_STATE)).toBe('task');
+    expect(callHistory(call('maya'), EMPTY_CALL_STATE).map(({ text }) => text)).toContain('The agent transferred the call to Front desk. Nobody picked up');
+    expect(callHistory(call('billing'), EMPTY_CALL_STATE).map(({ text }) => text).join()).not.toContain('Nobody picked up');
   });
 
   it('puts every status in exactly one view', () => {

@@ -18,6 +18,9 @@ export const TASK_TABS: readonly PillTabOption<TaskTab>[] = [
   { value: 'recalls', label: 'Recalls' },
 ];
 
+/** Reminders are kept apart from recalls: an internal to-do list. Shown only where the sample rows exist. */
+export const REMINDERS_TAB: PillTabOption<TaskTab> = { value: 'reminders', label: 'Reminders' };
+
 /** The codes that open each list, as the backend's `TASK_READ` / `RECALL_READ` (tasks/views.py); any one grants. */
 const TASK_READ = [
   'tasks.view_tasks', 'chart.view_tasks', 'tasks.work_task',

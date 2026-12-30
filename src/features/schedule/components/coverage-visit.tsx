@@ -14,10 +14,11 @@ import {
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CHECKED_ON, clockOf, COVERAGE_DAY, type CoverageVisit } from '../data/coverage-run-data';
 import {
-  amountOf, benefitsOf, cashOf, coverageLock, coverageStatus, deskLineOf, factsOf, FIGURES, lastCheck, money, sharesOf, sourceOf, wrongLock, type CoverageRun,
+  amountOf, benefitsOf, cashOf, coverageLock, coverageStatus, deskLineOf, factsOf, FIGURES, isClinicRule, lastCheck, money, sharesOf, sourceOf, wrongLock, type CoverageRun,
 } from '../hooks/use-coverage-run';
 import { COVERAGE_BADGE, WRONG_REASONS } from '../constants/coverage-run';
 import { amountRowSx, amountSx, deskSx, factsSx, noteSx, visitBodySx, visitCardSx, visitHeadSx } from './coverage-run-styles';
+import { SCREENING_RULE } from '../../settings/data/estimate-rules';
 import PatientEstimate from './patient-estimate';
 import AgentLookedAt from '../../settings/components/agent-looked-at';
 
@@ -25,8 +26,8 @@ const ESTIMATE_DAY = COVERAGE_DAY.format(DATE_FORMAT);
 
 /** What approving does: said before it is done, then ticked off as the agent does it. */
 const effectsOf = (visit: CoverageVisit) => [
-  'Sends the estimate to the patient portal',
-  'Emails the patient that an estimate is ready, with no visit details in the email',
+  'Posts the estimate to the patient portal',
+  'Tells the patient by email or text that an estimate is ready, with no visit details in the message. By text only when the patient agreed to texts',
   ...(visit.askFigures ? ['Saves the figures you entered, marked as entered by you'] : []),
   'Saves the estimate on the appointment, where the front desk sees it',
 ];
@@ -63,6 +64,8 @@ function Price({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
           </Typography>
         ) : null}
         {benefits.yearlyMax === 0 ? <Typography sx={quietSx}>Coinsurance and copay would apply, but the yearly maximum brings the amount to $0.</Typography> : null}
+        {visit.screening ? <Typography sx={quietSx}>{SCREENING_RULE}</Typography> : null}
+        <Typography sx={quietSx}>The full amount is due in one payment. No payment plan.</Typography>
       </Box>
       {cash ? (
         <Box sx={boxSx}>
@@ -230,7 +233,7 @@ function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
       <Box component="ul" sx={resultsSx}>
         {[
           `Estimate of ${amount} posted to the patient portal`,
-          'Email sent: "You have a new estimate"',
+          'Email or text sent: "You have a new estimate". By text only when the patient agreed to texts',
           ...(run.state.message[visit.id]?.trim() ? ['Your note was included'] : []),
           `Estimate saved on the ${ESTIMATE_DAY} appointment`,
         ].map((result) => (
@@ -262,7 +265,7 @@ function Sent({ visit, run }: { visit: CoverageVisit; run: CoverageRun }) {
           )}
         </Box>
         {seeded ? null : (
-          <Typography sx={quietSx}>Withdrawing marks the estimate as withdrawn in the portal. The email that went out cannot be taken back.</Typography>
+          <Typography sx={quietSx}>Withdrawing marks the estimate as withdrawn in the portal. The email or text that went out cannot be taken back.</Typography>
         )}
       </Box>
       <WrongReport visit={visit} run={run} />
@@ -308,21 +311,21 @@ export default function CoverageVisitDetail({
                 <Typography sx={quietSx}>{visit.cover === 'none' ? 'Not asked' : `Asked ${lastCheck(run.state)}`}</Typography>
               </div>
               <Box component="dl" sx={factsSx}>
-                {facts.filter(([label, value]) => !sourceOf(label, value)).map(([label, value, flagged]) => (
+                {facts.filter(([label]) => !isClinicRule(label)).map(([label, value, flagged]) => (
                   <div key={label}>
                     <dt>{label}</dt>
-                    <dd data-flagged={flagged || undefined}>{value}</dd>
+                    <dd data-flagged={flagged || undefined}>{value}{sourceOf(label, value) ? <Box component="span" sx={{ display: 'block', fontSize: 12, fontWeight: 400, color: palette.neutral['60'] }}>{sourceOf(label, value)}</Box> : null}</dd>
                   </div>
                 ))}
               </Box>
-              {facts.some(([label, value]) => sourceOf(label, value)) ? (
+              {facts.some(([label]) => isClinicRule(label)) ? (
                 <>
                   <div>
                     <Typography component="h3" sx={headingSx}>From the clinic&apos;s rules</Typography>
                     <Typography sx={quietSx}>Payers often leave these out of their answer, so the clinic&apos;s own rule decides. Billing keeps the rules in <Link to="/settings/ai-agents/estimate-rules">Estimate Rules</Link>.</Typography>
                   </div>
                   <Box component="dl" sx={factsSx}>
-                    {facts.filter(([label, value]) => sourceOf(label, value)).map(([label, value, flagged]) => (
+                    {facts.filter(([label]) => isClinicRule(label)).map(([label, value, flagged]) => (
                       <div key={label}>
                         <dt>{label}</dt>
                         <dd data-flagged={flagged || undefined}>{value}<Box component="span" sx={{ display: 'block', fontSize: 12, fontWeight: 400, color: palette.neutral['60'] }}>{sourceOf(label, value)}</Box></dd>
@@ -377,7 +380,7 @@ export default function CoverageVisitDetail({
             {status === 'withdrawn' ? (
               <Box sx={agentScrollSx}>
                 <Typography component="h4" sx={titleSx}>You withdrew this estimate</Typography>
-                <Typography sx={textSx}>The portal now shows it as withdrawn, at {formatDateTime(run.state.decidedAt[visit.id])}. The email that went out cannot be taken back, so tell the patient if the amount was wrong.</Typography>
+                <Typography sx={textSx}>The portal now shows it as withdrawn, at {formatDateTime(run.state.decidedAt[visit.id])}. The email or text that went out cannot be taken back, so tell the patient if the amount was wrong.</Typography>
                 <div><CustomButton variant="outline" sx={buttonMd} onClick={() => run.decide(visit, undefined)}>Prepare it again</CustomButton></div>
               </Box>
             ) : null}

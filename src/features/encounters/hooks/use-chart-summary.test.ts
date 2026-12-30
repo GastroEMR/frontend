@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LENGTH, SUMMARY_LENGTHS, sampleChartSummary } from '../data/chart-summary-data';
-import { chartSummaryFor, sourcesOf } from './use-chart-summary';
+import { chartSummaryFor, sourceNotes, sourcesOf } from './use-chart-summary';
 
 describe('chart summary design', () => {
   const summary = sampleChartSummary();
@@ -20,10 +20,27 @@ describe('chart summary design', () => {
     }));
   });
 
-  it('has no summary for a new patient, who has no signed note here, or on the real API', () => {
-    expect(chartSummaryFor('10360', 'Follow-up visit', true)).toBeDefined();
-    expect(chartSummaryFor('10360', 'New patient visit', true)).toBeUndefined();
+  it('says a new patient has no prior notes, and is not there on the real API', () => {
+    expect(chartSummaryFor('10360', 'Follow-up visit', true)!.visits.length).toBeGreaterThan(0);
+    const none = chartSummaryFor('10360', 'New patient visit', true)!;
+    expect(none.visits).toEqual([]);
+    expect(none.summaries.standard).toEqual([]);
     expect(chartSummaryFor('10360', 'Follow-up visit', false)).toBeUndefined();
+  });
+
+  it('opens a source note with its title, date and first lines', () => {
+    const [note] = sourceNotes(summary, ['colo']);
+    expect(note).toMatchObject({ title: 'Colonoscopy', kind: 'Procedure report' });
+    expect(note.excerpt).toBeTruthy();
+  });
+
+  it('marks one point of every length "Please check", and names both notes that disagree', () => {
+    SUMMARY_LENGTHS.forEach(({ value }) => {
+      const marked = summary.summaries[value].filter(({ check }) => check);
+      expect(marked).toHaveLength(1);
+      expect(marked[0].check).toContain('Two notes disagree on the medication list');
+      expect(marked[0].from).toEqual(expect.arrayContaining(['second', 'last']));
+    });
   });
 
   it('names the sources newest first', () => {

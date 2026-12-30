@@ -28,12 +28,17 @@ const TITLE: Record<CallStatus, string> = {
   released: 'Call-back task created',
   task: 'Call-back task created',
   closed: 'Closed',
-  transferred: 'Transferred to a person',
+  transferred: 'Transferred to a live person',
   urgent: 'Transferred to a clinician at once',
+  answered: 'Question answered',
+  billing: 'Task for billing: update the chart',
+  updated: 'Chart updated',
 };
 
 /** Takes back what the agent booked alone. */
 const UNDO = 'Cancel the visit and call back';
+/** Takes back a member ID the agent put on the chart alone. */
+const UNDO_UPDATE = 'Put the old details back';
 
 /** What was said on the call, turn by turn, and the details the agent heard. */
 export function VoiceCallTranscript({ call }: { call: VoiceCall }) {
@@ -68,11 +73,13 @@ export function VoiceCallTranscript({ call }: { call: VoiceCall }) {
  * and no task is made anywhere else.
  */
 export default function VoiceCallAgent({ call, status, run, onSuccess }: { call: VoiceCall; status: CallStatus; run: VoiceRun; onSuccess: (message: string) => void }) {
-  const { id, name, phone, why, chart, match, offered, picked, visit, lead, to, toDo = [] } = call;
+  const { id, name, phone, summary, why, chart, match, insurance, offered, picked, visit, lead, to, toDo = [] } = call;
   // The agent carrying out what staff just clicked. What they decided is saved already.
   const [booking, setBooking] = useState(false);
   const calling = status === 'task' || status === 'released';
-  const booked = status === 'booked' || status === 'alone';
+  const booked = !insurance && (status === 'booked' || status === 'alone');
+  // The agent put the member ID on the chart alone, and staff have not taken it back.
+  const updatedAlone = Boolean(insurance && run.state.updated[id] && run.state.alone[id] && !run.state.released[id]);
 
   return (
     <Box component="section" aria-label="Voice agent" sx={agentPanelSx}>
@@ -80,7 +87,7 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
         <Typography component="h3" sx={headingSx}>Voice agent</Typography>
         {booking ? <AgentPill tone="info" label="Booking" /> : <AgentPill {...CALL_BADGE[status]} />}
         <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
-        <AgentModeNote agent="voice" name="The voice agent" alone="It books the time the caller picked with no approval, for an existing patient whose name and birth date match one chart, when the time is still open and the plan needs no referral check. A caller with no chart still waits for staff." />
+        <AgentModeNote agent="voice" name="The voice agent" alone="It books the time the caller picked with no approval, for an existing patient whose name and birth date match one chart, when the time is still open and the plan needs no referral check. It puts a new member ID on the chart by the same rule. A caller with no chart still waits for staff." />
       </Box>
       {booking ? (
         <Box sx={agentScrollSx}>
@@ -90,10 +97,31 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
         <>
           <Box sx={agentScrollSx} key={status}>
             <div>
-              <Typography component="h4" sx={titleSx}>{TITLE[status]}</Typography>
+              <Typography component="h4" sx={titleSx}>{insurance && status === 'alone' ? 'The agent updated the chart on its own' : TITLE[status]}</Typography>
               {visit ? <Typography sx={quietSx}>{visit}</Typography> : null}
             </div>
+            <Box sx={boxSx}>
+              <Typography component="h4" sx={headingSx}>Summary</Typography>
+              <Typography sx={textSx}>{summary}</Typography>
+            </Box>
             <Typography sx={textSx}>{why}</Typography>
+            {insurance ? (
+              <Box sx={boxSx}>
+                <Typography component="h4" sx={headingSx}>What the caller gave</Typography>
+                <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: '6px', fontSize: 14 }}>
+                  {insurance.map((line) => <Box component="li" key={line} sx={textSx}>{line}</Box>)}
+                </Box>
+                {status === 'billing' ? <Typography sx={quietSx}>The agent changed nothing on the chart. Billing update it from the task.</Typography> : null}
+                {status === 'updated' ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />The new member ID is on the chart</Box> : null}
+                <Typography sx={quietSx}>Suggested default: with staff, billing update the chart. Fully autonomous, the agent updates it alone only when the name and birth date match one chart.</Typography>
+              </Box>
+            ) : null}
+            {updatedAlone ? (
+              <>
+                <Typography sx={textSx}>Nobody approved this. The agent runs fully autonomous: the name and birth date match one chart.</Typography>
+                <AgentLookedAt at={run.state.looked[id]} undo={UNDO_UPDATE} onLook={() => { run.mark('looked', id); onSuccess('Marked as looked at.'); }} />
+              </>
+            ) : null}
             {booked && run.state.alone[id] ? (
               <>
                 <Typography sx={textSx}>Nobody approved this. The agent runs fully autonomous: the name and birth date match one chart and the time was still open.</Typography>
@@ -188,6 +216,16 @@ export default function VoiceCallAgent({ call, status, run, onSuccess }: { call:
           {calling ? (
             <Box sx={agentFootSx}>
               <CustomButton sx={buttonMd} onClick={() => { run.mark('closed', id); onSuccess('Call closed.'); }}>I reached the caller</CustomButton>
+            </Box>
+          ) : null}
+          {status === 'billing' ? (
+            <Box sx={agentFootSx}>
+              <CustomButton sx={buttonMd} onClick={() => { run.mark('updated', id); onSuccess('Chart updated. Task closed.'); }}>I updated the chart</CustomButton>
+            </Box>
+          ) : null}
+          {updatedAlone ? (
+            <Box sx={agentFootSx}>
+              <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.undoUpdate(id); onSuccess('Old details put back. The task for billing is open again.'); }}>{UNDO_UPDATE}</CustomButton>
             </Box>
           ) : null}
         </>

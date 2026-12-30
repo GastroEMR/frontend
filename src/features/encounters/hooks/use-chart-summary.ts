@@ -1,22 +1,28 @@
 import { useState } from 'react';
-import { DEFAULT_LENGTH, SUMMARY_LENGTHS, sampleChartSummary, type ChartSummary, type SummaryLength } from '../data/chart-summary-data';
+import { DEFAULT_LENGTH, SUMMARY_LENGTHS, sampleChartSummary, type ChartSummary, type PriorVisit, type SummaryLength } from '../data/chart-summary-data';
 
 /** Compared inline so a build on the real API drops the sample: no model there reads a note. */
 export const HAS_CHART_SUMMARY = import.meta.env.VITE_USE_DUMMY_DATA === 'true';
 
 /**
  * The summary of this patient's earlier signed notes. The design has one sample set, shown for every patient but a
- * new one: with no signed note here there is nothing to summarize, so a new patient visit has no summary.
+ * new one: with no signed note here there is nothing to summarize, so the panel says the patient has no prior notes.
  */
-export const chartSummaryFor = (mrn: string | undefined, visitType = '', on = HAS_CHART_SUMMARY): ChartSummary | undefined =>
-  (on && mrn && !/new patient/i.test(visitType) ? sampleChartSummary() : undefined);
+export function chartSummaryFor(mrn: string | undefined, visitType = '', on = HAS_CHART_SUMMARY): ChartSummary | undefined {
+  if (!on || !mrn) return undefined;
+  const summary = sampleChartSummary();
+  return /new patient/i.test(visitType) ? { ...summary, visits: [], summaries: { short: [], standard: [], detailed: [] } } : summary;
+}
 
-/** The notes a paragraph was written from, newest first, as "Follow-up visit, 09-28-2026". */
-export const sourcesOf = ({ visits }: ChartSummary, from: string[]): string[] =>
-  visits.filter(({ id }) => from.includes(id)).map(({ title, date }) => `${title}, ${date}`);
+/** The notes a paragraph was written from, newest first: each is a link that opens the note. */
+export const sourceNotes = ({ visits }: ChartSummary, from: string[]): PriorVisit[] => visits.filter(({ id }) => from.includes(id));
+
+/** The same notes as "Follow-up visit, 09-28-2026". */
+export const sourcesOf = (summary: ChartSummary, from: string[]): string[] =>
+  sourceNotes(summary, from).map(({ title, date }) => `${title}, ${date}`);
 
 const LENGTH_KEY = 'chart-summary-length';
-/** The length this clinician picked last, kept in this browser. The backend keeps it per user. */
+/** The length the practice set, kept in this browser. The backend keeps one value for the practice. */
 function storedLength(): SummaryLength {
   try {
     const stored = localStorage.getItem(LENGTH_KEY);

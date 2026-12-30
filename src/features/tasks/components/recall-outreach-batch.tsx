@@ -9,7 +9,7 @@ import { quietSx, textSx, titleSx } from '../../referrals/components/referral-fa
 import { visitHeadSx } from '../../schedule/components/coverage-run-styles';
 import AgentLookedAt from '../../settings/components/agent-looked-at';
 import { OUTREACH_BADGE } from '../constants/recall-outreach';
-import { CALL_DAY, SAMPLE_DAYS, SECOND_EMAIL_DAY, shownDay, type OutreachStatus } from '../data/recall-outreach-data';
+import { CALL_DAY, SAMPLE_DAYS, SECOND_TEXT_DAY, shownDay, type OutreachStatus } from '../data/recall-outreach-data';
 import { progressOf, type RecallOutreachRun } from '../hooks/use-recall-outreach';
 import Figures from './recall-outreach-figures';
 import { linkSx, urgentSx } from './recall-outreach-styles';
@@ -22,11 +22,11 @@ const STOP = 'Stop this batch';
 const ORDER = Object.keys(OUTREACH_BADGE) as OutreachStatus[];
 
 function nextLine(day: number, halted: boolean): string {
-  if (halted) return 'You stopped this batch. No more emails or texts go out. Call tasks stay open.';
-  if (day >= CALL_DAY) return 'All messages have gone out. Only the call tasks are left.';
-  return day >= SECOND_EMAIL_DAY
+  if (halted) return 'You stopped this batch. No more texts go out. Call tasks stay open.';
+  if (day >= CALL_DAY) return 'Both texts have gone out. Only the call tasks are left.';
+  return day >= SECOND_TEXT_DAY
     ? `Next: call tasks on ${shownDay(CALL_DAY)} for patients who have not booked.`
-    : `Next: second email on ${shownDay(SECOND_EMAIL_DAY)} to patients who have not booked, with a text to those who agreed to texts.`;
+    : `Next: the recall notice a second time by text on ${shownDay(SECOND_TEXT_DAY)}, to patients who have not booked.`;
 }
 
 /** An approved batch: who booked, who needs a person, and what goes out next. */
@@ -106,9 +106,11 @@ export default function RecallOutreachBatch({ run, onOpen, onBack }: { run: Reca
               items={[
                 [`${count('booked')} of ${rows.length}`, 'booked'],
                 [count('person'), count('person') === 1 ? 'needs a person' : 'need a person'],
-                [count('call', 'noanswer'), count('call', 'noanswer') === 1 ? 'call task open' : 'call tasks open'],
-                [count('sent', 'waiting'), 'waiting for a reply'],
-                [count('out'), 'opted out'],
+                [count('call'), count('call') === 1 ? 'call task open' : 'call tasks open'],
+                [count('sent', 'waiting'), 'texted, no booking yet'],
+                [count('out', 'closed'), 'opted out or closed'],
+                [batch.faxed.length, 'faxed to the PCP'],
+                [batch.noPcp.length, 'no PCP on file'],
               ]}
             />
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>

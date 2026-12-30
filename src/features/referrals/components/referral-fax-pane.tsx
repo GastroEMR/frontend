@@ -310,10 +310,10 @@ export default function ReferralFaxPane({
     setAddonAnchor(null);
     then();
   };
-  // Every fax is a referral from a referring provider: Process reads it (OCR)
-  // and converts each patient in it — into an existing chart or a new one.
+  // A fax is a referral only when a physician sends a new patient; labs, imaging and the rest are faxes too.
+  // Process reads it (OCR) and converts each patient in it — into an existing chart or a new one.
   const menu = [
-    { id: 'forward', label: 'Forward referral', disabled: !stored, act: close(() => setForwarding(true)) },
+    { id: 'forward', label: 'Forward fax', disabled: !stored, act: close(() => setForwarding(true)) },
     { id: 'download', label: 'Download original', disabled: !stored || busy, act: () => run(actions.download) },
     {
       id: 'unread',
@@ -323,7 +323,7 @@ export default function ReferralFaxPane({
         void actions.markRead(fax.uuid, false).catch((e) => onError(describeApiError(e, 'Could not mark the fax unread.'))),
       ),
     },
-    { id: 'reject', label: agentFax && agentFax.type !== 'New patient referral' ? 'Reject fax' : 'Reject referral', disabled: !stored || !undecided || agentFiled, act: close(() => setRejecting(true)), destructive: true },
+    { id: 'reject', label: 'Reject fax', disabled: !stored || !undecided || agentFiled, act: close(() => setRejecting(true)), destructive: true },
   ];
 
   return (
@@ -456,11 +456,11 @@ export default function ReferralFaxPane({
               .reject(fax.uuid, reason, note, notifySender)
               .then((updated) => {
                 const notice = notifySender ? updated?.outgoing.find((row) => row.kind === 'REJECT_NOTICE') : undefined;
-                if (notice?.status === 'FAILED') onError(`Referral rejected, but the notice was not sent — ${notice.error}`);
-                else if (notifySender && !notice) onError('Referral rejected, but the notice was not sent — SRFax could not be reached.');
-                else onSuccess(`Referral rejected — ${reason}.${notice ? ' The sender is being notified by fax.' : ''}`);
+                if (notice?.status === 'FAILED') onError(`Fax rejected, but the notice was not sent — ${notice.error}`);
+                else if (notifySender && !notice) onError('Fax rejected, but the notice was not sent — SRFax could not be reached.');
+                else onSuccess(`Fax rejected — ${reason}.${notice ? ' The sender is being notified by fax.' : ''}`);
               })
-              .catch((e) => onError(describeApiError(e, 'Could not reject the referral.')));
+              .catch((e) => onError(describeApiError(e, 'Could not reject the fax.')));
           }}
         />
       ) : null}

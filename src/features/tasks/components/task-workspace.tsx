@@ -24,6 +24,7 @@ import RecallLettersDialog from './recall-letters-dialog';
 import RecallOutreach, { OUTREACH_PARAM } from './recall-outreach';
 import RecallSendDialog from './recall-send-dialog';
 import RecallTable from './recall-table';
+import RemindersList from './reminders-list';
 import TaskDetailPanel from './task-detail-panel';
 import TaskFiltersPanel from './task-filters-panel';
 import TaskFormDialog from './task-form-dialog';
@@ -37,11 +38,13 @@ import {
   allowedTabs,
   EMPTY_RECALL_FILTERS,
   EMPTY_TASK_FILTERS,
+  REMINDERS_TAB,
   statusesFromParam,
   TASK_TABS,
 } from '../constants/tasks-constants';
 import { useRecalls } from '../hooks/tasks-use-recalls';
 import { HAS_RECALL_OUTREACH } from '../hooks/use-recall-outreach';
+import { HAS_REMINDERS } from '../hooks/use-reminders';
 import { useTaskSummary } from '../hooks/tasks-use-summary';
 import { useTaskDetail, useTaskVerbs } from '../hooks/tasks-use-task-detail';
 import { useTasks } from '../hooks/tasks-use-tasks';
@@ -54,7 +57,7 @@ const CHART_TABS: { value: TaskTab; label: string }[] = [
   { value: 'recalls', label: 'Recalls' },
 ];
 
-const isTab = (value: string | null): value is TaskTab => value === 'all' || value === 'mine' || value === 'recalls';
+const isTab = (value: string | null): value is TaskTab => value === 'all' || value === 'mine' || value === 'recalls' || value === 'reminders';
 
 /**
  * Task Management: All Tasks / My Tasks and Recalls — list, view drawer,
@@ -79,7 +82,7 @@ export default function TaskWorkspace({
   const can = usePermissionCheck();
   const scoped = Boolean(patient);
   const tabs = useMemo(
-    () => allowedTabs(scoped ? CHART_TABS : TASK_TABS, can, scoped).filter((t) => !only || t.value === only),
+    () => allowedTabs(scoped ? CHART_TABS : HAS_REMINDERS ? [...TASK_TABS, REMINDERS_TAB] : TASK_TABS, can, scoped).filter((t) => !only || t.value === only),
     [scoped, can, only],
   );
   const asked = params.get('tab');
@@ -87,7 +90,7 @@ export default function TaskWorkspace({
   const tab: TaskTab = isTab(asked) && tabs.some((t) => t.value === asked) ? asked : (tabs[0]?.value ?? 'all');
   const canTasks = tabs.some((t) => t.value !== 'recalls');
   const canRecalls = tabs.some((t) => t.value === 'recalls');
-  const viewingId = tab === 'recalls' ? null : params.get('task');
+  const viewingId = tab === 'recalls' || tab === 'reminders' ? null : params.get('task');
   const setTab = (next: TaskTab) => setParams({ tab: next });
   const view = useCallback(
     (uuid: string | null, onTab: TaskTab = tab) => setParams(uuid ? { tab: onTab, task: uuid } : { tab: onTab }),
@@ -96,7 +99,7 @@ export default function TaskWorkspace({
   const closePane = useCallback(() => view(null), [view]);
 
   // Each tab keeps its own search and filters (W8).
-  const [search, setSearch] = useState<Record<TaskTab, string>>({ all: '', mine: '', recalls: '' });
+  const [search, setSearch] = useState<Record<TaskTab, string>>({ all: '', mine: '', recalls: '', reminders: '' });
   // A deep link's `?status=` seeds the landing tab's filter once; the panel can clear it.
   const [taskFilters, setTaskFilters] = useState<Record<'all' | 'mine', TaskFilters>>(() => {
     const seeded = { ...EMPTY_TASK_FILTERS, statuses: statusesFromParam(params.get('status')) };
@@ -108,7 +111,7 @@ export default function TaskWorkspace({
   const { summary } = useTaskSummary();
   // The chart hides finished work until asked (design: "Show completed").
   const [showCompleted, setShowCompleted] = useState(false);
-  const taskTab = tab === 'recalls' ? 'all' : tab;
+  const taskTab = tab === 'mine' ? 'mine' : 'all';
   const tasks = useTasks({
     tab: taskTab,
     search: search[taskTab],
@@ -209,7 +212,7 @@ export default function TaskWorkspace({
   );
   const bodyNode = (
     <>
-    {tab === 'recalls' ? (
+    {tab === 'reminders' ? <RemindersList /> : tab === 'recalls' ? (
       hasOutreach ? <RecallOutreach onSuccess={showSuccess}>{recallTable}</RecallOutreach> : recallTable
     ) : (
       <TaskWorklistCard
@@ -284,7 +287,7 @@ export default function TaskWorkspace({
                 },
               ]}
             >
-              {outreachOpen ? null : actionsNode}
+              {outreachOpen || tab === 'reminders' ? null : actionsNode}
             </Box>
           </Box>
           <Box sx={listTableRegionSx}>{bodyNode}</Box>

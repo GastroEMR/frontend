@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { sampleSinceVisit, type SinceVisit } from '../data/since-visit-data';
+import { NO_RESULTS_MRN, sampleSinceVisit, type SinceVisit, type SummarySentence } from '../data/since-visit-data';
 
 /** Compared inline so a build on the real API drops the sample: no model there reads a document. */
 export const HAS_SINCE_VISIT = import.meta.env.VITE_USE_DUMMY_DATA === 'true';
@@ -10,6 +10,7 @@ export const HAS_SINCE_VISIT = import.meta.env.VITE_USE_DUMMY_DATA === 'true';
  */
 export function sinceVisitFor(mrn: string | undefined, visitType = '', on = HAS_SINCE_VISIT): SinceVisit | undefined {
   if (!on || !mrn) return undefined;
+  if (mrn === NO_RESULTS_MRN) return { ...sampleSinceVisit(), items: [], sentences: [] };
   return /new patient/i.test(visitType) ? { ...sampleSinceVisit(), lastVisit: undefined } : sampleSinceVisit();
 }
 
@@ -24,6 +25,9 @@ export type KeepAnswers = Record<string, KeepAnswer | undefined>;
 export const readItems = ({ items }: SinceVisit) => items.filter(({ unread }) => !unread);
 export const unreadItems = ({ items }: SinceVisit) => items.filter(({ unread }) => unread);
 
+/** The sentences as shown and inserted: a result flagged abnormal comes first, the rest keep their order. */
+export const abnormalFirst = (sentences: SummarySentence[]) => [...sentences.filter(({ abnormal }) => abnormal), ...sentences.filter(({ abnormal }) => !abnormal)];
+
 /** Why the summary cannot go into the note yet, or nothing. */
 export function summaryLock({ sentences }: SinceVisit, answers: KeepAnswers): string {
   const open = sentences.filter(({ id, check }) => check && !answers[id]).length;
@@ -36,7 +40,7 @@ export function summaryLock({ sentences }: SinceVisit, answers: KeepAnswers): st
  * kept. Each sentence names its document and date, so the note can be checked against the chart later.
  */
 export function summaryLines(since: SinceVisit, answers: KeepAnswers): string[] {
-  const kept = since.sentences.filter(({ id }) => answers[id] !== 'out').map(({ text }) => text);
+  const kept = abnormalFirst(since.sentences).filter(({ id }) => answers[id] !== 'out').map(({ text }) => text);
   const unread = unreadItems(since).length;
   return [
     `Received ${sinceText(since)}:`,

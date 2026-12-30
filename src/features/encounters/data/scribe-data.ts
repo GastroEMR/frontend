@@ -42,6 +42,12 @@ export interface ScribeVisit {
   blank: string[];
 }
 
+/** How many days an unsigned recording and draft are kept. The practice sets one value: the client found 7 days too short. */
+export const KEEP_DAYS = [14, 30, 60, 90] as const;
+export type KeepDays = (typeof KEEP_DAYS)[number];
+/** Our suggested default. The client can change it. */
+export const DEFAULT_KEEP_DAYS: KeepDays = 30;
+
 export const SAMPLE_SCRIBE_VISITS: ScribeVisit[] = [{
   mrn: '10360',
   patient: 'Theodore Banks',

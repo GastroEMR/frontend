@@ -202,7 +202,7 @@ function Filed({ fax, patient, agent }: { fax: AgentFax; patient: AgentPatient; 
               Undo filing
             </CustomButton>
           </div>
-          <Typography sx={quietSx}>Takes the pages back out, closes the task and returns this to Needs approval. A portal invite that already went out cannot be taken back.</Typography>
+          <Typography sx={quietSx}>Takes the pages back out, {fax.type === 'New patient referral' ? 'takes the referral off the Referral List' : 'closes the task'} and returns this to Needs approval. A portal invite that already went out cannot be taken back.</Typography>
         </Box>
       )}
     </Box>
@@ -420,7 +420,7 @@ export default function ReferralFaxAgent({
                     pace={900}
                     onDone={() => {
                       setFiling('');
-                      onSuccess(`${patient.name} approved and filed.`);
+                      onSuccess(`${patient.name} approved and filed.${fax.type === 'New patient referral' ? ' Added to the Referral List.' : ''}`);
                     }}
                   />
                 </Box>

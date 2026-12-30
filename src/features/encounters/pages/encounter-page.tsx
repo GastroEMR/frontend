@@ -33,6 +33,8 @@ import { MSG } from '../constants/messages';
 import { INTRA_SUBSTEPS, POST_PROCEDURE_SUBSTEPS, PROCEDURE_SUBSTEPS, stepById, substepOr, type StepKey } from '../constants/steps';
 import { isConsentSigned, isFiled, stepStatusOf, substepStatusOf } from '../data/spec-values';
 import { useSchedulingAppointmentsRetrieve } from '../../../sdk/scheduling-appointments';
+import DeviceReadingStrip from '../components/device-reading-strip';
+import { deviceReadingFor } from '../hooks/use-device-reading';
 import { useGoBack } from '../hooks/use-go-back';
 import { useEncounter } from '../hooks/use-encounter';
 import { useEncounterLog } from '../hooks/use-encounter-log';
@@ -259,13 +261,15 @@ function ProcedureStep({ encounter, substep, setSubstep, selectStep, toasts }: S
     if (next) setSubstep(next.id); else selectStep('checkout');
   };
   const breadcrumb = 'Procedure';
+  // Pre-op vital signs the ASC vitals machine sent (a design on the dummy data).
+  const fromAsc = deviceReadingFor('asc');
   switch (id) {
     case 'patient-consent':
       // Consent signed: back into the day's flow — the checklist, when it is still to do.
       return <DocumentStep key={id} encounter={encounter} docKey={id} stepLabel={breadcrumb} intro={<ConsentQuote encounter={encounter} />} patientExtra={<KioskModeButton encounter={encounter} onSuccess={toasts.onSuccess} />} onSigned={isFiled(encounter, 'checklist') ? onNext : () => selectStep('checklist')} {...toasts} />;
     case 'pre-op':
       // KAN-846 AC3: fillable any time, signed once the patient is roomed (the checklist, itself behind consent).
-      return <DocumentStep key={id} encounter={encounter} docKey={id} stepLabel={breadcrumb} signBlockedBy={isFiled(encounter, 'checklist') ? undefined : MSG.checklistFirst} onSigned={onNext} {...toasts} />;
+      return <DocumentStep key={id} encounter={encounter} docKey={id} stepLabel={breadcrumb} intro={fromAsc ? <DeviceReadingStrip reading={fromAsc} patient={encounter.patient?.name} /> : undefined} signBlockedBy={isFiled(encounter, 'checklist') ? undefined : MSG.checklistFirst} onSigned={onNext} {...toasts} />;
     case 'orders':
       return <OrdersStep key={id} encounter={encounter} stepLabel={breadcrumb} onSigned={onNext} toasts={toasts} />;
     case 'procedure-report':

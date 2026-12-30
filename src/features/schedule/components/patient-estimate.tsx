@@ -49,6 +49,7 @@ export default function PatientEstimate({ visit, state }: { visit: CoverageVisit
         <CustomButton variant="outline" size="sm" onClick={() => setOpen(!open)}>
           {open ? 'Hide how we worked this out' : 'How we worked this out'}
         </CustomButton>
+        {open && visit.screening ? <Typography sx={{ ...textSx, mt: 1.25 }}>This is a preventive screening colonoscopy, so no deductible is charged.</Typography> : null}
         {open ? visit.lines.map((line, i) => {
           const share = shares[i];
           const parts = [
@@ -78,6 +79,7 @@ export default function PatientEstimate({ visit, state }: { visit: CoverageVisit
           <Typography sx={textSx}>{visit.others} Their charges are not in this estimate.</Typography>
         </Box>
       ) : null}
+      <Typography sx={textSx}>The full amount is due in one payment. We do not offer payment plans.</Typography>
       <Typography sx={textSx}>This is an estimate, not a bill. The final amount can change after your insurance reviews the visit.</Typography>
     </Box>
   );

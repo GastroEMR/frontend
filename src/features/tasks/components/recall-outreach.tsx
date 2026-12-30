@@ -33,9 +33,11 @@ const PREPARE_STEPS = [
   'Finding overdue recalls',
   'Finding missed visits with no new time',
   'Checking who already has a visit booked',
+  'Checking who can be texted',
   'Checking opt-outs and provider notes',
   'Checking the message limit for each patient',
-  'Preparing the two emails',
+  'Finding the PCP on each chart',
+  'Preparing the recall notice',
 ];
 
 /** The agent at work, where its result will be. */
@@ -65,16 +67,16 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
   // The batch is approved and the agent is sending it.
   const [sending, setSending] = useState(false);
   const queryClient = useQueryClient();
-  /** On the sample data the recalls table shows the emails that just went out, as the real sends would stamp them on the server. */
-  const stampEmailed = async () => {
-    const refs = batch.emailed.flatMap(({ recalls }) => recalls.map(({ ref }) => ref));
+  /** On the sample data the recalls table shows the texts that just went out, as the real sends would stamp them on the server. */
+  const stampTexted = async () => {
+    const refs = batch.texted.flatMap(({ recalls }) => recalls.map(({ ref }) => ref));
     const { data } = await tasksRecallsList({ page_size: 100 });
-    const stamp = { last_contacted_at: dayjs().toISOString(), last_contacted_via: 'email' };
+    const stamp = { last_contacted_at: dayjs().toISOString(), last_contacted_via: 'text' };
     await Promise.all(data.results.filter(({ reference }) => refs.includes(reference)).map(({ uuid }) => tasksRecallsPartialUpdate(uuid, stamp as never)));
     await queryClient.invalidateQueries({ queryKey: getTasksRecallsListQueryKey() });
   };
   // The agent started this batch alone, from Settings: the table catches up the first time it is on screen.
-  const catchUp = useEffectEvent(() => { set({ stamped: true }); void stampEmailed().catch(() => undefined); });
+  const catchUp = useEffectEvent(() => { set({ stamped: true }); void stampTexted().catch(() => undefined); });
   const unstamped = Boolean(state.alone && !state.stamped);
   useEffect(() => { if (unstamped) catchUp(); }, [unstamped]);
   const show = (next?: string, replace = false) => setParams({ tab: 'recalls', ...(next ? { [OUTREACH_PARAM]: next } : {}) }, { replace });
@@ -94,7 +96,7 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
           onBack={() => show()}
           onApprove={() => {
             run.approve();
-            void stampEmailed().catch(() => undefined);
+            void stampTexted().catch(() => undefined);
             setSending(true);
             show('batch', true);
           }}
@@ -109,7 +111,8 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
           onBack={() => show()}
           title="Starting the outreach"
           steps={[
-            ...batch.emailed.map(({ name }) => `Emailing ${name}`),
+            ...batch.texted.map(({ name }) => `Texting the recall notice to ${name}`),
+            ...batch.faxed.map(({ name, pcp }) => `Faxing the recall notice to ${pcp?.name}, the PCP of ${name}`),
             ...batch.called.map(({ name }) => `Creating a call task for ${name}`),
           ]}
           pace={500}
@@ -137,7 +140,7 @@ export default function RecallOutreach({ children, onSuccess }: { children: Reac
           </Typography>
         </Box>
         <TonePill tone="neutral" label="Simulated" />
-        <AgentModeNote agent="recall" name="The recall agent" alone="It starts each weekly batch itself, for patients the contact rules do not leave out, up to the daily limit." still="In this demo a batch bigger than the limit waits for staff." />
+        <AgentModeNote agent="recall" name="The recall agent" alone="It starts each weekly batch itself, with the wording the practice already approved, for patients the contact rules do not leave out, up to the daily limit." still="In this demo a batch bigger than the limit waits for staff." />
         {state.approvedAt ? (
           <CustomButton sx={buttonMd} onClick={() => show('batch')}>Open the batch</CustomButton>
         ) : (

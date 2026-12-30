@@ -61,7 +61,7 @@ function SendForm({ recall, onClose, onSend }: { recall: Recall; onClose: () => 
   const [routes, setRoutes] = useState<RoutesEnum>(recall.patient.email ? 'both' : 'fax');
   const [email, setEmail] = useState(recall.patient.email ?? '');
   const [fax, setFax] = useState('');
-  const [subject, setSubject] = useState(`Recall reminder — ${recall.recall_type.activity || recall.recall_type.name}`);
+  const [subject, setSubject] = useState(`Recall notice — ${recall.recall_type.activity || recall.recall_type.name}`);
   const [body, setBody] = useState(() => recallLetterText(recall));
   const [files, setFiles] = useState<FileItem[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});

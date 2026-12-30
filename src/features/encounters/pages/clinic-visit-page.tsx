@@ -21,6 +21,8 @@ import PatientCard from '../components/patient-card';
 import ScribePanel from '../components/scribe-panel';
 import ChartSummaryPanel from '../components/chart-summary-panel';
 import SinceVisitPanel from '../components/since-visit-panel';
+import RoomKioskPanel from '../components/room-kiosk-panel';
+import { chartKiosk, roomKioskFor, useRoomKiosk } from '../hooks/use-room-kiosk';
 import { chartSummaryFor, useChartSummary } from '../hooks/use-chart-summary';
 import { sinceVisitFor, useSinceVisit } from '../hooks/use-since-visit';
 import VisitVitalsPanel from '../components/visit-vitals-panel';
@@ -94,6 +96,10 @@ export default function ClinicVisitPage() {
   const chartSummary = note.templatesForbidden ? undefined : chartSummaryFor(appointment?.patient.mrn, appointment?.appointment_type?.name);
   const chart = useChartSummary(appointment?.patient.mrn);
   const [chartOpen, setChartOpen] = useState(false);
+  // What the patient entered on the exam-room kiosk, and the visit's time markers: a design on the dummy data.
+  const roomKiosk = roomKioskFor(appointment?.patient.mrn);
+  const kiosk = useRoomKiosk(uuid);
+  const [kioskOpen, setKioskOpen] = useState(false);
 
   if (appointmentQuery.isPending || note.isLoading || triage.isPending) {
     return <Box sx={{ p: 3 }}><CardSkeleton fields={8} /></Box>;
@@ -117,6 +123,7 @@ export default function ClinicVisitPage() {
   const showsSince = canSince && sinceOpen && !showsScribe;
   // Read only, so whoever may open the visit may read it.
   const showsChart = Boolean(chartSummary) && chartOpen && !showsScribe && !showsSince;
+  const showsKiosk = Boolean(roomKiosk) && kioskOpen && !showsScribe && !showsSince && !showsChart;
 
   return (
     <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -134,24 +141,29 @@ export default function ClinicVisitPage() {
           <JoinCallControl link={appointment.meeting_link} />
         )}
         {mayScribe && noScribe ? <Typography sx={{ maxWidth: 260, fontSize: 12, lineHeight: 1.35, color: palette.text.secondary }}>{noScribe}</Typography> : null}
+        {roomKiosk && !showsKiosk && (
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="how_to_reg" size={18} />} onClick={() => { setScribeOpen(false); setSinceOpen(false); setChartOpen(false); setKioskOpen(true); }}>
+            Room kiosk
+          </CustomButton>
+        )}
         {chartSummary && !showsChart && (
-          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="description" size={18} />} onClick={() => { setScribeOpen(false); setSinceOpen(false); setChartOpen(true); }}>
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="description" size={18} />} onClick={() => { setScribeOpen(false); setSinceOpen(false); setKioskOpen(false); setChartOpen(true); }}>
             Chart summary
           </CustomButton>
         )}
         {canSince && !showsSince && sinceVisit && (
-          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="inbox" size={18} />} onClick={() => { setScribeOpen(false); setChartOpen(false); setSinceOpen(true); }}>
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="inbox" size={18} />} onClick={() => { setScribeOpen(false); setChartOpen(false); setKioskOpen(false); setSinceOpen(true); }}>
             Since last visit ({sinceVisit.items.length})
           </CustomButton>
         )}
         {canScribe && !scribeOpen && (
-          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="mic" size={18} />} onClick={() => { setSinceOpen(false); setChartOpen(false); setScribeOpen(true); }}>
+          <CustomButton variant="outline" size="md" icon={<MaterialSymbol name="mic" size={18} />} onClick={() => { setSinceOpen(false); setChartOpen(false); setKioskOpen(false); setScribeOpen(true); }}>
             {scribe.listening ? 'AI scribe: recording' : 'AI scribe'}
           </CustomButton>
         )}
       </Box>
 
-      <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: `${LEFT_WIDTH}px minmax(0, 1fr) ${showsScribe || showsSince || showsChart ? '420px' : railOpen ? '336px' : '40px'}` }, gridTemplateRows: { xs: 'auto minmax(max(480px, calc(100dvh - 120px)), 1fr) auto', md: 'minmax(0, 1fr)' }, overflowY: { xs: 'auto', md: 'visible' } }}>
+      <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: `${LEFT_WIDTH}px minmax(0, 1fr) ${showsScribe || showsSince || showsChart || showsKiosk ? '420px' : railOpen ? '336px' : '40px'}` }, gridTemplateRows: { xs: 'auto minmax(max(480px, calc(100dvh - 120px)), 1fr) auto', md: 'minmax(0, 1fr)' }, overflowY: { xs: 'auto', md: 'visible' } }}>
         {/* Below md the page scrolls, so the patient panel takes its full height rather than a clipped inner scroll. */}
         <Box sx={{ p: 1.5, overflowY: { md: 'auto' }, minHeight: { md: 0 }, backgroundColor: palette.solid.white, borderRight: { md: `1px solid ${palette.neutral['10']}` }, ...hiddenScrollbarSx }}>
           {patientQuery.isLoading ? <CardSkeleton fields={5} /> : <PatientCard patient={patient} providerName={appointment.provider.name} />}
@@ -257,7 +269,18 @@ export default function ClinicVisitPage() {
             onError={showError}
           />
         ) : showsChart && chartSummary ? (
-          <ChartSummaryPanel summary={chartSummary} patient={appointment.patient.name} run={chart} onClose={() => setChartOpen(false)} />
+          <ChartSummaryPanel summary={chartSummary} patient={appointment.patient.name} run={chart} kiosk={chartKiosk(roomKiosk, kiosk.state, kiosk.mode)} onClose={() => setChartOpen(false)} />
+        ) : showsKiosk && roomKiosk ? (
+          <RoomKioskPanel
+            visit={roomKiosk}
+            visitId={uuid}
+            patient={appointment.patient.name}
+            run={kiosk}
+            canAdd={canWrite}
+            onSummary={chartSummary ? () => { setKioskOpen(false); setChartOpen(true); } : undefined}
+            onClose={() => setKioskOpen(false)}
+            onSuccess={showSuccess}
+          />
         ) : (
         <ClinicalRail
           patientUuid={appointment.patient.uuid}

@@ -4,7 +4,7 @@ import { appointmentRows, schedule } from '../../../dummy-data/data/schedule';
 import { register, type Row } from '../../../dummy-data/server';
 import dayjs from '../../../lib/dayjs';
 import { bookedSlotOf, OPENINGS, PACKET, packetFor, PREP_STEPS, PROCEDURES, SAMPLE_ORDERS } from '../data/procedure-orders-data';
-import { aloneRows, authOf, clearanceOf, followUpTime, HAS_PROCEDURE_ORDERS, ordersAlone, orderStatus, type OrdersState, packetOf, prepStepsOf, proposeTimes, reminderTimes } from './use-procedure-orders';
+import { aloneRows, authOf, benefitAnswers, clearanceOf, feeStateOf, followUpTime, HAS_PROCEDURE_ORDERS, ordersAlone, orderStatus, type OrdersState, packetOf, prepStepsOf, proposeTimes, reminderTimes } from './use-procedure-orders';
 
 const order = (id: string) => SAMPLE_ORDERS.find((row) => row.id === id)!;
 const statusOf = (id: string, progress = {}) => orderStatus(order(id), progress, proposeTimes(order(id), []));
@@ -65,6 +65,28 @@ describe('procedure scheduling design', () => {
     expect(statusOf('yuki', { alone: at, stopped: 'Withdrawn' })).toBe('person');
     expect(ids({ yuki: { alone: at } })).toEqual(['nina']);
     expect(aloneRows(state({ yuki: { offered, offeredAt: at, alone: at } }), SAMPLE_ORDERS)).toMatchObject([{ id: 'yuki', looked: false }]);
+  });
+
+  it('tells the patient the pre-procedure fee with the times, and takes it after the time is picked', () => {
+    // Set by the practice for each procedure.
+    expect(PROCEDURES.Colonoscopy.fee).toBeGreaterThan(0);
+    expect(PROCEDURES.EGD.fee).toBeGreaterThan(0);
+    const at = dayjs().toISOString();
+    expect(feeStateOf({})).toBeUndefined();
+    expect(feeStateOf({ offeredAt: at })).toBe('told');
+    expect(feeStateOf({ offeredAt: at, booked: OPENINGS[0] })).toBe('unpaid');
+    expect(feeStateOf({ offeredAt: at, booked: OPENINGS[0], feePaid: at })).toBe('paid');
+    // An unpaid fee never changes where the order stands: the visit stays booked.
+    expect(statusOf('yuki', { offeredAt: at, booked: OPENINGS[0], bookedAt: at })).toBe('booked');
+  });
+
+  it('answers insurance benefit questions from the insurance check, and leaves the rest to billing', () => {
+    const answers = benefitAnswers(order('edward'));
+    expect(answers.length).toBeGreaterThanOrEqual(3);
+    expect(answers.find(([question]) => question.includes('authorization'))?.[1]).toContain('we have it');
+    expect(benefitAnswers(order('yuki')).find(([question]) => question.includes('authorization'))?.[1]).toContain('does not ask for one');
+    // A patient who pays themselves has no plan to ask about: every question goes to billing.
+    expect(benefitAnswers(order('aisha'))).toEqual([]);
   });
 
   it('is not ready until both checks are clear', () => {

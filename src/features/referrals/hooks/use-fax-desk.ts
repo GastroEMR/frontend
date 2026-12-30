@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
-import type { AgentFax } from '../data/fax-agent-data';
-import { BUCKET_OF, DESK_STAFF, ME, SAMPLE_DESK, START_BUCKETS, type DeskItem } from '../data/fax-desk-data';
+import type { AgentFax, FaxType } from '../data/fax-agent-data';
+import { DESK_STAFF, ME, SAMPLE_DESK, START_BUCKETS, START_FAX_TYPES, type DeskItem, type FaxTypeRule } from '../data/fax-desk-data';
 import type { BadgeTone } from '../types';
 import { HAS_FAX_AGENT } from './use-fax-agent';
 
@@ -20,11 +20,14 @@ export interface DeskState {
   items: Record<string, DeskItem>;
   /** Every bucket, the practice's own after the ones it started with. */
   buckets: string[];
+  /** Fax types: what staff taught the agent about each type. */
+  types: Record<FaxType, FaxTypeRule>;
 }
 
-export const START_DESK: DeskState = { items: SAMPLE_DESK, buckets: START_BUCKETS };
+export const START_DESK: DeskState = { items: SAMPLE_DESK, buckets: START_BUCKETS, types: START_FAX_TYPES };
 
-export const bucketOf = (fax: Pick<AgentFax, 'id' | 'type'>, state: DeskState) => state.items[fax.id]?.bucket ?? BUCKET_OF[fax.type];
+/** Where a fax is: where staff moved it, or the bucket its type goes to. */
+export const bucketOf = (fax: Pick<AgentFax, 'id' | 'type'>, state: DeskState) => state.items[fax.id]?.bucket ?? state.types[fax.type].bucket;
 
 export const staffName = (id?: string) => DESK_STAFF.find((person) => person.id === id)?.name;
 
@@ -49,7 +52,7 @@ export function dueOf(workBy: string | undefined, today: string): { label: strin
   return { label: days === 1 ? 'Due tomorrow' : `Due ${dayjs(workBy).format('MM-DD')}`, tone: 'neutral' };
 }
 
-/** Why this day cannot be set, or nothing. An urgent fax is never put off: it is worked today. */
+/** Why this day cannot be set, or nothing. A fax marked urgent is never put off: it is worked today. A referral is never marked urgent. */
 export const workByLock = (workBy: string, today: string, urgent: boolean) =>
   urgent && workBy > today ? 'An urgent fax has to be worked today.' : '';
 
@@ -96,6 +99,8 @@ export function useFaxDesk() {
       set({ ...state, items: { ...state.items, [faxId]: item } });
     },
     addBucket: (name: string) => set({ ...state, buckets: [...state.buckets, name.trim()] }),
+    /** Fax types: changes the bucket or the team of one type. Faxes staff already moved stay where they are. */
+    setType: (type: FaxType, change: Partial<FaxTypeRule>) => set({ ...state, types: { ...state.types, [type]: { ...state.types[type], ...change } } }),
   };
 }
 

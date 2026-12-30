@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import dayjs from '../../../lib/dayjs';
-import { SAMPLE_SCRIBE_VISITS, type ScribeSection, type ScribeSentence, type ScribeVisit } from '../data/scribe-data';
+import { DEFAULT_KEEP_DAYS, SAMPLE_SCRIBE_VISITS, type KeepDays, type ScribeSection, type ScribeSentence, type ScribeVisit } from '../data/scribe-data';
 
 /** Compared inline so a build on the real API drops the sample: there is no scribe there to show. */
 export const SCRIBE_VISITS: ScribeVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_SCRIBE_VISITS : [];
@@ -52,6 +52,11 @@ export function linesToCopy({ sentences }: ScribeSection, answers: ScribeState['
 
 // Kept while the app is open, so leaving the note does not lose the draft. A refresh starts over.
 let kept: Record<string, ScribeState | undefined> = {};
+// The practice's setting: one value for every clinician. The backend keeps it for the practice.
+let keepDays: KeepDays = DEFAULT_KEEP_DAYS;
+
+/** When an unsigned recording and draft are deleted: the set number of days after the consent, at the end of that day. */
+export const deleteOn = (consentAt: string, days: number) => dayjs(consentAt).add(days, 'day').endOf('day');
 
 /**
  * The scribe of one visit. Leaving the page stops the recording; what was heard stays.
@@ -64,6 +69,7 @@ export function useScribe(visit?: ScribeVisit, draftedAt?: string) {
   const [lost, setLost] = useState(false);
   // For this opening of the note only: an unsaved note loses what was copied into it.
   const [copied, setCopied] = useState<string[]>([]);
+  const [days, setDays] = useState(keepDays);
   const total = visit?.lines.length ?? 0;
   const first: ScribeState = draftedAt ? { phase: 'draft', heard: total, answers: {}, consentAt: draftedAt } : FRESH;
   const state = (visit && all[visit.mrn]) ?? first;
@@ -89,6 +95,8 @@ export function useScribe(visit?: ScribeVisit, draftedAt?: string) {
     listening,
     lost,
     copied,
+    keepDays: days,
+    setKeepDays: (next: KeepDays) => { keepDays = next; setDays(next); },
     ended: heard >= total,
     record: () => {
       // Recording again after a draft adds sentences to sections already copied: they have to be copied again.

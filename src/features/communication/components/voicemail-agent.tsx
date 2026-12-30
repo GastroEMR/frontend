@@ -101,7 +101,7 @@ function Outcome({ voicemail, status, run }: { voicemail: Voicemail; status: Exc
       ) : null}
       {status === 'lead' ? (
         <Box sx={boxSx}>
-          <Typography sx={textSx}>{name} is in Leads, with the birth date, the number and the message. No chart exists until staff convert the lead.</Typography>
+          <Typography sx={textSx}>{name} is in Leads, with the birth date, the number and the message. The agent also opened a call-back task for the front desk. The call is recorded on the lead. No chart exists until staff convert the lead.</Typography>
           <PermissionGate permission="leads.view_leads">
             <Box component={Link} to="/leads/active" sx={{ justifySelf: 'start', fontSize: 14, fontWeight: 600, color: 'primary.main' }}>Open Leads</Box>
           </PermissionGate>
@@ -257,7 +257,7 @@ export default function VoicemailAgent({ voicemail, status, run, onSuccess }: {
         <Typography component="h3" sx={headingSx}>Voicemail agent</Typography>
         {working ? <AgentPill tone="info" label={working === 'sending' ? 'Sending' : 'Alerting'} /> : <AgentPill {...VOICEMAIL_BADGE[status]} />}
         <Box sx={{ ml: 'auto' }}><TonePill tone="neutral" label="Simulated" /></Box>
-        <AgentModeNote agent="voicemail" name="The voicemail agent" alone="It texts the scheduling link with no approval when the caller's number is on the matching chart, and never for an urgent message." />
+        <AgentModeNote agent="voicemail" name="The voicemail agent" alone="It texts the booking link with no approval when the caller's number is on the matching chart, and never for an urgent message." />
       </Box>
       {work || status === 'working' ? (
         <Box sx={agentScrollSx}>{work ? <AgentWorking key={work.title} {...work} /> : null}</Box>

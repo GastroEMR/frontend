@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Box } from '@mui/material';
-import { CustomButton, CustomInput, CustomLabel, CustomSelect } from '../../../components/common';
+import { CustomButton, CustomDialog, CustomInput, CustomLabel, CustomSelect } from '../../../components/common';
 import dayjs from '../../../lib/dayjs';
-import type { AgentFax } from '../data/fax-agent-data';
-import { DESK_STAFF } from '../data/fax-desk-data';
+import { FAX_TYPES, type AgentFax } from '../data/fax-agent-data';
+import { DESK_STAFF, FAX_TEAMS } from '../data/fax-desk-data';
 import { bucketCounts, bucketLock, bucketOf, dueOf, staffName, workByLock, workDays, type FaxDesk } from '../hooks/use-fax-desk';
 import { TonePill } from './referral-badges';
-import { buttonSm } from './referral-control-styles';
-import { bucketAddSx, bucketChipsSx, bucketLabelSx, bucketRowSx, deskLineSx, deskLockSx, deskNoteSx, deskStripSx } from './referral-fax-desk-styles';
+import { buttonSm, dialogWidth } from './referral-control-styles';
+import { bucketAddSx, bucketChipsSx, bucketLabelSx, bucketRowSx, deskLineSx, deskLockSx, deskNoteSx, deskStripSx, faxTypesSx } from './referral-fax-desk-styles';
 import { chipSx } from './referral-queue-styles';
 
 const today = () => dayjs().format('YYYY-MM-DD');
@@ -43,7 +43,7 @@ export function FaxDeskStrip({ fax, desk, onSuccess }: { fax: AgentFax; desk: Fa
       {lock ? <Box role="alert" sx={deskLockSx}>{lock}</Box> : null}
       <Box sx={deskNoteSx}>
         {item?.workBy && item.workBy < today() ? `This was due ${dayjs(item.workBy).format('MM-DD-YYYY')} and is still open. ` : ''}
-        Simulated. The agent puts each fax in a bucket by its type; staff can move it. Nothing here files or sends the fax.
+        Simulated. The agent puts each fax in the bucket for its type; staff can move it. This type is worked by: {desk.state.types[fax.type].team}. Nothing here files or sends the fax.
       </Box>
     </Box>
   );
@@ -57,15 +57,42 @@ export function FaxDeskLine({ fax, desk }: { fax: AgentFax; desk: FaxDesk }) {
     <Box sx={deskLineSx}>
       <span>{bucketOf(fax, desk.state)}</span>
       <span>·</span>
+      <span>{desk.state.types[fax.type].team}</span>
+      <span>·</span>
       <span>{staffName(item?.to) ?? 'No owner'}</span>
       {due ? <TonePill tone={due.tone} label={due.label} /> : null}
     </Box>
   );
 }
 
-/** Under the quick views: one chip per bucket with its count, and a way to add a bucket. */
+/** One-time setup: staff teach the agent each fax type, the bucket it goes to and who works it. */
+function FaxTypesDialog({ desk, onClose }: { desk: FaxDesk; onClose: () => void }) {
+  const select = (type: string, label: string, value: string, options: readonly string[], onPick: (value: string) => void) => (
+    <CustomSelect name={`${label}-${type}`} placeholder="Select" ariaLabel={`${label} for ${type}`} value={value} items={options.map((option) => ({ value: option, label: option }))} enableDeselect={false} searchable={false} fontSize="14px" onChange={(event) => onPick(String(event.target.value ?? ''))} />
+  );
+  return (
+    <CustomDialog title="Fax types" open onClose={onClose} closeOnEscape width={dialogWidth('40rem')}>
+      <Box sx={faxTypesSx}>
+        <Box component="p">Simulated. Teach the agent each fax type: the bucket it goes to and who works it. A fax staff already moved stays where it is.</Box>
+        <Box component="span" role="columnheader">Fax Type</Box>
+        <Box component="span" role="columnheader">Bucket</Box>
+        <Box component="span" role="columnheader">Who Works It</Box>
+        {FAX_TYPES.map((type) => (
+          <Box key={type} sx={{ display: 'contents' }}>
+            <span>{type}</span>
+            {select(type, 'Bucket', desk.state.types[type].bucket, desk.state.buckets, (bucket) => desk.setType(type, { bucket }))}
+            {select(type, 'Who works it', desk.state.types[type].team, FAX_TEAMS, (team) => desk.setType(type, { team }))}
+          </Box>
+        ))}
+      </Box>
+    </CustomDialog>
+  );
+}
+
+/** Under the quick views: one chip per bucket with its count, a way to add a bucket, and the fax types setup. */
 export function BucketChips({ faxes, desk, bucket, onBucketChange }: { faxes: AgentFax[]; desk: FaxDesk; bucket: string; onBucketChange: (bucket: string) => void }) {
   const [adding, setAdding] = useState(false);
+  const [teaching, setTeaching] = useState(false);
   const [name, setName] = useState('');
   const [tried, setTried] = useState(false);
   const counts = bucketCounts(faxes, desk.state);
@@ -81,7 +108,9 @@ export function BucketChips({ faxes, desk, bucket, onBucketChange }: { faxes: Ag
           </Box>
         ))}
         {adding ? null : <Box component="button" type="button" sx={chipSx(false)} onClick={() => setAdding(true)}>+ New bucket</Box>}
+        <Box component="button" type="button" sx={chipSx(false)} onClick={() => setTeaching(true)}>Fax types</Box>
       </Box>
+      {teaching ? <FaxTypesDialog desk={desk} onClose={() => setTeaching(false)} /> : null}
       {adding ? (
         <Box sx={bucketAddSx}>
           <CustomInput name="bucket-name" placeholder="Bucket Name" value={name} maxLength={30} hasError={tried && Boolean(lock)} errorMessage={tried ? lock : undefined} onChange={(event) => setName(event.target.value)} />

@@ -7,7 +7,7 @@ import { DATE_FORMAT, TIME_FORMAT } from '../../../lib/formatters';
 import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
 import { buttonMd } from '../../referrals/components/referral-control-styles';
 import { headingSx, quietSx } from '../../referrals/components/referral-fax-agent-styles';
-import { FORMS, type CheckInVisit } from '../data/self-check-in-data';
+import { DESK_STAFF, FORMS, type CheckInVisit } from '../data/self-check-in-data';
 import { CHECK_INS, LIST, SELF_CHECK_IN_BADGE, statusOf, useSelfCheckIn, type SelfCheckInStatus } from '../hooks/use-self-check-in';
 import { noteSx, visitHeadSx } from './coverage-run-styles';
 import AgentModeNote from '../../settings/components/agent-mode-note';
@@ -78,9 +78,9 @@ export default function SelfCheckInPanel({ searchTerm, onSuccess }: { searchTerm
       ),
     },
     { id: 'type', label: 'Visit', width: '19%', render: (visit) => <>{visit.type}<Box sx={quietSx}>{visit.location}</Box></> },
-    { id: 'from', label: 'Checked in', width: '13%', render: (visit) => ({ link: 'At home', tablet: 'On the tablet', none: '—' })[run.progressOf(visit).from ?? 'none'] },
+    { id: 'from', label: 'Checked in by', width: '13%', render: (visit) => { const progress = run.progressOf(visit); return progress.helped ? DESK_STAFF : ({ link: 'Phone link', tablet: 'Kiosk', none: '—' })[progress.from ?? 'none']; } },
     { id: 'forms', label: 'Forms signed', width: '11%', render: (visit) => `${run.progressOf(visit).signed?.length ?? 0} of ${FORMS.length}` },
-    { id: 'copay', label: 'Copay', width: '10%', render: (visit) => ({ paid: 'Paid', desk: 'Pay at desk', none: '—' })[run.progressOf(visit).copay ?? 'none'] },
+    { id: 'copay', label: 'Copay', width: '10%', render: (visit) => <>{({ paid: 'Paid', desk: 'Pay at desk', none: '—' })[run.progressOf(visit).copay ?? 'none']}{visit.balance ? <Box sx={quietSx}>Balance {visit.balance} {run.progressOf(visit).balancePaid ? 'paid' : 'due'}</Box> : null}</> },
     { id: 'status', label: 'Agent', width: '19%', render: (visit) => <AgentPill {...SELF_CHECK_IN_BADGE[status(visit)]} /> },
   ];
 
@@ -102,7 +102,7 @@ export default function SelfCheckInPanel({ searchTerm, onSuccess }: { searchTerm
           <Box sx={{ ...visitHeadSx, p: 0, borderBottom: 0 } as never}>
             <Box sx={{ flex: '1 1 320px' }}>
               <Typography component="h2" sx={headingSx}>Today, {dayjs().format(DATE_FORMAT)}</Typography>
-              <Typography sx={quietSx}>Patients check in at home from a link, or on the lobby tablet. The agent marks them Arrived and stops when a person is needed.</Typography>
+              <Typography sx={quietSx}>Patients check in at home from a link, or on the lobby tablet. The agent shows the copay, flags any balance on the account, marks them Arrived and stops when a person is needed.</Typography>
             </Box>
             <TonePill tone="neutral" label="Simulated" />
             <Link to="/self-check-in"><CustomButton variant="outline" sx={buttonMd}>Open the tablet</CustomButton></Link>

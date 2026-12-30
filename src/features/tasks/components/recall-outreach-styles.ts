@@ -30,8 +30,8 @@ export const figuresSx: SxProps<Theme> = {
 export const leftOutSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', pt: '10px', borderTop: hairline };
 export const reasonSx: SxProps<Theme> = { fontSize: 14, fontWeight: 500, color: palette.warning['70'] };
 
-/** The email as the patient reads it: line breaks as typed. */
-export const emailSx: SxProps<Theme> = {
+/** The text as the patient reads it: line breaks as typed. */
+export const noticeSx: SxProps<Theme> = {
   p: '14px', border: hairline, borderRadius: '6px', fontSize: 14, lineHeight: 1.5, color: palette.neutral['80'], whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
 };
 

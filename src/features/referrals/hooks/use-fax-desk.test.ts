@@ -3,8 +3,8 @@ import { ME } from '../data/fax-desk-data';
 import { bucketCounts, bucketLock, bucketOf, deskShows, dueOf, HAS_FAX_DESK, inDeskView, START_DESK, workByLock, workDays, type DeskState } from './use-fax-desk';
 
 const TODAY = '2026-12-29'; // a Tuesday
-const state = (items: DeskState['items'], buckets = START_DESK.buckets): DeskState => ({ items, buckets });
-const labs = { id: 'labs', type: 'Lab or imaging report' as const };
+const state = (items: DeskState['items'], buckets = START_DESK.buckets): DeskState => ({ ...START_DESK, items, buckets });
+const labs = { id: 'labs', type: 'Lab report' as const };
 
 describe('fax desk design', () => {
   it('is not there without the dummy data', () => {
@@ -12,8 +12,17 @@ describe('fax desk design', () => {
   });
 
   it('puts a fax in the bucket of its type until staff move it', () => {
-    expect(bucketOf(labs, state({}))).toBe('Results');
+    expect(bucketOf(labs, state({}))).toBe('Lab results');
+    expect(bucketOf({ id: 'scan', type: 'Imaging report' }, state({}))).toBe('Imaging');
     expect(bucketOf(labs, state({ labs: { bucket: 'Other' } }))).toBe('Other');
+  });
+
+  it('starts with the buckets the client named and follows what staff teach under Fax types', () => {
+    expect(START_DESK.buckets).toEqual(['Referrals', 'Lab results', 'Imaging', 'Records', 'Insurance', 'Other']);
+    const taught: DeskState = { ...START_DESK, types: { ...START_DESK.types, 'Lab report': { bucket: 'Records', team: 'MA' } } };
+    expect(bucketOf(labs, taught)).toBe('Records');
+    // A fax staff moved by hand stays where they put it.
+    expect(bucketOf(labs, { ...taught, items: { labs: { bucket: 'Other' } } })).toBe('Other');
   });
 
   it('offers today first and skips the weekend', () => {
@@ -48,19 +57,19 @@ describe('fax desk design', () => {
     expect(deskShows(labs, false, desk, 'all', '', TODAY)).toBe(true);
     expect(deskShows(undefined, false, desk, 'all', '', TODAY)).toBe(true);
     expect(deskShows(undefined, false, desk, 'mine', '', TODAY)).toBe(false);
-    expect(deskShows(labs, false, desk, 'mine', 'Results', TODAY)).toBe(true);
+    expect(deskShows(labs, false, desk, 'mine', 'Lab results', TODAY)).toBe(true);
     expect(deskShows(labs, false, desk, 'mine', 'Referrals', TODAY)).toBe(false);
   });
 
   it('refuses an empty, too long or repeated bucket name', () => {
     expect(bucketLock('  ', START_DESK.buckets)).toBe('Bucket Name is required.');
-    expect(bucketLock('results', START_DESK.buckets)).toBe('Bucket Name already exists.');
+    expect(bucketLock('lab results', START_DESK.buckets)).toBe('Bucket Name already exists.');
     expect(bucketLock('x'.repeat(31), START_DESK.buckets)).toContain('at most 30');
     expect(bucketLock('Prior auth', START_DESK.buckets)).toBe('');
   });
 
   it('counts the faxes in each bucket', () => {
     const counts = bucketCounts([labs, { id: 'ref', type: 'New patient referral' }], state({}));
-    expect([counts.Results, counts.Referrals, counts.Other]).toEqual([1, 1, 0]);
+    expect([counts['Lab results'], counts.Referrals, counts.Imaging]).toEqual([1, 1, 0]);
   });
 });

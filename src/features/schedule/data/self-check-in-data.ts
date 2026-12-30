@@ -26,7 +26,7 @@ export type IntakeId = (typeof INTAKE_FORMS)[number]['id'];
 export interface CheckIn {
   /** Where they checked in: at home from the link, or on the tablet. Missing until they start. */
   from?: 'link' | 'tablet';
-  /** A photo of their photo ID. Staff compare it with the chart; the agent does not judge it. */
+  /** A photo of their photo ID. Every patient is asked, and the copy is saved in the chart. The agent does not judge it. */
   photoId?: boolean;
   card?: 'same' | 'new';
   /** Both sides of the second insurance card, when the chart has a second plan. */
@@ -36,8 +36,12 @@ export interface CheckIn {
   intake?: IntakeId[];
   intakeYes?: string[];
   copay?: 'paid' | 'desk';
+  /** They paid the balance on the account with the copay. */
+  balancePaid?: boolean;
   /** They got to the end. */
   finished?: boolean;
+  /** When the check-in was finished, as shown. With `from` or the staff member it makes the line "Checked in by". */
+  finishedAt?: string;
   /** They tapped "I am here" on the link. The link works from anywhere, so this is what they say, not Arrived. */
   here?: boolean;
   /** Seen at the clinic: checked in on the tablet there, or marked by staff. */
@@ -71,6 +75,8 @@ export interface CheckInVisit {
    * Missing while no estimate is approved. Then there is no amount, and the payment waits for the desk: never $0.
    */
   estimate?: { amount: string; approvedBy: string };
+  /** A balance on the patient's account from earlier visits. Check-in flags it, and the patient can pay it with the copay. */
+  balance?: string;
   checkIn: CheckIn;
   /** What happened before the demo started. Times are counted from the visit, so they fit any hour of the day. */
   history: [when: string, text: string][];
@@ -83,9 +89,11 @@ export const HERE_FROM = 30;
 /** In Settings > AI Agents. While it does not answer, the tablet offers only the front desk for payment. */
 export const CARD_READER = 'Card reader at the tablet';
 
-/** Read from a new card's photo, beside what is on file. */
+/** Read from a new card's photo, beside what is on file. `copay`: what the new plan answered when it was checked then and there. */
 export const CARD_ON_FILE = { plan: 'Blue Horizon Health PPO', member: 'BHH2045518' };
-export const CARD_NEW = { plan: 'Summit Mutual PPO', member: 'SMT8830127' };
+export const CARD_NEW = { plan: 'Summit Mutual PPO', member: 'SMT8830127', copay: '$30.00' };
+/** The sample staff member who finishes a check-in at the desk. */
+export const DESK_STAFF = 'Taylor Quinn';
 
 const LINK: [string, string] = ['Day before', 'The agent sent the check-in link'];
 /** A tap on the link, then the person who saw them. */
@@ -95,27 +103,27 @@ const ALL_DONE: CheckIn = { photoId: true, card: 'same', signed: ['privacy', 'in
 
 export const SAMPLE_CHECK_INS: CheckInVisit[] = [
   {
-    id: 'grace', mrn: '10255', first: 'Grace', last: 'Lindqvist', dob: '1965-11-23', phone: '(555) 555-0112', time: '08:00', type: 'Colonoscopy', location: TABLET_AT, procedure: true, past: true, estimate: approved('$120.00'),
-    checkIn: { ...ALL_DONE, from: 'link' }, history: [LINK, ['Day before', 'The patient finished every step at home'], ...here(20)],
+    id: 'grace', mrn: '10255', first: 'Grace', last: 'Lindqvist', dob: '1965-11-23', phone: '(555) 555-0112', time: '08:00', type: 'Colonoscopy', location: TABLET_AT, procedure: true, past: true, estimate: approved('$120.00'), balance: '$20.00',
+    checkIn: { ...ALL_DONE, from: 'link', balancePaid: true, finishedAt: 'the day before, 06:12 PM' }, history: [LINK, ['Day before', 'The patient finished every step at home, and paid the copay and the $20.00 balance'], ...here(20)],
   },
   {
     id: 'isaac', mrn: '10290', first: 'Isaac', last: 'Thornton', dob: '1967-09-28', phone: '(555) 555-0117', time: '08:30', type: 'EGD', location: TABLET_AT, procedure: true, past: true, estimate: approved('$75.00'),
-    checkIn: { ...ALL_DONE, from: 'tablet' }, history: [LINK, ['25 min early', 'The patient checked in on the tablet. Marked Arrived']],
+    checkIn: { ...ALL_DONE, from: 'tablet', finishedAt: '08:05 AM' }, history: [LINK, ['25 min early', 'The patient checked in on the tablet. Marked Arrived']],
   },
   {
     id: 'theodore', mrn: '10360', first: 'Theodore', last: 'Banks', dob: '1963-09-01', phone: '(555) 555-0127', time: '10:00', type: 'Follow-up visit', location: 'GastroEMR West Clinic', past: true,
-    checkIn: { ...ALL_DONE, from: 'link', copay: 'desk' }, history: [LINK, ['Morning of the visit', 'The patient finished at home. No estimate is approved for this visit, so the payment waits for the desk'], ...here(10)],
+    checkIn: { ...ALL_DONE, from: 'link', copay: 'desk', finishedAt: '07:48 AM' }, history: [LINK, ['Morning of the visit', 'The patient finished at home. No estimate is approved for this visit, so the payment waits for the desk'], ...here(10)],
   },
   {
     id: 'henry', mrn: '10262', first: 'Henry', last: 'Castellano', dob: '1949-06-09', phone: '(555) 555-0113', time: '11:30', type: 'Hepatology consult', location: 'GastroEMR West Clinic', estimate: approved('$40.00'),
-    checkIn: { ...ALL_DONE, from: 'link', card: 'new', copay: 'desk' }, history: [LINK, ['Morning of the visit', 'The patient finished at home with a new insurance card, so the copay waits for the desk'], ...here(15), ['13 min early', 'The new insurance card does not match the one on file']],
+    checkIn: { ...ALL_DONE, from: 'link', card: 'new', finishedAt: '09:02 AM' }, history: [LINK, ['Morning of the visit', 'The patient photographed a new insurance card. The agent checked it with the plan then and there: active, copay $30.00'], ['Morning of the visit', 'The patient paid the $30.00 copay and finished at home'], ...here(15), ['13 min early', 'The new insurance card does not match the one on file']],
   },
   {
-    id: 'lucille', mrn: '10297', first: 'Lucille', last: 'Abernathy', dob: '1944-02-11', phone: '(555) 555-0118', time: '13:00', type: 'Flexible sigmoidoscopy', location: TABLET_AT, procedure: true, estimate: approved('$60.00'),
-    checkIn: { ...ALL_DONE, from: 'link', arrived: false }, history: [LINK, ['Day before', 'The patient finished every step at home']],
+    id: 'lucille', mrn: '10297', first: 'Lucille', last: 'Abernathy', dob: '1944-02-11', phone: '(555) 555-0118', time: '13:00', type: 'Flexible sigmoidoscopy', location: TABLET_AT, procedure: true, estimate: approved('$60.00'), balance: '$25.00',
+    checkIn: { ...ALL_DONE, from: 'link', arrived: false, finishedAt: 'the day before, 07:30 PM' }, history: [LINK, ['Day before', 'The patient finished every step at home and paid the copay. The $25.00 balance on the account was not paid']],
   },
   {
-    id: 'george', mrn: '10332', first: 'George', last: 'Pemberton', dob: '1956-01-03', phone: '(555) 555-0123', time: '13:45', type: 'Colonoscopy', location: TABLET_AT, procedure: true, estimate: approved('$45.00'), secondPlan: 'Northstar Insurance PPO', newPatient: true,
+    id: 'george', mrn: '10332', first: 'George', last: 'Pemberton', dob: '1956-01-03', phone: '(555) 555-0123', time: '13:45', type: 'Colonoscopy', location: TABLET_AT, procedure: true, estimate: approved('$45.00'), balance: '$35.00', secondPlan: 'Northstar Insurance PPO', newPatient: true,
     checkIn: { unsent: 'The message had an empty field: [Clinic address].' },
     history: [['Day before', 'The agent did not send the check-in link: the message had an empty field, [Clinic address]. The front desk was told']],
   },

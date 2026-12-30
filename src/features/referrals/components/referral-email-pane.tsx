@@ -78,14 +78,14 @@ export default function ReferralEmailPane({
     then();
   };
   const menu = [
-    { id: 'forward', label: 'Forward referral', disabled: false, act: close(() => setForwarding(true)) },
+    { id: 'forward', label: 'Forward email', disabled: false, act: close(() => setForwarding(true)) },
     {
       id: 'unread',
       label: 'Mark as unread',
       disabled: !email.is_read,
       act: close(() => void actions.markRead(email.uuid, false).catch((e) => onError(describeApiError(e, 'Could not mark the email unread.')))),
     },
-    { id: 'reject', label: 'Reject referral', disabled: rejected || !undecided, act: close(() => setRejecting(true)), destructive: true },
+    { id: 'reject', label: 'Reject email', disabled: rejected || !undecided, act: close(() => setRejecting(true)), destructive: true },
   ];
 
   return (
@@ -214,10 +214,10 @@ export default function ReferralEmailPane({
               .reject(email.uuid, reason, note, notifySender)
               .then((updated) => {
                 const notice = notifySender ? updated?.outgoing.find((row) => row.kind === 'REJECT_NOTICE') : undefined;
-                if (notice?.status === 'FAILED') onError(`Referral rejected, but the notice was not sent — ${notice.error}`);
-                else onSuccess(`Referral rejected — ${reason}.${notice ? ' The sender has been emailed.' : ''}`);
+                if (notice?.status === 'FAILED') onError(`Email rejected, but the notice was not sent — ${notice.error}`);
+                else onSuccess(`Email rejected — ${reason}.${notice ? ' The sender has been emailed.' : ''}`);
               })
-              .catch((e) => onError(describeApiError(e, 'Could not reject the referral.')));
+              .catch((e) => onError(describeApiError(e, 'Could not reject the email.')));
           }}
         />
       ) : null}

@@ -8,6 +8,7 @@
 import dayjs from '../../../lib/dayjs';
 import { DATE_FORMAT, TIME_FORMAT } from '../../../lib/formatters';
 
+/** `ended`: the insurance is inactive. The screens say "Inactive". */
 export type CoverState = 'active' | 'ended' | 'waiting' | 'failed' | 'none';
 
 export interface Benefits {
@@ -58,6 +59,8 @@ export interface CoverageVisit {
   lines?: EstimateLine[];
   /** Every line is billed, in this order: the first uses up the deductible and the copay before the next. */
   together?: boolean;
+  /** A preventive screening colonoscopy: no deductible is charged, whatever the plan has left. */
+  screening?: boolean;
   /** Missing while the payer has not sent the figures: nothing is priced then. */
   benefits?: Benefits;
   /** The payer left the deductible, coinsurance and copay out; staff can type them in. */
@@ -159,14 +162,14 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
   },
   {
     id: 'victor', mrn: '10318', name: 'Victor Santana', time: '10:00', type: 'Follow-up visit', provider: 'Marcus Reed, MD',
-    payer: 'Summit Mutual PPO', cover: 'ended', check: 'Needs new insurance',
-    facts: [['Coverage', `Ended ${shown(-23)}`, true], ['Plan', 'Summit Mutual PPO'], ['Member ID', 'SMT2093358'], ['Other insurance on file', 'None']],
+    payer: 'Summit Mutual PPO', cover: 'ended', check: 'Inactive, patient not reached',
+    facts: [['Coverage', `Inactive since ${shown(-23)}`, true], ['Plan', 'Summit Mutual PPO'], ['Member ID', 'SMT2093358'], ['Other insurance on file', 'None'], ['Calls to the patient', '2, no answer. Voicemail left', true]],
     stop: {
-      title: `Coverage ended on ${shown(-23)}.`,
-      text: 'There is no estimate, because the plan on file will not pay for this visit. Ask the patient for a new insurance card. Only staff can change the policy.',
-      action: 'Create task: ask for new insurance', done: 'Task created for the front desk',
+      title: `The insurance is inactive since ${shown(-23)}. The agent did not reach the patient.`,
+      text: 'The agent called the patient twice for the new insurance details and left a voicemail. Nobody answered, so there is no estimate yet. The front desk collect the insurance card and update the details. The agent then runs the coverage check again.',
+      action: 'Create task: collect the insurance card', done: 'Task created for the front desk',
     },
-    desk: 'Coverage ended. Ask for a new insurance card.',
+    desk: 'The insurance is inactive and the patient was not reached. Collect the insurance card and update the details.',
   },
   {
     id: 'clara', mrn: '10353', name: 'Clara Johansson', time: '10:30', type: 'Infusion', provider: 'Samuel Ortiz, NP',
@@ -203,8 +206,8 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
   },
   {
     id: 'hannah', mrn: '10325', name: 'Hannah Fitzgerald', time: '12:00', type: 'Colonoscopy', provider: 'Olivia Bennett, MD',
-    payer: 'Northstar Insurance PPO', cover: 'active', check: 'Authorization missing',
-    summary: 'Coverage is active, but this plan needs an authorization for the procedure and none is on file.',
+    payer: 'Northstar Insurance PPO', cover: 'active', check: 'Authorization missing', screening: true,
+    summary: 'Coverage is active, but this plan needs an authorization for the procedure and none is on file. It is a preventive screening colonoscopy, so no deductible is charged.',
     facts: [
       ['Coverage', 'Active'], ['Plan', 'Northstar Insurance PPO'], ['Member ID', 'NSI6614208'], ['Network', 'In network'], ['Deductible left', '$200 of $1,000'],
       ['Coinsurance', '10%'], ['Copay', 'None'], ['Yearly maximum left', '$3,100 of $5,000'], ['Primary care referral', 'Not required'], ['Authorization', 'Required, not on file', true],
@@ -220,12 +223,13 @@ export const SAMPLE_COVERAGE: CoverageVisit[] = [
   },
   {
     id: 'theodore', mrn: '10360', name: 'Theodore Banks', time: '12:30', type: 'Infusion', provider: 'Samuel Ortiz, NP',
-    payer: 'Blue Horizon Health PPO', cover: 'active', check: 'Two services',
-    summary: 'Coverage is active. Two services are billed for this visit. The first uses up the deductible and the copay, so the second has only coinsurance.',
+    payer: 'Blue Horizon Health PPO', cover: 'active', check: 'Was inactive, checked again',
+    summary: 'The insurance on file was inactive. The agent called the patient, got the new insurance details and ran the coverage check again: the new plan is active. Two services are billed for this visit. The first uses up the deductible and the copay, so the second has only coinsurance.',
     facts: [
-      ['Coverage', 'Active'], ['Plan', 'Blue Horizon Health PPO'], ['Member ID', 'BHH4183360'], ['Network', 'In network'], ['Deductible left', '$100 of $1,000'],
+      ['Coverage', 'Active'], ['Plan', 'Blue Horizon Health PPO'], ['Member ID', 'BHH4183360'], ['Insurance before', `Summit Mutual PPO, inactive since ${shown(-40)}`], ['Network', 'In network'], ['Deductible left', '$100 of $1,000'],
       ['Coinsurance', '20%'], ['Copay', '$30 per visit'], ['Yearly maximum left', '$2,300 of $5,000'], ...NOT_NEEDED,
     ],
+    notes: [{ good: true, title: 'The agent reached the patient and checked again', text: `Summit Mutual PPO was inactive. The agent called the patient on ${CHECKED_ON}, took the new plan and member ID, and ran the coverage check again. The old insurance is kept in the history. The front desk compares the card at check-in.` }],
     benefits: { deductible: 100, coinsurance: 20, copay: 30, yearlyMax: 2300 },
     together: true,
     lines: [

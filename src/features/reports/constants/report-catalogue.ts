@@ -6,7 +6,17 @@ export interface ReportEntry {
   label: string;
   /** Who may open it; the rail leaves it off for everyone else. Unset = anyone who reaches Reports. */
   permission?: PermissionRequirement;
+  /** Where its data is. Unset = the EMR. `glenwood` = the billing software, which needs a connection. */
+  source?: 'glenwood';
 }
+
+/** Designs on the dummy data: referral conversion on sample rows, and the billing and claim reports that are pulled from Glenwood. */
+export const DESIGN_REPORTS: ReportEntry[] = [
+  { id: 'referral-conversion', label: 'Referral Conversion by Referring Provider', permission: 'reports.view_reports' },
+  { id: 'glenwood-claim-status', label: 'Claim Status (Glenwood)', permission: 'reports.view_reports', source: 'glenwood' },
+  { id: 'glenwood-claim-denials', label: 'Claim Denials (Glenwood)', permission: 'reports.view_reports', source: 'glenwood' },
+  { id: 'glenwood-ar-aging', label: 'AR Aging (Glenwood)', permission: 'reports.view_reports', source: 'glenwood' },
+];
 
 /** Rail order. A new report is one entry here plus a case in `ReportsPage`. */
 export const REPORTS: ReportEntry[] = [
@@ -38,7 +48,7 @@ export const REPORTS: ReportEntry[] = [
   // Real data (`encounters/procedure/cahps/`): the OAS CAHPS file the ASC sends its survey vendor.
   { id: 'cahps-report', label: 'CAHPS Report', permission: 'reports.cahps_report' },
   // A design on the dummy data: reports that run on their own and are emailed (`docs/ai-agents/23-scheduled-reports.md`).
-  ...(HAS_REPORT_SCHEDULES ? [{ id: 'scheduled', label: 'Scheduled Reports', permission: 'reports.view_reports' }] : []),
+  ...(HAS_REPORT_SCHEDULES ? [...DESIGN_REPORTS, { id: 'scheduled', label: 'Scheduled Reports', permission: 'reports.view_reports' }] : []),
 ];
 
 export const DEFAULT_REPORT = REPORTS[0].id;

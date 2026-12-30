@@ -24,3 +24,15 @@ export const bucketRowSx: SxProps<Theme> = { flex: 'none', display: 'grid', gap:
 export const bucketChipsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' };
 export const bucketLabelSx: SxProps<Theme> = { fontSize: 11, fontWeight: 600, color: palette.neutral['60'] };
 export const bucketAddSx: SxProps<Theme> = { display: 'flex', alignItems: 'flex-start', gap: '6px', '& > :first-of-type': { flex: 1, minWidth: 0 } };
+
+/** Fax types: one row per type, its bucket and its team side by side. */
+export const faxTypesSx: SxProps<Theme> = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(9rem, 1fr) 1fr 1fr',
+  alignItems: 'center',
+  gap: '8px 12px',
+  fontSize: 14,
+  color: palette.neutral['80'],
+  '& > p': { gridColumn: '1 / -1', m: 0, fontSize: 12, color: palette.neutral['60'] },
+  '& > [role="columnheader"]': { fontSize: 12, fontWeight: 600, color: palette.neutral['60'] },
+};

@@ -4,7 +4,7 @@ import type { AgentPill } from '../../referrals/components/referral-badges';
 import type { AloneItem } from '../../settings/data/ai-agents';
 import { aloneRoom } from '../../settings/hooks/use-ai-agents';
 import {
-  REVIEW_AFTER_HOURS, REVIEW_FROM_HOUR, REVIEW_TO_HOUR, SAMPLE_TEXT_THREADS, slotLabel, type RescheduleThread, type ReviewRequest, type TextThread,
+  LATE_FEE, LATE_WITHIN_HOURS, REVIEW_AFTER_HOURS, REVIEW_FROM_HOUR, REVIEW_TO_HOUR, SAMPLE_TEXT_THREADS, slotLabel, type RescheduleThread, type ReviewRequest, type TextThread,
 } from '../data/text-agent-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
@@ -24,7 +24,7 @@ export const TEXT_BADGE: Record<TextStatus, Parameters<typeof AgentPill>[0]> = {
   alone: { label: 'Moved by agent', tone: 'info' },
   moved: { label: 'Visit moved', tone: 'success' },
   person: { label: 'Needs a person', tone: 'critical' },
-  call: { label: 'Call back', tone: 'info' },
+  call: { label: 'Staff call task', tone: 'info' },
   closed: { label: 'Done', tone: 'success' },
   scheduled: { label: 'Review request scheduled', tone: 'info' },
   sent: { label: 'Review request sent', tone: 'success' },
@@ -49,8 +49,17 @@ export const TEXT_VIEWS: { id: string; label: string; has?: TextStatus[] }[] = [
 export type TextState = Record<'moved' | 'byPhone' | 'closed' | 'alone' | 'looked', Record<string, string | undefined>> & {
   /** Review requests are turned off for the whole practice: nothing scheduled goes out. */
   reviewsOff?: boolean;
+  /** The late cancellation fee in dollars, once the practice changed it. `LATE_FEE` until then. */
+  lateFee?: number;
 };
 export const EMPTY_TEXT_STATE: TextState = { moved: {}, byPhone: {}, closed: {}, alone: {}, looked: {} };
+
+/** The agent called the patient and offered the times by phone: the patient had picked none by text. Never a staff call. */
+export const aiCalled = (thread: TextThread) => thread.messages.some(({ from }) => from === 'call');
+
+/** The late cancellation fee applies: the patient first said they cannot come less than 24 hours before the visit. */
+export const isLate = ({ visitAt, messages }: RescheduleThread) =>
+  dayjs(visitAt).diff(messages.find(({ from }) => from === 'patient')?.at, 'hour', true) < LATE_WITHIN_HOURS;
 
 export function textStatus(thread: TextThread, state: TextState): TextStatus {
   const { id } = thread;
@@ -65,7 +74,9 @@ export function textStatus(thread: TextThread, state: TextState): TextStatus {
   if (thread.person) return 'person';
   if (thread.handledBy || state.moved[id]) return state.alone[id] && !state.looked[id] ? 'alone' : 'moved';
   if (state.byPhone[id]) return 'call';
-  return thread.picked === undefined ? 'waiting' : 'approve';
+  // The front desk get a call task only when no time was picked on the AI call either.
+  if (thread.picked === undefined) return aiCalled(thread) ? 'call' : 'waiting';
+  return 'approve';
 }
 
 /** The time the patient picked, as shown. */
@@ -81,8 +92,10 @@ export function reviewDue({ checkedOut }: ReviewRequest) {
 /** What approving a move does: said before it is done, then ticked off. The old visit is cancelled last, so the patient never has none. */
 export const moveSteps = (thread: RescheduleThread): string[] => [
   'Checks that the new time is still open',
+  // Before anything is moved: a charge that fails leaves the first visit as it is.
+  ...(thread.fee?.card ? [`Charges the $${LATE_FEE} late cancellation fee to the card on file, through the payment company`] : []),
   `Books ${pickedSlot(thread)}`,
-  `Cancels ${slotLabel(thread.visitAt)} with the reason "Patient asked by text"`,
+  `Cancels ${slotLabel(thread.visitAt)} with the reason "${aiCalled(thread) ? 'Patient asked on the AI call' : 'Patient asked by text'}"`,
   `Texts the confirmation to ${thread.phone}`,
 ];
 
@@ -94,10 +107,11 @@ const ALONE_UNTIL_HOURS = 2;
 
 /**
  * The visits the agent may move with nobody approving: an office visit (a procedure never gets this far) to the time
- * the patient picked, and not this close to the first visit. What it moved once it never moves again.
+ * the patient picked, and not this close to the first visit. A late cancellation fee has to be paid, or have a card
+ * on file to charge. What it moved once it never moves again.
  */
 export const threadsAlone = (threads: TextThread[], state: TextState, room: number, now = dayjs()) => threads
-  .filter((thread) => textStatus(thread, state) === 'approve' && !state.alone[thread.id] && thread.kind === 'reschedule' && dayjs(thread.visitAt).diff(now, 'hour', true) >= ALONE_UNTIL_HOURS)
+  .filter((thread) => textStatus(thread, state) === 'approve' && !state.alone[thread.id] && thread.kind === 'reschedule' && (!thread.fee || thread.fee.card || thread.fee.paid) && dayjs(thread.visitAt).diff(now, 'hour', true) >= ALONE_UNTIL_HOURS)
   .slice(0, room);
 
 /** Fully autonomous (Settings > AI Agents): moves every visit that passes the rule, and says how many. */
@@ -121,6 +135,8 @@ export function useTextAgent() {
     /** Records that something happened to a thread, now. */
     /** The practice-wide switch for review requests. */
     setReviews: (on: boolean) => { kept = { ...kept, reviewsOff: !on }; setState(kept); },
+    /** The practice's late cancellation fee, in dollars, for changes from now on. */
+    setLateFee: (lateFee: number) => { kept = { ...kept, lateFee }; setState(kept); },
     mark: (what: 'moved' | 'byPhone' | 'closed' | 'looked', id: string) => {
       kept = { ...kept, [what]: { ...kept[what], [id]: dayjs().toISOString() } };
       setState(kept);

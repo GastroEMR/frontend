@@ -46,7 +46,7 @@ function FaxCard({ fax, agent, desk, selected, today, onSelect }: { fax: Incomin
           </Box>
         </Box>
         <Box className="card-text" sx={cardLineSx(false)}>
-          {names.length ? names.join(', ') : fax.subject || 'Referral from referring provider'}
+          {names.length ? names.join(', ') : fax.subject || 'No patient named yet'}
         </Box>
         <Box sx={cardFootSx}>
           {reading ? 'The agent is reading it' : agentFax ? agentFax.line : names.length > 1 ? `${names.length} patients` : null}

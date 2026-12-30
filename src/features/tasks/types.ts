@@ -17,7 +17,8 @@ export type Task = ApiTask;
 export type TaskEvent = ApiTaskEvent;
 export type Recall = ApiRecall;
 
-export type TaskTab = 'all' | 'mine' | 'recalls';
+/** `reminders` is the staff's own to-do list (a design on sample rows): Task Management only. */
+export type TaskTab = 'all' | 'mine' | 'recalls' | 'reminders';
 
 export type TaskSortKey = 'priority' | 'due_date' | 'status' | 'subject' | 'created_at';
 export type RecallSortKey = 'due_date' | 'patient' | 'provider' | 'status' | 'created_at';

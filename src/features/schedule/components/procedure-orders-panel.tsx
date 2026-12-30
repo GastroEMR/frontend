@@ -75,7 +75,7 @@ export default function ProcedureOrdersPanel({ searchTerm, onSuccess }: { search
     },
     { id: 'type', label: 'Procedure', width: '19%', render: (order) => <>{order.type}<Box sx={quietSx}>{order.reason}</Box></> },
     { id: 'ordered', label: 'Ordered', width: '14%', render: (order) => <>{dayjs().subtract(order.orderedDaysAgo, 'day').format(DATE_FORMAT)}<Box sx={quietSx}>{order.provider}</Box></> },
-    { id: 'medical', label: 'Medical', width: '10%', render: (order) => (isCleared(order, run.progressOf(order)).medical ? 'Clear' : <strong>To clear</strong>) },
+    { id: 'medical', label: 'Clinician check', width: '10%', render: (order) => (isCleared(order, run.progressOf(order)).medical ? 'Clear' : <strong>To clear</strong>) },
     { id: 'insurance', label: 'Insurance', width: '10%', render: (order) => (isCleared(order, run.progressOf(order)).insurance ? 'Clear' : <strong>To clear</strong>) },
     {
       id: 'time', label: 'Time', width: '15%',
@@ -106,11 +106,11 @@ export default function ProcedureOrdersPanel({ searchTerm, onSuccess }: { search
         <Box sx={{ ...visitHeadSx, p: 0, borderBottom: 0 } as never}>
           <Box sx={{ flex: '1 1 320px' }}>
             <Typography component="h2" sx={headingSx}>Ordered procedures</Typography>
-            <Typography sx={quietSx}>The agent finds open times once the medical and insurance checks are clear. You approve them, unless the agent runs fully autonomous, and the patient picks one.</Typography>
+            <Typography sx={quietSx}>The agent finds open times once the clinician check and insurance check are clear. You approve them, unless the agent runs fully autonomous. The patient is told the pre-procedure fee, picks a time and pays the fee.</Typography>
           </Box>
           <TonePill tone="neutral" label="Simulated" />
           <PillTabs value={view} options={VIEWS} onChange={setView} ariaLabel="Procedure order views" />
-          <AgentModeNote agent="procedures" name="The scheduling agent" alone="It clears the insurance check when coverage is active and any authorization is on file, and sends the times once a clinician has cleared the patient." />
+          <AgentModeNote agent="procedures" name="The scheduling agent" alone="It clears the insurance check when coverage is active and any authorization is on file, and sends the times only when the clinician check and the insurance check are both clear." />
         </Box>
       }
     />

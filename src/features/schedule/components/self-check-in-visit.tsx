@@ -9,8 +9,8 @@ import { buttonMd } from '../../referrals/components/referral-control-styles';
 import {
   agentBodySx, agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, historySx, quietSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
-import { CARD_NEW, CARD_ON_FILE, FORMS, INTAKE_FORMS, type CheckInVisit } from '../data/self-check-in-data';
-import { SELF_CHECK_IN_BADGE, statusOf, type SelfCheckInRun, type SelfCheckInStatus } from '../hooks/use-self-check-in';
+import { CARD_NEW, CARD_ON_FILE, DESK_STAFF, FORMS, INTAKE_FORMS, type CheckInVisit } from '../data/self-check-in-data';
+import { amountDue, checkedInBy, collectedOf, SELF_CHECK_IN_BADGE, statusOf, type SelfCheckInRun, type SelfCheckInStatus } from '../hooks/use-self-check-in';
 import AgentLookedAt from '../../settings/components/agent-looked-at';
 import { factsSx, noteSx, visitCardSx, visitHeadSx } from './coverage-run-styles';
 
@@ -20,7 +20,7 @@ const UNDO = 'Put the old insurance back';
 const TITLE: Record<SelfCheckInStatus, [title: string, text: string]> = {
   help: ['The agent stopped and needs the front desk', 'It never skips a step for the patient. Finish this one together at the desk.'],
   unsent: ['The agent did not send the link', 'It fills in every message and checks it before sending. One with an empty field never goes to a patient. Send it once the field is fixed, or the patient uses the tablet in the lobby.'],
-  approve: ['The patient photographed a different card', 'The insurance on file has not changed. The agent only shows the two side by side, because a misread member ID gets claims refused.'],
+  approve: ['The patient photographed a different card', 'The agent checked the new card with the plan then and there and showed the copay. The insurance on file has not changed: the agent shows the two side by side, because a misread member ID gets claims refused.'],
   alone: ['The agent replaced the insurance on its own', 'Nobody approved this. The agent runs fully autonomous: the plan confirmed that the new policy is active. The old policy stays in the history.'],
   arrived: ['The patient is here', 'They finished every step they can do alone.'],
   here: ['The patient says they are here', 'They tapped "I am here" on the link. The link works from anywhere, so the agent did not mark them Arrived. Mark Arrived when you see them.'],
@@ -38,23 +38,25 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
   const { first, last, id } = visit;
   const name = `${first} ${last}`;
   const newCard = progress.card === 'new';
-  // What check-in asked for: the estimate staff approved. Without one there is no amount, only the desk.
-  const amount = visit.estimate?.amount;
+  // The copay check-in showed: from the estimate staff approved, or from the new plan. Without one there is no amount, only the desk.
+  const amount = amountDue(visit, progress);
+  const collected = collectedOf(visit, progress);
   // What the patient did not do alone is never shown as theirs: staff finished it in person.
   const atDesk = progress.helped ? 'Finished at the desk' : undefined;
   const facts: [label: string, value: string | undefined, flagged?: boolean][] = [
-    ['Checked in', progress.from && { link: 'At home, from the link', tablet: 'On the tablet' }[progress.from]],
+    ['Checked in by', checkedInBy(progress) ?? (progress.from && { link: 'Started on the phone link, not finished', tablet: 'Started on the kiosk, not finished' }[progress.from])],
     ['Who they are', progress.from && 'Last name, birth date and phone matched one visit'],
-    ['Photo ID', progress.photoId ? 'Photographed, for the desk to compare' : atDesk],
-    ['Insurance card', progress.card ? (newCard ? 'New card photographed' : 'Same as on file, photographed') : atDesk, newCard && !progress.cardDecision],
+    ['Photo ID', progress.photoId ? 'Photographed. Copy saved in the chart' : atDesk],
+    ['Insurance card', progress.card ? (newCard ? 'New card photographed. Coverage checked then and there' : 'Same as on file, photographed') : atDesk, newCard && !progress.cardDecision],
     ...(visit.secondPlan ? [['Second insurance card', progress.card2 ? `${visit.secondPlan}, photographed` : atDesk ?? (progress.from && 'Not photographed'), Boolean(progress.from) && !progress.card2 && !atDesk] as [string, string | undefined, boolean]] : []),
     ...FORMS.map((form): [string, string | undefined, boolean] => {
       const signed = progress.signed?.includes(form.id);
       return [form.name, signed ? 'Signed' : atDesk ?? (progress.from && 'Not signed'), Boolean(progress.from) && !signed && !atDesk];
     }),
     ...(visit.newPatient ? [['New patient forms', progress.intake?.length ? `${progress.intake.length} of ${INTAKE_FORMS.length} filled in${progress.intakeYes?.length ? `. Answered Yes, for a nurse: ${progress.intakeYes.join(' ')}` : ''}` : atDesk ?? (progress.from && 'Not filled in'), Boolean(progress.intakeYes?.length) || (Boolean(progress.from) && (progress.intake?.length ?? 0) < INTAKE_FORMS.length && !atDesk)] as [string, string | undefined, boolean]] : []),
-    ['Estimate', visit.estimate ? `${amount}, approved by ${visit.estimate.approvedBy}` : 'None approved for this visit', !visit.estimate],
-    ['Copay', progress.copay ? { paid: `${amount} paid`, desk: newCard || !amount ? 'To confirm at the desk' : `${amount}, pays at the desk` }[progress.copay] : atDesk, progress.copay === 'desk'],
+    ['Estimate', visit.estimate ? `${visit.estimate.amount}, approved by ${visit.estimate.approvedBy}` : 'None approved for this visit', !visit.estimate],
+    ['Copay collected', collected.copay ?? atDesk, progress.copay === 'desk'],
+    ['Balance collected', collected.balance, collected.flagged],
     ['Arrived', progress.arrived ? 'Yes' : progress.from && 'Not yet'],
   ];
 
@@ -108,7 +110,7 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
                     <Box component="dl" sx={factsSx}>
                       <div><dt>On file</dt><dd>{CARD_ON_FILE.plan}, {CARD_ON_FILE.member}</dd></div>
                       <div><dt>On the new card</dt><dd data-flagged={!progress.cardDecision || undefined}>{CARD_NEW.plan}, {CARD_NEW.member}</dd></div>
-                      <div><dt>The plan says</dt><dd>New policy is active today</dd></div>
+                      <div><dt>The plan says</dt><dd>New policy is active today. Copay {CARD_NEW.copay}</dd></div>
                     </Box>
                     {progress.cardDecision ? <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />{progress.cardDecision === 'replaced' ? `${progress.alone ? 'The agent' : 'You'} replaced the insurance on file` : 'You kept the insurance on file'}</Box> : null}
                   </Box>
@@ -123,7 +125,8 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
                           <li>Nurse: last food and drink, medications, and the driver home</li>
                         </>
                       ) : <li>Nurse: call the patient in</li>}
-                      {progress.copay === 'desk' ? <li>Front desk: {newCard || !amount ? 'confirm and take the copay' : `take the ${amount} copay`}</li> : null}
+                      {progress.copay === 'desk' ? <li>Front desk: {amount ? `take the ${amount} copay` : 'confirm and take the copay'}</li> : null}
+                      {collected.flagged ? <li>Front desk: collect the {visit.balance} balance on the account</li> : null}
                     </ul>
                   </Box>
                 ) : null}
@@ -136,7 +139,7 @@ export default function SelfCheckInVisit({ visit, run, onBack, onSuccess }: { vi
               </Box>
               {status === 'done' ? null : (
                 <Box sx={agentFootSx}>
-                  {status === 'help' ? <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { helped: true, finished: true, arrived: true }, 'You finished the check-in with the patient at the desk. Marked Arrived'); onSuccess('Finished at the desk. The patient is marked Arrived.'); }}>Finished at the desk</CustomButton> : null}
+                  {status === 'help' ? <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { helped: true, finished: true, finishedAt: dayjs().format(TIME_FORMAT), arrived: true }, `${DESK_STAFF} finished the check-in with the patient at the desk. Marked Arrived`); onSuccess('Finished at the desk. The patient is marked Arrived.'); }}>Finished at the desk</CustomButton> : null}
                   {status === 'approve' ? (
                     <>
                       <CustomButton sx={buttonMd} onClick={() => { run.record(visit, { cardDecision: 'replaced' }, `You replaced the insurance with ${CARD_NEW.plan}`); setWorking('card'); }}>Replace the insurance</CustomButton>

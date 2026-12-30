@@ -27,7 +27,7 @@ interface ReferralRejectDialogProps {
 }
 
 /**
- * Reject referral. The warning leads because rejecting notifies the sender
+ * Reject a fax or an email (a referral is only one kind of either). The warning leads because rejecting notifies the sender
  * and cannot be undone from this screen — a rule stated before the form asks
  * for the reason it will transmit.
  */
@@ -40,7 +40,7 @@ export default function ReferralRejectDialog({ senderLabel, onCancel, onConfirm 
   const notifiesSender = Boolean(senderLabel) && notifySender;
 
   return (
-    <CustomDialog title="Reject Referral?" open onClose={onCancel} width={dialogWidth("34rem")}>
+    <CustomDialog title="Reject Document?" open onClose={onCancel} width={dialogWidth("34rem")}>
       <Box
         component="form"
         sx={rejectBodySx}
@@ -50,8 +50,8 @@ export default function ReferralRejectDialog({ senderLabel, onCancel, onConfirm 
           <MaterialSymbol name="warning" size={18} />
           <p>
             {notifiesSender
-              ? 'Are you sure you want to reject this referral? The sending practice is notified with the reason given here. Rejecting cannot be undone from this screen.'
-              : 'Are you sure you want to reject this referral? The reason is recorded; the sender is not notified. Rejecting cannot be undone from this screen.'}
+              ? 'Are you sure you want to reject this document? The sending practice is notified with the reason given here. Rejecting cannot be undone from this screen.'
+              : 'Are you sure you want to reject this document? The reason is recorded; the sender is not notified. Rejecting cannot be undone from this screen.'}
           </p>
         </Box>
 
@@ -94,7 +94,7 @@ export default function ReferralRejectDialog({ senderLabel, onCancel, onConfirm 
             Cancel
           </CustomButton>
           <CustomButton variant="danger" size="md" sx={buttonMd} type="submit">
-            Reject referral
+            Reject document
           </CustomButton>
         </Box>
       </Box>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import dayjs from '../../../lib/dayjs';
-import { DATE_FORMAT, formatDateTime } from '../../../lib/formatters';
+import { DATE_FORMAT, formatDate, formatDateTime } from '../../../lib/formatters';
 import type { AgentPill } from '../../referrals/components/referral-badges';
 import type { AloneItem } from '../../settings/data/ai-agents';
 import { aloneRoom } from '../../settings/hooks/use-ai-agents';
@@ -62,6 +62,12 @@ export interface OrderProgress {
   alone?: string;
   /** When a person looked at that. */
   looked?: string;
+  /** When the patient paid the pre-procedure fee on their page. */
+  feePaid?: string;
+  /** A question about insurance benefits the agent could not answer: it opened a task for billing. */
+  billingAsked?: string;
+  /** When billing answered the patient. */
+  billingDone?: string;
 }
 
 export interface OrdersState {
@@ -88,6 +94,28 @@ export function proposeTimes({ type, provider, authorization }: ProcedureOrder, 
 export const authOf = (order: ProcedureOrder, progress: OrderProgress): ProcedureOrder['authorization'] => (
   progress.authUntil ? { number: order.authorization?.number ?? 'A-7731906', until: progress.authUntil } : order.authorization
 );
+
+/**
+ * Where the pre-procedure fee stands. The patient is told it with the times, and pays it after picking one.
+ * Nothing before the times go out.
+ */
+export const feeStateOf = (progress: Pick<OrderProgress, 'offeredAt' | 'booked' | 'feePaid'>): 'told' | 'paid' | 'unpaid' | undefined => (
+  progress.feePaid ? 'paid' : progress.booked ? 'unpaid' : progress.offeredAt ? 'told' : undefined
+);
+
+/**
+ * The questions about insurance benefits the agent answers on the patient page, from what the insurance check holds.
+ * Anything else goes to billing. A patient who pays themselves has no plan to ask about. Sample questions.
+ */
+export function benefitAnswers({ payer, authorization, insurance }: Pick<ProcedureOrder, 'payer' | 'authorization' | 'insurance'>): [question: string, answer: string][] {
+  if (payer.startsWith('Self pay')) return [];
+  return [
+    ['Is my insurance active?', `Yes. ${payer} was active when we checked it for this procedure.`],
+    ['Are you in network for my plan?', `Yes. We are in network for ${payer}.`],
+    ['Does my plan need an authorization?', authorization ? `Yes, and we have it. It is valid until ${formatDate(authorization.until)}.` : insurance ? 'Yes. We are getting it from your plan.' : 'No. Your plan does not ask for one for this procedure.'],
+    ['Will I know what I owe before the procedure?', 'Yes. Once your time is booked we send you an estimate by email or text. It is separate from the pre-procedure fee.'],
+  ];
+}
 
 export const isCleared = (order: ProcedureOrder, progress: OrderProgress) => ({
   medical: !order.risks.length || Boolean(progress.medical),
@@ -164,7 +192,7 @@ const ago = (days: number) => dayjs().subtract(days, 'day').hour(9).minute(10).t
 const startOf = (order: ProcedureOrder): OrderProgress => {
   const { offeredDaysAgo: days, failed, bookedDaysAgo } = order.start ?? {};
   const booked = bookedSlotOf(order);
-  if (booked) return { offeredAt: ago(days ?? 0), offered: [booked.id], booked, bookedAt: ago(bookedDaysAgo ?? 0) };
+  if (booked) return { offeredAt: ago(days ?? 0), offered: [booked.id], booked, bookedAt: ago(bookedDaysAgo ?? 0), feePaid: ago(bookedDaysAgo ?? 0) };
   return days === undefined ? {} : { offeredAt: ago(days), offered: proposeTimes(order, SEED_GONE).map(({ id }) => id), failed };
 };
 
@@ -175,10 +203,10 @@ export function orderHistory(order: ProcedureOrder, log: [string, string][] = []
   return [
     [day(ago(order.orderedDaysAgo)), `${order.provider} ordered it`],
     [day(ago(order.orderedDaysAgo)), 'The agent checked the chart, the insurance and the open times'],
-    ...(offered === undefined ? [] : [[day(ago(offered)), 'Taylor Quinn approved the times and the agent sent them']] as [string, string][]),
+    ...(offered === undefined ? [] : [[day(ago(offered)), 'Taylor Quinn approved the times. The agent sent them and told the patient the pre-procedure fee']] as [string, string][]),
     ...(failed ? [[day(ago(offered ?? 0)), 'The text was not delivered. The agent opened a task for the front desk']] as [string, string][] : []),
     ...(booked === undefined && offered !== undefined && offered >= REPLY_DAYS ? [[day(ago(offered - REPLY_DAYS)), 'No reply. The agent asked the front desk to call']] as [string, string][] : []),
-    ...(booked === undefined ? [] : [[day(ago(booked)), 'The patient picked a time. The agent booked it'], [day(ago(booked - PREP_DAYS)), 'The patient has not confirmed the prep instructions. The agent opened a task for the nurse']] as [string, string][]),
+    ...(booked === undefined ? [] : [[day(ago(booked)), 'The patient picked a time. The agent booked it'], [day(ago(booked)), 'The patient paid the pre-procedure fee'], [day(ago(booked - PREP_DAYS)), 'The patient has not confirmed the prep instructions. The agent opened a task for the nurse']] as [string, string][]),
     ...log,
   ];
 }
@@ -202,8 +230,8 @@ const recorded = (state: OrdersState, order: ProcedureOrder, change: OrderProgre
 });
 
 /**
- * The orders whose times the agent may send with nobody approving: a clinician cleared the patient, the insurance check
- * passes and there are times to offer, which is what `ready` means. What it sent once it never sends again.
+ * The orders whose times the agent may send with nobody approving: the clinician check and the insurance check are
+ * clear and there are times to offer, which is what `ready` means. What it sent once it never sends again.
  */
 export const ordersAlone = (state: OrdersState, room: number, orders: ProcedureOrder[] = ORDERS) =>
   orders.filter((order) => statusIn(state, order) === 'ready' && !progressIn(state, order).alone).slice(0, room);
@@ -213,7 +241,7 @@ export function offerAlone(): number {
   const now = dayjs().toISOString();
   const sure = ordersAlone(kept, aloneRoom('procedures', Object.fromEntries(ORDERS.map((order) => [order.id, progressIn(kept, order).alone]))));
   sure.forEach((order) => {
-    kept = recorded(kept, order, { offered: timesIn(kept, order).map(({ id }) => id), offeredAt: now, alone: now, failed: false }, 'The agent sent the times on its own. Both checks were clear');
+    kept = recorded(kept, order, { offered: timesIn(kept, order).map(({ id }) => id), offeredAt: now, alone: now, failed: false }, 'The agent sent the times on its own and told the patient the pre-procedure fee. The clinician check and the insurance check were clear');
   });
   return sure.length;
 }

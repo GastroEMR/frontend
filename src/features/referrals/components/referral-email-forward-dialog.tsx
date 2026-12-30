@@ -48,7 +48,7 @@ export default function ReferralEmailForwardDialog({
   });
 
   return (
-    <CustomDialog title="Forward referral" open onClose={onClose} width={dialogWidth('40rem')}>
+    <CustomDialog title="Forward email" open onClose={onClose} width={dialogWidth('40rem')}>
       <Box component="form" noValidate onSubmit={send} sx={dialogBodySx}>
         <Typography sx={ledeSx}>
           The message from {email.from_email} is quoted under your note{files ? `, with its ${files} attachment${files === 1 ? '' : 's'}` : ''}.

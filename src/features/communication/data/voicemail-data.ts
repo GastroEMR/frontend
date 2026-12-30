@@ -1,5 +1,5 @@
 /**
- * The Voicemail Intake Agent as a design: eleven sample messages, how the agent would sort each one, and the one thing
+ * The Voicemail Intake Agent as a design: twelve sample messages, how the agent would sort each one, and the one thing
  * it would do about it. No agent or phone line exists behind it, so it shows only on the dummy data
  * (`dummy-data/data/leads.ts` lists the lead it makes) and is dropped from every build that uses the real API.
  */
@@ -9,10 +9,11 @@ import dayjs from '../../../lib/dayjs';
 export const CATEGORY = {
   urgent: 'Urgent medical',
   office: 'Referring office',
-  scheduling: 'Existing patient, scheduling',
+  scheduling: 'A patient wants a visit',
   newComplete: 'New patient, complete',
   newIncomplete: 'New patient, details missing',
-  other: 'Other',
+  other: 'Not about a visit',
+  unclear: 'Unclear',
 } as const;
 export type VoicemailCategory = keyof typeof CATEGORY;
 
@@ -93,7 +94,7 @@ export const SAMPLE_VOICEMAILS: Voicemail[] = [
   },
   {
     id: 'unclear', received: ago(21), phone: '(555) 555-0147', name: '', dob: '', reason: 'Not clear',
-    category: 'other', action: 'person',
+    category: 'unclear', action: 'person',
     lines: ['Hello, it is (unclear).', 'I was told to call about (unclear) since last night.', '(unclear) call me back.'],
     heard: ['since last night'],
     why: 'Most of the message cannot be made out. The agent does not guess: an unclear message is never treated as routine.',
@@ -102,10 +103,10 @@ export const SAMPLE_VOICEMAILS: Voicemail[] = [
   },
   {
     id: 'beatrice', received: ago(33), phone: '(555) 555-0120', name: 'Beatrice Kowalski', dob: '', reason: 'Question about a bill',
-    category: 'other', action: 'person',
+    category: 'other', action: 'task',
     lines: ['Hi, this is Beatrice Kowalski.', "I got a bill in the mail and I'm worried about it. I thought my insurance paid this.", 'Can someone from billing call me? Thanks.'],
     heard: ["I'm worried about it", 'someone from billing'],
-    why: 'A billing question. "Worried" is about the bill, not about a symptom, so this is not urgent.',
+    why: 'A question about a bill, not about a visit. "Worried" is about the bill, not about a symptom, so this is not urgent. The agent created a task for staff with what the caller asked.',
     chart: 'The name matches one chart. No birth date was said, so it is not confirmed.',
     toDo: ['Billing to call back', 'Confirm the birth date before discussing the bill'],
   },
@@ -119,8 +120,17 @@ export const SAMPLE_VOICEMAILS: Voicemail[] = [
       'You can reach me on this number.',
     ],
     heard: ['a new patient', 'March third, nineteen seventy-nine', 'heartburn for several months'],
-    why: 'A new patient who left a name, a birth date and a reason. That is enough for a lead, not for a chart.',
+    why: 'A new patient who left a name, a birth date and a reason. The agent created a lead and a call-back task for the front desk. A lead is not a referral, and not a chart.',
     chart: 'No chart has this name and birth date.',
+  },
+  {
+    id: 'george', received: ago(60), phone: '(555) 555-0123', name: 'George Pemberton', dob: '1956-01-03', reason: 'New insurance member ID',
+    category: 'other', action: 'task',
+    lines: ['Hello, this is George Pemberton, January third, nineteen fifty-six.', 'I have a new insurance card. My new member ID is on it.', 'Please update my file. Thank you.'],
+    heard: ['a new insurance card', 'new member ID'],
+    why: 'The caller has a new member ID. The agent does not change a member ID or insurance from a voicemail. It created a task for staff.',
+    chart: 'Name and birth date match one chart.', match: { name: 'George Pemberton', mrn: '10332' },
+    toDo: ['Ask for the new member ID and the plan name', 'Update the insurance on the chart'],
   },
   {
     id: 'lakeside', received: ago(68), phone: '(555) 555-0510', name: 'Lakeside Family Medicine', dob: '', reason: 'Karen asks if a referral arrived',

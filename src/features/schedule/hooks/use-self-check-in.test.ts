@@ -4,8 +4,8 @@ import { appointmentRows } from '../../../dummy-data/data/schedule';
 import { register } from '../../../dummy-data/server';
 import { schedule } from '../../../dummy-data/data/schedule';
 import dayjs from '../../../lib/dayjs';
-import { SAMPLE_CHECK_INS } from '../data/self-check-in-data';
-import { aloneRows, amountDue, cardsAlone, findVisit, HAS_SELF_CHECK_IN, hereLock, itemsOf, statusOf } from './use-self-check-in';
+import { CARD_NEW, DESK_STAFF, SAMPLE_CHECK_INS } from '../data/self-check-in-data';
+import { aloneRows, amountDue, cardsAlone, checkedInBy, collectedOf, findVisit, HAS_SELF_CHECK_IN, hereLock, itemsOf, paidOf, statusOf, totalDue } from './use-self-check-in';
 
 const visit = (id: string) => SAMPLE_CHECK_INS.find((row) => row.id === id)!;
 const identity = (id: string) => ({ last: visit(id).last, dob: visit(id).dob, phone4: visit(id).phone.slice(-4) });
@@ -89,8 +89,9 @@ describe('self check-in design', () => {
     // No approved estimate is not the same as nothing to pay: there is no amount at all.
     expect(visit('theodore').estimate).toBeUndefined();
     expect(amountDue(visit('theodore'), {})).toBeUndefined();
-    // A new card means the estimate was made for another plan.
-    expect(amountDue(visit('george'), { card: 'new' })).toBeUndefined();
+    // A new card is checked then and there, and the copay is still shown: the one the new plan answered.
+    expect(amountDue(visit('george'), { card: 'new' })).toBe(CARD_NEW.copay);
+    expect(amountDue(visit('theodore'), { card: 'new' })).toBe(CARD_NEW.copay);
     SAMPLE_CHECK_INS.filter(({ estimate }) => !estimate).forEach(({ checkIn }) => expect(checkIn.copay).not.toBe('paid'));
   });
 
@@ -99,15 +100,44 @@ describe('self check-in design', () => {
     const full = visit('george');
     expect(itemsOf(full, {}).map(({ id }) => id)).toEqual(['id', 'card', 'card2', 'forms', 'intake', 'pay']);
     expect(itemsOf(full, { card2: true, intake: ['history'] }).filter(({ id }) => id === 'card2' || id === 'intake')).toMatchObject([{ done: true }, { done: false, state: '1 of 2 filled in' }]);
-    const george = { estimate: full.estimate };
+    const george = { estimate: full.estimate, balance: full.balance };
     expect(itemsOf(george, {}).map(({ id, done }) => [id, done])).toEqual([['id', false], ['card', false], ['forms', false], ['pay', false]]);
     const half = itemsOf(george, { photoId: true, card: 'same', signed: ['privacy'] });
     expect(half.map(({ done }) => done)).toEqual([true, true, false, false]);
     expect(half[2].state).toBe('1 of 2 signed');
-    expect(half[3].state).toBe('$45.00 due');
+    // The copay and the balance on the account together.
+    expect(half[3].state).toBe('$80.00 due');
     expect(itemsOf(george, { copay: 'paid' })[3]).toMatchObject({ done: true, state: '$45.00 paid' });
-    // No approved estimate, or a new card: nothing to pay on the phone, so the item is not left open.
+    expect(itemsOf(george, { copay: 'paid', balancePaid: true })[3]).toMatchObject({ done: true, state: '$80.00 paid' });
+    // No approved estimate and no balance: nothing to pay on the phone, so the item is not left open.
     expect(itemsOf(visit('theodore'), {})[3]).toMatchObject({ done: true, state: 'At the front desk' });
-    expect(itemsOf(george, { card: 'new' })[3]).toMatchObject({ done: true, state: 'At the front desk' });
+    // A new card: the payment waits until the card is photographed and checked, then shows the new plan's copay.
+    expect(itemsOf(george, {}, true)[3]).toMatchObject({ done: false, state: 'After your new card is checked' });
+    expect(itemsOf(george, { card: 'new' })[3]).toMatchObject({ done: false, state: '$65.00 due' });
+  });
+
+  it('shows the copay and flags any balance on the account, and the patient can pay both', () => {
+    const george = visit('george');
+    expect(totalDue(george, {})).toBe('$80.00');
+    // No balance: the total is the copay. Neither: nothing to pay.
+    expect(totalDue(visit('isaac'), {})).toBe('$75.00');
+    expect(totalDue(visit('theodore'), {})).toBeUndefined();
+    expect(paidOf(george, { copay: 'paid', balancePaid: true })).toBe('$80.00');
+    expect(paidOf(george, { copay: 'desk' })).toBeUndefined();
+    // The staff view says what was collected, and flags a balance that was not.
+    expect(collectedOf(george, { copay: 'paid', balancePaid: true })).toEqual({ copay: '$45.00 paid at check-in', balance: '$35.00 paid at check-in', flagged: false });
+    expect(collectedOf(visit('lucille'), visit('lucille').checkIn)).toMatchObject({ copay: '$60.00 paid at check-in', flagged: true });
+    expect(collectedOf(visit('isaac'), visit('isaac').checkIn)).toMatchObject({ balance: 'None on the account', flagged: false });
+    expect(SAMPLE_CHECK_INS.some(({ balance }) => balance)).toBe(true);
+    expect(SAMPLE_CHECK_INS.some(({ balance }) => !balance)).toBe(true);
+  });
+
+  it('says who checked the patient in and when: the kiosk, the phone link or a staff member', () => {
+    expect(checkedInBy(visit('isaac').checkIn)).toBe('Kiosk, at 08:05 AM');
+    expect(checkedInBy(visit('grace').checkIn)).toBe('Phone link, at the day before, 06:12 PM');
+    expect(checkedInBy({ from: 'link', helped: true, finished: true, finishedAt: '02:20 PM' })).toBe(`${DESK_STAFF}, at 02:20 PM`);
+    // Not finished: nobody checked the patient in yet.
+    expect(checkedInBy(visit('nadia').checkIn)).toBeUndefined();
+    SAMPLE_CHECK_INS.filter(({ checkIn }) => checkIn.finished).forEach(({ checkIn }) => expect(checkedInBy(checkIn)).toBeDefined());
   });
 });

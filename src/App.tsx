@@ -7,7 +7,7 @@ import { PdfViewerHost, RouteFallback } from './components/common'
 import { billingRoutes } from './features/billing'
 import { communicationRoutes } from './features/communication'
 import { dashboardRoutes } from './features/dashboard'
-import { encountersRoutes } from './features/encounters'
+import { encountersPublicRoutes, encountersRoutes } from './features/encounters'
 import { leadsRoutes, leadsPublicRoutes } from './features/leads'
 import { patientPortalRoutes } from './features/patient-portal'
 import { complicationsRoutes } from './features/complications'
@@ -67,6 +67,9 @@ function App() {
 
       {/* The patient's own check-in and procedure time: designs on the dummy data */}
       {schedulePublicRoutes}
+
+      {/* The exam-room kiosk tablet: a design on the dummy data */}
+      {encountersPublicRoutes}
 
       {/*
         Two portals behind one login. `ProtectedRoute` takes the portal it

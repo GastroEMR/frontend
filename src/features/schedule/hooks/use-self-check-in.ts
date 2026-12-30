@@ -4,7 +4,7 @@ import { TIME_FORMAT } from '../../../lib/formatters';
 import type { AgentPill } from '../../referrals/components/referral-badges';
 import type { AloneItem } from '../../settings/data/ai-agents';
 import { aloneRoom } from '../../settings/hooks/use-ai-agents';
-import { CARD_NEW, FORMS, HERE_FROM, INTAKE_FORMS, SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
+import { CARD_NEW, DESK_STAFF, FORMS, HERE_FROM, INTAKE_FORMS, SAMPLE_CHECK_INS, TABLET_AT, type CheckIn, type CheckInVisit } from '../data/self-check-in-data';
 
 /** Compared inline so a build on the real API drops the samples: there is no agent there to show. */
 export const CHECK_INS: CheckInVisit[] = import.meta.env.VITE_USE_DUMMY_DATA === 'true' ? SAMPLE_CHECK_INS : [];
@@ -59,11 +59,44 @@ export function statusOf(visit: CheckInVisit, progress: Progress = visit.checkIn
 }
 
 /**
- * What check-in asks the patient to pay: the estimate staff approved for the visit. Nothing while no estimate is
- * approved, or once the patient shows a new card, because the estimate was made for the plan on file. Then the
- * payment waits for the desk, with no amount.
+ * The copay check-in shows: the estimate staff approved for the visit. With a new card the agent checks the new
+ * coverage then and there, and the copay is what the new plan answered. Nothing while no estimate is approved and the
+ * card is the one on file: then the copay waits for the desk, with no amount.
  */
-export const amountDue = (visit: Pick<CheckInVisit, 'estimate'>, progress: Pick<Progress, 'card'>) => (progress.card === 'new' ? undefined : visit.estimate?.amount);
+export const amountDue = (visit: Pick<CheckInVisit, 'estimate'>, progress: Pick<Progress, 'card'>) => (progress.card === 'new' ? CARD_NEW.copay : visit.estimate?.amount);
+
+const dollars = (amount?: string) => Number((amount ?? '').replace(/[^\d.]/g, ''));
+/** The copay and the balance on the account together, as shown: what the patient can pay in one go. Nothing when there is neither. */
+export function totalDue(visit: Pick<CheckInVisit, 'estimate' | 'balance'>, progress: Pick<Progress, 'card'>) {
+  const copay = amountDue(visit, progress);
+  return copay || visit.balance ? `$${(dollars(copay) + dollars(visit.balance)).toFixed(2)}` : undefined;
+}
+
+/** What the patient paid at check-in, copay and balance together, as shown. Nothing when they paid nothing. */
+export function paidOf(visit: Pick<CheckInVisit, 'estimate' | 'balance'>, progress: Progress) {
+  const sum = (progress.copay === 'paid' ? dollars(amountDue(visit, progress)) : 0) + (progress.balancePaid ? dollars(visit.balance) : 0);
+  return sum ? `$${sum.toFixed(2)}` : undefined;
+}
+
+/** What was collected at check-in, for the staff view: the copay line and the balance line. `flagged`: still to collect. */
+export function collectedOf(visit: Pick<CheckInVisit, 'estimate' | 'balance'>, progress: Progress): { copay?: string; balance: string; flagged: boolean } {
+  const copay = amountDue(visit, progress);
+  const balance = !visit.balance ? 'None on the account' : progress.balancePaid ? `${visit.balance} paid at check-in` : `${visit.balance} on the account, not paid. Collect at the desk`;
+  return {
+    copay: progress.copay === 'paid' ? `${copay} paid at check-in` : progress.copay === 'desk' ? (copay ? `${copay}, pays at the desk` : 'To confirm at the desk') : undefined,
+    balance,
+    flagged: Boolean(visit.balance) && !progress.balancePaid,
+  };
+}
+
+/**
+ * The one line the staff view shows: who checked the patient in and when. The kiosk (the lobby tablet), the phone link,
+ * or the staff member who finished it at the desk. Nothing until the check-in is finished.
+ */
+export function checkedInBy(progress: Progress): string | undefined {
+  if (!progress.finished || !progress.finishedAt) return undefined;
+  return `${progress.helped ? DESK_STAFF : progress.from === 'tablet' ? 'Kiosk' : 'Phone link'}, at ${progress.finishedAt}`;
+}
 
 /**
  * Why the link does not offer "I am here" yet, or nothing. The visit is today (the link finds only today's visits), so
@@ -80,22 +113,27 @@ export interface CheckInItem { id: ItemId; name: string; state: string; done: bo
 
 /**
  * The link's list: one row per thing to do, each with its own state, in any order. A patient can stop after one and
- * come back. Nothing to pay on the phone (no approved estimate, or a new card) counts as done: it waits for the desk.
+ * come back. Nothing to pay on the phone (no approved estimate and no balance) counts as done: it waits for the desk.
  * A second plan on the chart adds its card, and a first visit adds the new patient forms.
  */
-export function itemsOf(visit: Pick<CheckInVisit, 'estimate' | 'secondPlan' | 'newPatient'>, progress: Progress, newCard = progress.card === 'new'): CheckInItem[] {
+export function itemsOf(visit: Pick<CheckInVisit, 'estimate' | 'balance' | 'secondPlan' | 'newPatient'>, progress: Progress, newCard = progress.card === 'new'): CheckInItem[] {
   const signed = progress.signed?.length ?? 0;
   const filled = progress.intake?.length ?? 0;
   // The patient may say the insurance changed before the new card is photographed.
-  const due = amountDue(visit, { card: newCard ? 'new' : undefined });
-  const paid = progress.copay === 'paid' ? `${due} paid` : progress.copay === 'desk' ? 'Pays at the front desk' : '';
+  const card = { card: newCard ? 'new' as const : undefined };
+  const due = totalDue(visit, card);
+  const sum = paidOf(visit, { ...progress, ...card });
+  const paid = progress.copay ? (sum ? `${sum} paid` : 'Pays at the front desk') : '';
   return [
     { id: 'id', name: 'Photo ID', done: Boolean(progress.photoId), state: progress.photoId ? 'Photographed' : 'Not done yet' },
     { id: 'card', name: 'Insurance card', done: Boolean(progress.card), state: progress.card ? (progress.card === 'new' ? 'New card photographed' : 'Photographed') : 'Not done yet' },
     ...(visit.secondPlan ? [{ id: 'card2' as const, name: 'Second insurance card', done: Boolean(progress.card2), state: progress.card2 ? 'Photographed' : `${visit.secondPlan}. Not done yet` }] : []),
     { id: 'forms', name: 'Forms to sign', done: signed >= FORMS.length, state: `${signed} of ${FORMS.length} signed` },
     ...(visit.newPatient ? [{ id: 'intake' as const, name: 'New patient forms', done: filled >= INTAKE_FORMS.length, state: `${filled} of ${INTAKE_FORMS.length} filled in` }] : []),
-    { id: 'pay', name: 'Payment', done: !due || Boolean(paid), state: due ? paid || `${due} due` : 'At the front desk' },
+    // A new card that is not photographed yet: its copay is known only after the check.
+    newCard && progress.card !== 'new'
+      ? { id: 'pay', name: 'Payment', done: false, state: 'After your new card is checked' }
+      : { id: 'pay', name: 'Payment', done: !due || Boolean(paid), state: due ? paid || `${due} due` : 'At the front desk' },
   ];
 }
 

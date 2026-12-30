@@ -7,7 +7,7 @@ const hairline = `1px solid ${palette.neutral['10']}`;
 /** "No answer" and "could not check" never share a colour with "ended": neither says the patient is not covered. */
 export const COVER: Record<CoverState, { label: string; color: string }> = {
   active: { label: 'Active', color: palette.positive['70'] },
-  ended: { label: 'Coverage ended', color: palette.negative['70'] },
+  ended: { label: 'Inactive', color: palette.negative['70'] },
   waiting: { label: 'No answer yet', color: palette.informative['70'] },
   failed: { label: 'Could not check', color: palette.warning['70'] },
   none: { label: 'No insurance on file', color: palette.neutral['70'] },

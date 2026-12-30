@@ -9,7 +9,7 @@ import { agentFootSx, agentHeadSx, agentScrollSx, boxSx, checkedSx, effectsSx, h
 import { noteSx } from '../../schedule/components/coverage-run-styles';
 import type { NoteInsert } from '../constants/visit-note-templates';
 import { SUMMARY_SECTIONS, type SinceVisit, type SummarySentence } from '../data/since-visit-data';
-import { readItems, sinceText, summaryLines, summaryLock, unreadItems, type SinceRun } from '../hooks/use-since-visit';
+import { abnormalFirst, readItems, sinceText, summaryLines, summaryLock, unreadItems, type SinceRun } from '../hooks/use-since-visit';
 
 /** A summary sentence is a button: it opens the lines of the document it came from. */
 const sentenceSx: SxProps<Theme> = {
@@ -19,17 +19,20 @@ const sentenceSx: SxProps<Theme> = {
   '&[data-out]': { textDecoration: 'line-through', color: palette.neutral['60'] },
 };
 const sourceSx: SxProps<Theme> = { m: '4px 0 4px 6px', pl: 1.25, borderLeft: `2px solid ${palette.primary.main}`, fontSize: 13, color: palette.neutral['80'], '& ul': { m: 0, pl: 2.25 } };
+const linkSx: SxProps<Theme> = { p: 0, border: 0, background: 'none', font: 'inherit', fontSize: 12, fontWeight: 600, color: palette.primary.main, textDecoration: 'underline', cursor: 'pointer', textAlign: 'left' };
 const itemsSx: SxProps<Theme> = { m: 0, p: 0, listStyle: 'none', display: 'grid', gap: '8px', fontSize: 14, color: palette.neutral['80'], '& li': { display: 'grid', gap: '2px' }, '& li > span': { fontSize: 12, color: palette.neutral['60'] } };
 
 /** One sentence, the document lines behind it, and the decision it may need. */
 function Sentence({ sentence, since, run, locked }: { sentence: SummarySentence; since: SinceVisit; run: SinceRun; locked: boolean }) {
   const [open, setOpen] = useState(false);
-  const { id, text, from, check } = sentence;
+  const { id, text, from, check, abnormal } = sentence;
   const answer = run.answers[id];
   const item = since.items.find((row) => row.id === from.item);
   return (
     <div>
+      {abnormal ? <Box sx={{ pl: '6px' }}><TonePill tone="critical" label="Abnormal" /></Box> : null}
       <Box component="button" type="button" aria-expanded={open} data-out={answer === 'out' || undefined} onClick={() => setOpen(!open)} sx={sentenceSx}>{text}</Box>
+      {item ? <Box component="button" type="button" aria-expanded={open} onClick={() => setOpen(!open)} sx={[linkSx, { ml: '6px', mr: 1.5 }] as never}>Document: {item.title}</Box> : null}
       {open && item ? (
         <Box sx={sourceSx}>
           <strong>{item.title}</strong>, {item.from}, dated {item.dated}
@@ -61,6 +64,18 @@ function Sentence({ sentence, since, run, locked }: { sentence: SummarySentence;
   );
 }
 
+/** A document the agent could not read: a person reads it. The link opens the document. */
+function NeedsPerson({ item }: { item: SinceVisit['items'][number] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span>
+      {item.title}, {item.from}: {item.unread}{' '}
+      <Box component="button" type="button" aria-expanded={open} onClick={() => setOpen(!open)} sx={linkSx}>Open the document</Box>
+      {open ? <Box component="span" sx={{ display: 'block' }}>{item.kind}, {item.how.toLowerCase()}, {item.pages} page{item.pages === 1 ? '' : 's'}. Sample: the page itself opens from the chart&apos;s Documents.</Box> : null}
+    </span>
+  );
+}
+
 /**
  * Beside the visit note: everything that arrived for this patient since the last signed visit, summarized, with each
  * sentence tied to its document. The clinician reads it, leaves out what is wrong and inserts the rest into the note,
@@ -82,6 +97,8 @@ export default function SinceVisitPanel({ since, patient, run, onCopy, onClose, 
   const unread = unreadItems(since);
   const lock = summaryLock(since, run.answers);
   const inserted = SUMMARY_SECTIONS.find(({ value }) => value === run.insertedInto)?.label;
+  const none = !since.items.length;
+  const abnormal = since.sentences.filter((sentence) => sentence.abnormal).length;
 
   // On a phone the panel sits under the note.
   useEffect(() => { panel.current?.scrollIntoView({ block: 'nearest' }); }, []);
@@ -90,14 +107,21 @@ export default function SinceVisitPanel({ since, patient, run, onCopy, onClose, 
     <Box component="section" ref={panel} aria-label="Since the last visit" sx={{ minHeight: { xs: 480, md: 0 }, display: 'flex', flexDirection: 'column', overflow: 'hidden', backgroundColor: palette.solid.white, borderLeft: { md: `1px solid ${palette.neutral['10']}` }, borderTop: { xs: `1px solid ${palette.neutral['10']}`, md: 0 } }}>
       <Box sx={agentHeadSx}>
         <Typography component="h2" sx={headingSx}>Since the last visit</Typography>
-        <AgentPill {...(!run.opened ? { label: 'Working', tone: 'info' as const } : inserted ? { label: 'In the note', tone: 'success' as const } : { label: 'Summary ready', tone: 'info' as const })} />
+        <AgentPill {...(none ? { label: 'Nothing new', tone: 'neutral' as const } : !run.opened ? { label: 'Working', tone: 'info' as const } : inserted ? { label: 'In the note', tone: 'success' as const } : { label: 'Summary ready', tone: 'info' as const })} />
         <Box sx={{ ml: 'auto', flex: 'none', display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <TonePill tone="neutral" label="Simulated" />
           <IconButton aria-label="Close Since the last visit" size="small" onClick={onClose}><MaterialSymbol name="close" size={20} /></IconButton>
         </Box>
       </Box>
 
-      {!run.opened ? (
+      {none ? (
+        <Box sx={agentScrollSx}>
+          <div>
+            <Typography component="h3" sx={titleSx}>No new results since the last visit</Typography>
+            <Typography sx={textSx}>Nothing was filed to {patient}&apos;s chart {sinceText(since)}.</Typography>
+          </div>
+        </Box>
+      ) : !run.opened ? (
         <Box sx={agentScrollSx}>
           <AgentWorking title="Reading what came in" pace={800} steps={[since.lastVisit ? `Finds the last signed visit: ${since.lastVisit}` : 'Finds no signed visit: this is the first one', `Collects the ${since.items.length} documents filed to the chart ${since.lastVisit ? 'since then' : 'so far'}`, 'Summarizes only what each document says', 'Marks what it could not read']} onDone={run.open} />
         </Box>
@@ -111,7 +135,8 @@ export default function SinceVisitPanel({ since, patient, run, onCopy, onClose, 
 
             <Box component="section" aria-label="Summary" sx={boxSx}>
               <Typography component="h4" sx={headingSx}>Summary of {read.length} documents</Typography>
-              {since.sentences.map((sentence) => <Sentence key={sentence.id} sentence={sentence} since={since} run={run} locked={Boolean(inserted)} />)}
+              {abnormal ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>{abnormal === 1 ? '1 result is flagged abnormal' : `${abnormal} results are flagged abnormal`}</strong>Shown first. The provider was alerted.</div></Box> : null}
+              {abnormalFirst(since.sentences).map((sentence) => <Sentence key={sentence.id} sentence={sentence} since={since} run={run} locked={Boolean(inserted)} />)}
               <Typography sx={quietSx}>The summary repeats what the documents say, with their dates and flags. It gives no diagnosis and no advice.</Typography>
             </Box>
 
@@ -119,8 +144,8 @@ export default function SinceVisitPanel({ since, patient, run, onCopy, onClose, 
               <Box sx={noteSx()} role="status">
                 <MaterialSymbol name="warning" size={18} />
                 <div>
-                  <strong>{unread.length === 1 ? '1 document was not summarized' : `${unread.length} documents were not summarized`}</strong>
-                  {unread.map(({ id, title, from, unread: why }) => <span key={id}>{title}, {from}: {why} Read it in the chart&apos;s Documents. </span>)}
+                  <strong>Needs a person: {unread.length === 1 ? '1 document was not summarized' : `${unread.length} documents were not summarized`}</strong>
+                  {unread.map((item) => <NeedsPerson key={item.id} item={item} />)}
                 </div>
               </Box>
             ) : null}
@@ -131,7 +156,7 @@ export default function SinceVisitPanel({ since, patient, run, onCopy, onClose, 
                 {since.items.map(({ id, kind, title, from, how, dated, pages, unread: why }) => (
                   <li key={id}>
                     {title}
-                    <span>{kind} · {from} · {how} · dated {dated} · {pages} page{pages === 1 ? '' : 's'} · {why ? 'Not summarized' : 'Summarized'}</span>
+                    <span>{kind} · {from} · {how} · dated {dated} · {pages} page{pages === 1 ? '' : 's'} · {why ? 'Needs a person' : 'Summarized'}</span>
                   </li>
                 ))}
               </Box>

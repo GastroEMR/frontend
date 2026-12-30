@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleSinceVisit } from '../data/since-visit-data';
-import { HAS_SINCE_VISIT, readItems, sinceVisitFor, summaryLines, summaryLock, unreadItems } from './use-since-visit';
+import { NO_RESULTS_MRN, sampleSinceVisit } from '../data/since-visit-data';
+import { abnormalFirst, HAS_SINCE_VISIT, readItems, sinceVisitFor, summaryLines, summaryLock, unreadItems } from './use-since-visit';
 
 const since = sampleSinceVisit();
 
@@ -15,6 +15,21 @@ describe('since the last visit design', () => {
     expect(first.lastVisit).toBeUndefined();
     expect(summaryLines(first, { medicine: 'keep' })[0]).toBe('Received before the first visit:');
     expect(sinceVisitFor('10304', 'Follow-up', true)!.lastVisit).toBeTruthy();
+  });
+
+  it('has one sample visit with no new results since the last visit', () => {
+    const none = sinceVisitFor(NO_RESULTS_MRN, 'Hepatology consult', true)!;
+    expect(none.lastVisit).toBeTruthy();
+    expect(none.items).toEqual([]);
+    expect(none.sentences).toEqual([]);
+  });
+
+  it('shows a result flagged abnormal first, and inserts it first', () => {
+    expect(since.sentences[0].abnormal).toBeFalsy();
+    const [first, ...rest] = abnormalFirst(since.sentences);
+    expect(first).toMatchObject({ id: 'labs', abnormal: true });
+    expect(rest.map(({ id }) => id)).toEqual(['ct', 'stay', 'medicine']);
+    expect(summaryLines(since, { medicine: 'keep' })[1]).toContain('Labs dated');
   });
 
   it('ties every sentence to lines of a document that was read', () => {

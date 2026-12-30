@@ -48,10 +48,14 @@ export const PACKET_VERSION = 'Sample 1';
 export const REPLY_DAYS = 2;
 
 export type ProcedureType = 'Colonoscopy' | 'EGD';
-/** Sample lead times and lengths. The clinic's clinical lead sets the days. */
-export const PROCEDURES: Record<ProcedureType, { prepDays: number; minutes: number; plain: string }> = {
-  Colonoscopy: { prepDays: 7, minutes: 60, plain: 'colonoscopy' },
-  EGD: { prepDays: 3, minutes: 45, plain: 'upper endoscopy' },
+/**
+ * Sample lead times and lengths. The clinic's clinical lead sets the days. `fee`: the pre-procedure fee in dollars, set
+ * by the practice per procedure. The patient is told it with the times and pays it after picking one. Sample amounts,
+ * a suggested default.
+ */
+export const PROCEDURES: Record<ProcedureType, { prepDays: number; minutes: number; plain: string; fee: number }> = {
+  Colonoscopy: { prepDays: 7, minutes: 60, plain: 'colonoscopy', fee: 150 },
+  EGD: { prepDays: 3, minutes: 45, plain: 'upper endoscopy', fee: 100 },
 };
 
 /** Sample wording. The clinic supplies the final instructions. */

@@ -8,7 +8,7 @@ import { idOf } from '../../../dummy-data/fill';
 import dayjs from '../../../lib/dayjs';
 
 export const FAX_TYPES = [
-  'New patient referral', 'Authorization', 'Patient records', 'Insurance letter', 'Lab or imaging report', 'Marketing', 'Unknown',
+  'New patient referral', 'Authorization', 'Patient records', 'Insurance letter', 'Lab report', 'Imaging report', 'Marketing', 'Unknown',
 ] as const;
 export type FaxType = (typeof FAX_TYPES)[number];
 
@@ -85,14 +85,13 @@ const shown = (days: number) => dayjs().add(days, 'day').format('MM-DD-YYYY');
 
 const BIRTH_DATES_DIFFER = "Birth dates differ, so this can't be approved here. Choose another chart, or use Process document.";
 /**
- * A filed referral with no visit booked: the front desk calls, unless the patient already asked for a visit themselves.
- * Nothing goes to the patient by text: they never agreed to texts, and the number may be read from handwriting.
+ * A filed referral fax becomes an internal referral on the Referral list. Every referral is called within 24 hours:
+ * none is more urgent than another. The front desk screen, call and schedule; the agent never calls.
  */
-const REMINDS = 'Opens a call task for the front desk if no visit is booked in 3 days. No text goes to the patient: they have not agreed to texts';
-const reminderSet = () => `Call task for the front desk set for ${shown(3)}, if no visit is booked by then`;
-/** How staff hear of a fax marked urgent. */
+const LISTS = 'Creates an internal referral on the Referral list, marked "Call within 24 hours"';
+const LISTED = 'Internal referral created on the Referral list, marked "Call within 24 hours"';
+/** How staff hear of a fax marked urgent. Never a referral: no referral is more urgent than another. */
 const alerted = (at: string) => `The front desk team got an app notification and an email at ${clock(at, 2)}`;
-const statAt = ago(9);
 const urgentAt = ago(16);
 
 const labs = (id: string, name: string, dob: string, mrn: string, test: string, first: number): AgentPatient => {
@@ -147,16 +146,15 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
     }],
   },
   {
-    id: 'AGENT-STAT', subject: 'New patient referral', type: 'New patient referral', from: 'Lakeside Family Medicine', number: '(555) 555-0510',
-    received: statAt, pages: 3, line: 'New referral, no chart yet',
-    alert: `Marked STAT by the sender. ${alerted(statAt)}, before any approval. A STAT fax that arrives while the office is closed waits for opening.`,
+    id: 'AGENT-REFERRAL', subject: 'New patient referral', type: 'New patient referral', from: 'Lakeside Family Medicine', number: '(555) 555-0510',
+    received: ago(9), pages: 3, line: 'New referral, no chart yet',
     patients: [{
       id: 'nora', name: 'Nora Whitfield',
       summary: 'New patient referral for a diagnostic colonoscopy after a positive FIT test. No chart matches this name and birth date.',
       fields: [
         { label: 'First name', value: 'Nora' }, { label: 'Last name', value: 'Whitfield' }, { label: 'Date of birth', value: '04-18-1968' },
         { label: 'Mobile phone', value: '(555) 555-0148', mark: 'Handwritten. Read with 81% confidence' }, { label: 'Email', value: '' }, { label: 'Insurance', value: 'Blue Horizon Health' },
-        { label: 'Member ID', value: 'BHH82B4190', mark: 'Low confidence, 62%' },
+        { label: 'Member ID', value: 'BHH82B4190', mark: 'Low confidence, 62%' }, { label: 'Referring provider', value: 'Dr. Helen Marsh' },
       ],
       readNote: '1 to check, 1 missing',
       check: { field: 'Member ID', text: 'The sixth character could be a B or an 8. Compare it with the fax.' },
@@ -165,18 +163,15 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
         { id: '10241', title: 'Eleanor Whitfield, MRN 10241', note: 'Same last name. Birth date differs: 03-14-1958', conflict: true },
       ],
       conflictText: BIRTH_DATES_DIFFER,
-      effects: ['Files 3 pages under Referrals in the chart', 'Adds Blue Horizon Health, not yet verified', 'Opens a STAT task for the front desk: book consult, check if the plan needs a referral', REMINDS],
-      results: [
-        `3 pages filed under Referrals as Referral_Lakeside_Whitfield_${dayjs().format('YYYYMMDD')}.pdf`, 'Blue Horizon Health added, not yet verified',
-        'STAT task opened for the front desk: book consult, check if the plan needs a referral', reminderSet(),
-      ],
+      effects: ['Files 3 pages under Referrals in the chart', 'Adds Blue Horizon Health, not yet verified', LISTS],
+      results: [`3 pages filed under Referrals as Referral_Lakeside_Whitfield_${dayjs().format('YYYYMMDD')}.pdf`, 'Blue Horizon Health added, not yet verified', LISTED],
       page: {
-        label: 'Page 1 of 3', head: 'LAKESIDE FAMILY MEDICINE', sub: 'Referral to Gastroenterology    ** STAT **',
+        label: 'Page 1 of 3', head: 'LAKESIDE FAMILY MEDICINE', sub: 'Referral to Gastroenterology',
         lines: [
           ['Date', printed()], ['Patient', 'Nora Whitfield'], ['DOB', '04/18/1968'], ['Phone', '555-555-0148'], ['Insurance', 'Blue Horizon Health'],
           ['Member ID', 'BHH82B4190'], ['Reason', 'Positive FIT. Colonoscopy.'], ['Referred by', 'Dr. Helen Marsh'],
         ],
-        note: `FIT positive ${printed(-5)}. Two weeks of intermittent rectal bleeding. Please see as soon as possible. Office notes and labs attached.`,
+        note: `FIT positive ${printed(-5)}. Two weeks of intermittent rectal bleeding. Office notes and labs attached.`,
       },
       extracted: { firstName: 'Nora', lastName: 'Whitfield', dob: '1968-04-18', phone: '(555) 555-0148', insurer: 'Blue Horizon Health', memberId: 'BHH82B4190', reason: 'Positive FIT test, colonoscopy' },
     }],
@@ -200,7 +195,7 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
     page: {
       label: 'Page 1 of 2', head: 'VALLEY INTERNAL MEDICINE', sub: 'Referral to Gastroenterology',
       lines: [['Date', printed()], ['Patient', 'Thomas Becker'], ['DOB', '(left blank)'], ['Phone', '555-555-0162'], ['Reason', 'Screening colonoscopy'], ['Referred by', 'Dr. Ines Caldwell']],
-      note: 'Routine. No symptoms reported.',
+      note: 'No symptoms reported.',
     },
   },
   {
@@ -235,7 +230,7 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
     }],
   },
   {
-    id: 'AGENT-LABS', subject: 'Laboratory reports', type: 'Lab or imaging report', from: 'Demo Imaging Group', number: '(555) 555-0512',
+    id: 'AGENT-LABS', subject: 'Laboratory reports', type: 'Lab report', from: 'Demo Imaging Group', number: '(555) 555-0512',
     received: ago(47), pages: 4, line: 'Labs for 2 existing patients',
     patients: [
       labs('lucille', 'Lucille Abernathy', '1944-02-11', '10297', 'Comprehensive metabolic panel', 1),
@@ -251,7 +246,7 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
       fields: [
         { label: 'First name', value: 'Nina' }, { label: 'Last name', value: 'Sorensen' }, { label: 'Date of birth', value: '02-08-1976' },
         { label: 'Mobile phone', value: '(555) 555-0843' }, { label: 'Email', value: '' }, { label: 'Insurance', value: 'Blue Shield PPO' },
-        { label: 'Member ID', value: 'BSP60317744' },
+        { label: 'Member ID', value: 'BSP60317744' }, { label: 'Referring provider', value: 'Dr. Helen Marsh' },
       ],
       readNote: 'All fields clear, 1 missing',
       options: [
@@ -259,11 +254,8 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
       ],
       conflictText: BIRTH_DATES_DIFFER,
       optionsNote: 'No chart looks similar, so there is none to choose instead.',
-      effects: ['Files 2 pages under Referrals in the chart', 'Adds Blue Shield PPO, not yet verified', 'Opens a task for the front desk: book consult', 'No call task in 3 days: this patient already sent a request from the QR card'],
-      results: [
-        `2 pages filed under Referrals as Referral_Lakeside_Sorensen_${dayjs().format('YYYYMMDD')}.pdf`, 'Blue Shield PPO added, not yet verified',
-        'Task opened for the front desk: book consult', 'No call task in 3 days: this patient already sent a request from the QR card',
-      ],
+      effects: ['Files 2 pages under Referrals in the chart', 'Adds Blue Shield PPO, not yet verified', LISTS],
+      results: [`2 pages filed under Referrals as Referral_Lakeside_Sorensen_${dayjs().format('YYYYMMDD')}.pdf`, 'Blue Shield PPO added, not yet verified', LISTED],
       page: {
         label: 'Page 1 of 2', head: 'LAKESIDE FAMILY MEDICINE', sub: 'Referral to Gastroenterology',
         lines: [
@@ -281,11 +273,11 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
     patients: [{
       id: 'isaac', name: 'Isaac Thornton', summary: '', fields: [], readNote: '', conflictText: '', effects: [],
       options: [{ id: '10290', title: 'Isaac Thornton, MRN 10290', note: 'Name and birth date match' }],
-      results: ['3 pages filed under Referrals', 'Task opened for the front desk: book consult', reminderSet()],
+      results: ['3 pages filed under Referrals', LISTED],
       page: {
         label: 'Page 1 of 3', head: 'HILLCREST PRIMARY CARE', sub: 'Referral to Gastroenterology',
         lines: [['Date', printed()], ['Patient', 'Isaac Thornton'], ['DOB', '09/28/1967'], ['Reason', 'Screening colonoscopy'], ['Referred by', 'Dr. Ana Whitlock']],
-        note: 'Average risk. No symptoms. Routine scheduling is fine.',
+        note: 'Average risk. No symptoms.',
       },
       extracted: { firstName: 'Isaac', lastName: 'Thornton', dob: '1967-09-28', reason: 'Screening colonoscopy' },
     }],
@@ -297,12 +289,12 @@ export const SAMPLE_AGENT_FAXES: AgentFax[] = [
     extracted: { firstName: 'Isaac', lastName: 'Thornton', dob: '1967-09-28', reason: 'Screening colonoscopy' },
     person: {
       title: 'This looks like the same fax as one already filed.',
-      text: `The same sender, patient, reason and number of pages as the referral Taylor Quinn filed at ${clock(ago(82), 0)}. The agent filed nothing and opened no second task. If it is the same, reject it as a duplicate from the menu. If something is new, use Process document.`,
+      text: `The same sender, patient, reason and number of pages as the referral Taylor Quinn filed at ${clock(ago(82), 0)}. The agent filed nothing and created no second referral. If it is the same, reject it as a duplicate from the menu. If something is new, use Process document.`,
     },
     page: {
       label: 'Page 1 of 3', head: 'HILLCREST PRIMARY CARE', sub: 'Referral to Gastroenterology',
       lines: [['Date', printed()], ['Patient', 'Isaac Thornton'], ['DOB', '09/28/1967'], ['Reason', 'Screening colonoscopy'], ['Referred by', 'Dr. Ana Whitlock']],
-      note: 'Average risk. No symptoms. Routine scheduling is fine. SECOND REQUEST.',
+      note: 'Average risk. No symptoms. SECOND REQUEST.',
     },
   },
   {

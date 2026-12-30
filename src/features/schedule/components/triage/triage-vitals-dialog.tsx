@@ -6,6 +6,8 @@ import {
 } from '../../../../components/common';
 import { RHFInput } from '../../../../components/common/rhf-wrappers';
 import PermissionGate from '../../../auth/components/permission-gate';
+import DeviceReadingStrip from '../../../encounters/components/device-reading-strip';
+import { deviceReadingFor, readingValues, savedAlone } from '../../../encounters/hooks/use-device-reading';
 import { bmiFrom } from '../../../patients/components/patient-chart-components/vitals-form-schema';
 import { PAIN_UNIT, TRIAGE_VITALS_FIELDS, type TriageVitals } from '../../constants/triage';
 import { vitalsSchema, type VitalsFormValues } from '../../validation/vitals-schema';
@@ -40,11 +42,13 @@ export default function TriageVitalsDialog({
   onClose: () => void;
   onSave: (vitals: TriageVitals, pain: string) => void;
 }) {
-  const { control, handleSubmit } = useForm<VitalsFormValues>({
+  // The weight the clinic scale sent (a design on the dummy data). Fully autonomous, it is in the form already.
+  const fromScale = deviceReadingFor('scale');
+  const { control, handleSubmit, setValue } = useForm<VitalsFormValues>({
     resolver: zodResolver(vitalsSchema),
     defaultValues: {
       bp: vitals.bp, heartRate: vitals.heartRate, temperature: vitals.temperature,
-      respRate: vitals.respRate, weight: vitals.weight, height: vitals.height, pain,
+      respRate: vitals.respRate, weight: vitals.weight || (fromScale && savedAlone(fromScale) ? readingValues(fromScale).weight : ''), height: vitals.height, pain,
     },
     mode: 'onTouched',
   });
@@ -60,6 +64,7 @@ export default function TriageVitalsDialog({
     <CustomDialog title="Check Vitals" open onClose={onClose} width="30rem" overFlow="hidden" sx={compactDialogSx}>
       <Box component="form" onSubmit={submit} noValidate>
         <Box sx={compactDialogBodySx}>
+          {fromScale ? <DeviceReadingStrip reading={fromScale} onConfirm={({ weight: confirmed }) => setValue('weight', confirmed, { shouldDirty: true, shouldValidate: true })} /> : null}
           <Box sx={vitalGridSx}>
             {TRIAGE_VITALS_FIELDS.map((field) => {
               const unit = { endAdornment: <Box component="span" sx={vitalUnitSx}>{field.unit}</Box> };

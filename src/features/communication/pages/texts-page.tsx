@@ -1,6 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
-import { CustomButton, MaterialSymbol } from '../../../components/common';
+import { CustomButton, CustomInput, MaterialSymbol } from '../../../components/common';
 import { useSnackbar } from '../../../hooks/use-snackbar';
 import { palette } from '../../../theme/palette';
 import { NAVBAR_HEIGHT } from '../../navbar';
@@ -11,8 +11,8 @@ import AgentQueueList from '../components/agent-queue-list';
 import CommunicationSections from '../components/communication-sections';
 import TextThreadAgent, { TextThreadMessages } from '../components/text-thread-agent';
 import { bodySx, cardSx, messageHeadSx } from '../components/voicemail-styles';
-import type { TextThread } from '../data/text-agent-data';
-import { TEXT_BADGE, TEXT_THREADS, TEXT_VIEWS, textStatus, useTextAgent } from '../hooks/use-text-agent';
+import { LATE_FEE, type TextThread } from '../data/text-agent-data';
+import { TEXT_BADGE, TEXT_THREADS, TEXT_VIEWS, aiCalled, textStatus, useTextAgent } from '../hooks/use-text-agent';
 
 /** The open thread, in the URL so Back returns to the list. */
 const THREAD_PARAM = 'thread';
@@ -37,7 +37,7 @@ export default function TextsPage() {
     return {
       id: thread.id, name: thread.patient, phone: thread.phone, at: lastAt(thread), line: thread.later ?? thread.visit, badge: TEXT_BADGE[status],
       icon: thread.kind === 'review' ? 'star' as const : 'event' as const,
-      foot: [thread.kind === 'review' ? 'Review request' : 'Reschedule'], problem: status === 'person' || status === 'reply',
+      foot: [thread.kind === 'review' ? 'Review request' : 'Reschedule', ...(aiCalled(thread) ? ['AI call'] : [])], problem: status === 'person' || status === 'reply',
       view: TEXT_VIEWS.find(({ has }) => has?.includes(status))?.id ?? '',
     };
   });
@@ -48,7 +48,16 @@ export default function TextsPage() {
       <Box sx={bodySx}>
         <Box component="aside" aria-label="Texts" sx={[cardSx, { width: { xs: '100%', md: 340 }, flexShrink: 0, display: { xs: open ? 'none' : 'flex', md: 'flex' } }] as never}>
           <AgentQueueList label="Text" rows={rows} views={TEXT_VIEWS} selected={open?.id} onSelect={(id) => setParams({ [THREAD_PARAM]: id })} />
-          {/* The one switch for review requests: the whole practice, never one patient or one visit. */}
+          {/* The practice's late cancellation fee. On the real API it is the fee of the cancellation policy in Settings. */}
+          <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.25, borderTop: `1px solid ${palette.neutral['10']}` }}>
+            <Box component="span" sx={[quietSx, { flex: 1 }] as never}>Late cancellation fee, in dollars. Suggested default: ${LATE_FEE}.</Box>
+            <PermissionGate permission="settings.edit_cancellation_policy">
+              <Box sx={{ width: 84 }}>
+                <CustomInput name="late-fee" placeholder="Amount" ariaLabel="Late cancellation fee in dollars" isNumeric maxValue={10000} bgWhite value={run.state.lateFee ?? LATE_FEE} onChange={(event) => run.setLateFee(Number(event.target.value))} />
+              </Box>
+            </PermissionGate>
+          </Box>
+          {/* The switch for the whole practice. One visit is left out at check-out, with the box on the check-out step. */}
           <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.25, borderTop: `1px solid ${palette.neutral['10']}` }}>
             <Box component="span" sx={[quietSx, { flex: 1 }] as never}>Review requests are {reviewsOn ? 'on' : 'off'} for the practice.</Box>
             <PermissionGate permission="users.edit_role_permissions">
@@ -75,7 +84,7 @@ export default function TextsPage() {
             <Box sx={{ m: 'auto', p: 3, textAlign: 'center' }}>
               <MaterialSymbol name="chat_bubble" size={32} color={palette.secondary['50']} />
               <Typography component="h2" sx={titleSx}>Select a text to open it</Typography>
-              <Typography sx={quietSx}>A patient who cannot come gets three open times by text. Staff approve the pick, unless the agent runs fully autonomous. After a visit, every patient gets one review request.</Typography>
+              <Typography sx={quietSx}>A patient who cannot come gets three open times by text, and a call from the agent when none is picked. Staff approve the pick, unless the agent runs fully autonomous. A change less than 24 hours before the visit has the late cancellation fee. After a visit, every patient gets one review request, unless the front desk removed the review link at check-out.</Typography>
             </Box>
           )}
         </Box>

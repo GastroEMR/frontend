@@ -42,7 +42,7 @@ export const ALL_NAV: NavItem[] = [
   },
   { label: 'Patient', path: '/patients', permission: 'patients.view_directory' },
   { label: 'Communication', path: '/communications', permission: 'communications.view_chats' },
-  { label: 'Referrals', path: '/referrals', permission: 'referrals.view_inbox' },
+  { label: 'Fax & Referrals', path: '/referrals', permission: 'referrals.view_inbox' },
   {
     label: 'Task Management',
     path: '/task-management',

@@ -14,6 +14,8 @@ export interface PriorVisit {
   kind: 'Office visit' | 'Procedure report' | 'Pathology report';
   title: string;
   by: string;
+  /** The first lines of the note, shown when a point's source link is opened. */
+  excerpt: string;
 }
 
 export interface SummaryParagraph {
@@ -22,13 +24,15 @@ export interface SummaryParagraph {
   text: string;
   /** The notes it was written from. */
   from: string[];
+  /** "Please check": two notes disagree on this point, and what each one says. */
+  check?: string;
 }
 
-/** How much the clinician wants to read. Each is its own text, written for that length: none is a cut of another. */
+/** How long the summary is. The practice sets one length for everyone. Each is its own text: none is a cut of another. */
 export const SUMMARY_LENGTHS = [
-  { value: 'short', label: 'Short' },
-  { value: 'standard', label: 'Standard' },
-  { value: 'detailed', label: 'Detailed' },
+  { value: 'short', label: 'Short', text: '1 paragraph' },
+  { value: 'standard', label: 'Standard', text: '3 to 4 paragraphs' },
+  { value: 'detailed', label: 'Detailed', text: '6 paragraphs' },
 ] as const;
 export type SummaryLength = (typeof SUMMARY_LENGTHS)[number]['value'];
 /** Our suggested default: the 3 to 4 paragraphs the client asked for. */
@@ -43,6 +47,9 @@ export interface ChartSummary {
   olderNotes: number;
 }
 
+/** What the patient entered on the in-room kiosk today, once it is in the chart (`data/room-kiosk-data.ts`). */
+export interface KioskBlock { history: string[]; symptoms: string[] }
+
 const shown = (daysAgo: number) => dayjs().subtract(daysAgo, 'day').format(DATE_FORMAT);
 
 export const sampleChartSummary = (): ChartSummary => {
@@ -51,17 +58,18 @@ export const sampleChartSummary = (): ChartSummary => {
     prepared: `${shown(1)}, 06:00 PM`,
     olderNotes: 0,
     visits: [
-      { id: 'last', date: last, kind: 'Office visit', title: 'Follow-up visit', by: 'Marcus Reed, MD' },
-      { id: 'second', date: second, kind: 'Office visit', title: 'Follow-up visit', by: 'Marcus Reed, MD' },
-      { id: 'path', date: path, kind: 'Pathology report', title: 'Colon polyps, 3 specimens', by: 'Demo Pathology Group' },
-      { id: 'colo', date: colo, kind: 'Procedure report', title: 'Colonoscopy', by: 'Marcus Reed, MD' },
-      { id: 'egd', date: egd, kind: 'Procedure report', title: 'EGD with biopsy', by: 'Marcus Reed, MD' },
-      { id: 'first', date: first, kind: 'Office visit', title: 'New patient visit', by: 'Marcus Reed, MD' },
+      { id: 'last', date: last, kind: 'Office visit', title: 'Follow-up visit', by: 'Marcus Reed, MD', excerpt: 'Heartburn about twice a week, mostly after a late dinner. Misses doses on most weekends. Medication list: omeprazole 40 mg daily.' },
+      { id: 'second', date: second, kind: 'Office visit', title: 'Follow-up visit', by: 'Marcus Reed, MD', excerpt: 'Heartburn well controlled on omeprazole 20 mg daily. No night symptoms. Dose kept.' },
+      { id: 'path', date: path, kind: 'Pathology report', title: 'Colon polyps, 3 specimens', by: 'Demo Pathology Group', excerpt: 'Three specimens, all tubular adenomas. No high-grade dysplasia. Repeat colonoscopy advised in 3 years.' },
+      { id: 'colo', date: colo, kind: 'Procedure report', title: 'Colonoscopy', by: 'Marcus Reed, MD', excerpt: 'Complete to the cecum, preparation good. 3 polyps removed by cold snare, the largest 8 mm.' },
+      { id: 'egd', date: egd, kind: 'Procedure report', title: 'EGD with biopsy', by: 'Marcus Reed, MD', excerpt: 'Mild esophagitis, Los Angeles grade A. 2 cm hiatal hernia. Biopsies taken.' },
+      { id: 'first', date: first, kind: 'Office visit', title: 'New patient visit', by: 'Marcus Reed, MD', excerpt: 'Referred for heartburn of several years. Father had colon cancer at age 62. Omeprazole 20 mg daily started.' },
     ],
     summaries: {
       short: [
         {
-          id: 'all', heading: 'In brief', from: ['first', 'egd', 'colo', 'path', 'last'],
+          id: 'all', heading: 'In brief', from: ['first', 'egd', 'colo', 'path', 'second', 'last'],
+          check: `Two notes disagree on the medication list. The visit on ${second} says omeprazole 20 mg daily. The medication list on ${last} says omeprazole 40 mg daily.`,
           text: `Seen here since ${first} for reflux and for colon polyp surveillance. EGD on ${egd} showed mild esophagitis; biopsies were negative for Barrett's. Colonoscopy on ${colo} removed 3 polyps, all tubular adenomas; repeat due 3 years from that date. At the last visit on ${last} heartburn came about twice a week on omeprazole 20 mg daily, and a return visit in 3 months was planned.`,
         },
       ],
@@ -76,6 +84,7 @@ export const sampleChartSummary = (): ChartSummary => {
         },
         {
           id: 'course', heading: 'Course since then', from: ['second', 'last'],
+          check: `Two notes disagree on the medication list. The visit on ${second} says omeprazole 20 mg daily. The medication list on ${last} says omeprazole 40 mg daily.`,
           text: `On ${second} heartburn was well controlled on omeprazole 20 mg daily and the dose was kept. On ${last} heartburn had come back about twice a week, mostly after late meals; the patient missed doses on most weekends. No bleeding, no abdominal pain.`,
         },
         {
@@ -101,7 +110,8 @@ export const sampleChartSummary = (): ChartSummary => {
           text: 'Heartburn well controlled on omeprazole 20 mg daily; no night symptoms. Weight stable. Abdomen soft and not tender. Omeprazole kept at the same dose. Pathology and the 3-year interval were discussed with the patient.',
         },
         {
-          id: 'last', heading: `Last visit on ${last}`, from: ['last'],
+          id: 'last', heading: `Last visit on ${last}`, from: ['second', 'last'],
+          check: `Two notes disagree on the medication list. The visit on ${second} says omeprazole 20 mg daily. The medication list on ${last} says omeprazole 40 mg daily.`,
           text: 'Heartburn about twice a week, mostly after a late dinner. A companion reported missed doses on most weekends, and the patient confirmed it. No bleeding, no abdominal pain, no trouble swallowing. Abdomen soft and not tender, no masses.',
         },
         {

@@ -52,14 +52,18 @@ export function factsOf(visit: CoverageVisit, state: CoverageState): CoverageVis
   return again ? visit.facts.map((fact) => { const now = again.facts.find(([label]) => label === fact[0]); return now ? [...now, true] as never : fact; }) : visit.facts;
 }
 
+/** The lines the clinic's own rule decides, because payers often leave them out of their answer. */
+export const isClinicRule = (label: string) => label === 'Primary care referral' || label === 'Authorization';
+
 /**
- * Where a line comes from when it is not the payer's answer. Payers answer coverage, deductible and copay reliably, and
- * often leave the network, the referral and the authorization out. So the clinic's own rule decides those, and the
- * screen says so. Nothing for a line the payer did answer.
+ * Where a line comes from when it is not read straight from the payer's answer. Payers answer coverage, deductible and
+ * copay reliably. In network or out of network the agent works out itself from the payer's answer for the plan, also
+ * for small plans: the clinic's contract list is only the fallback, and billing can correct it. The referral and the
+ * authorization are often left out, so the clinic's own rule decides those. Nothing for a line the payer did answer.
  */
 export function sourceOf(label: string, value: string): string | undefined {
-  if (label === 'Network') return "The clinic's list of contracts";
-  if (label !== 'Primary care referral' && label !== 'Authorization') return undefined;
+  if (label === 'Network') return "Worked out by the agent from the payer's answer for this plan. The clinic's contract list is only the fallback, and billing can correct it";
+  if (!isClinicRule(label)) return undefined;
   if (value === 'Payer did not say') return 'No clinic rule for this plan and procedure either. Billing checks';
   const rule = label === 'Authorization' ? 'Clinic rule for this plan and procedure' : 'Clinic rule for this plan';
   if (value === 'Required, on file') return `${rule}. Found in the chart`;
@@ -86,9 +90,12 @@ export function shareOf(price: number, benefits: Benefits) {
   return { deductible, coinsurance, copay, owes: benefits.yearlyMax === null ? full : Math.min(full, benefits.yearlyMax) };
 }
 
-/** The share of each line. Services billed together use up the deductible, copay and yearly maximum in order; alternatives each start fresh. */
-export function sharesOf({ lines = [], together }: Pick<CoverageVisit, 'lines' | 'together'>, benefits: Benefits) {
-  let left = benefits;
+/**
+ * The share of each line. Services billed together use up the deductible, copay and yearly maximum in order; alternatives
+ * each start fresh. A preventive screening colonoscopy is charged no deductible: coinsurance and copay stay as the plan says.
+ */
+export function sharesOf({ lines = [], together, screening }: Pick<CoverageVisit, 'lines' | 'together' | 'screening'>, benefits: Benefits) {
+  let left = screening ? { ...benefits, deductible: 0 } : benefits;
   return lines.map(({ price }) => {
     const share = shareOf(price, left);
     if (together) {

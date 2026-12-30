@@ -13,11 +13,18 @@ export type VisitKind = (typeof VISIT_KINDS)[number];
 export const COPAY_TYPES = ['Specialist visit copay', 'Outpatient surgery copay', 'No copay'] as const;
 export type CopayType = (typeof COPAY_TYPES)[number];
 
+/** Fixed by the practice, not a choice on this screen: the estimate maths applies it to every visit marked as a preventive screening colonoscopy. */
+export const SCREENING_RULE = 'Preventive screening colonoscopy: no deductible is charged. Coinsurance and copay stay as the plan says.';
+/** How the agent decides in network or out of network. The clinic's contract list is only the fallback. */
+export const NETWORK_RULE = "The agent works out in network or out of network for each plan from the payer's answer, also for small plans. When the payer does not say, it uses the clinic's contract list, and billing can correct the result.";
+/** Fixed by the practice: every estimate says so. */
+export const PAYMENT_RULE = 'The full amount is due in one payment. No payment plans are offered.';
+
 /** Warnings the agent can raise. `always`: a missing number is never sent, whatever is chosen here. */
 export const WARNINGS = [
   { id: 'figure', label: 'The plan left out the deductible, coinsurance or copay', always: true },
   { id: 'price', label: 'No contract price for a code', always: true },
-  { id: 'inactive', label: 'Coverage is not active', always: true },
+  { id: 'inactive', label: 'The insurance is inactive and the patient was not reached for new details', always: true },
   { id: 'authorization', label: 'Authorization is needed and not on file' },
   { id: 'referral', label: 'Primary care referral is needed and not on file' },
   { id: 'network', label: 'The provider is out of network' },

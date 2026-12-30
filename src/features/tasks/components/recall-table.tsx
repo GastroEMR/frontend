@@ -47,7 +47,7 @@ export interface RecallTableProps {
 const ellipsis = { maxWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } as const;
 
 /** How the last letter went out (`last_contacted_via`). */
-const VIA_LABEL: Record<string, string> = { email: 'Email', fax: 'Fax', both: 'Email & Fax', print: 'Print' };
+const VIA_LABEL: Record<string, string> = { email: 'Email', text: 'Text', fax: 'Fax', both: 'Email & Fax', print: 'Print' };
 
 export default function RecallTable(props: RecallTableProps) {
   const { directionFor, onToggleSort } = props;

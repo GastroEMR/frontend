@@ -28,6 +28,8 @@ export interface SummarySentence {
   from: { item: string; lines: number[] };
   /** What the clinician has to decide before the summary can go into the note. */
   check?: string;
+  /** The document flags a result as abnormal: shown first, and the provider is alerted. */
+  abnormal?: boolean;
 }
 
 export interface SinceVisit {
@@ -38,6 +40,9 @@ export interface SinceVisit {
 }
 
 const shown = (daysAgo: number) => dayjs().subtract(daysAgo, 'day').format(DATE_FORMAT);
+
+/** The sample visit with nothing new: the panel says "No new results since the last visit". */
+export const NO_RESULTS_MRN = '10262';
 
 export const sampleSinceVisit = (): SinceVisit => ({
   lastVisit: shown(92),
@@ -60,8 +65,8 @@ export const sampleSinceVisit = (): SinceVisit => ({
     },
   ],
   sentences: [
-    { id: 'labs', text: `Labs dated ${shown(12)} (Demo Reference Lab): hemoglobin 10.8 g/dL, flagged low; ferritin 9 ng/mL, flagged low; platelets 240, within the reference range.`, from: { item: 'labs', lines: [0, 1, 2] } },
     { id: 'ct', text: `CT abdomen and pelvis dated ${shown(20)} (Demo Imaging Group): no bowel obstruction; mild wall thickening of the sigmoid colon; incidental 4 mm stone in the left kidney.`, from: { item: 'ct', lines: [0, 1, 2] } },
+    { id: 'labs', text: `Labs dated ${shown(12)} (Demo Reference Lab): hemoglobin 10.8 g/dL, flagged low; ferritin 9 ng/mL, flagged low; platelets 240, within the reference range.`, from: { item: 'labs', lines: [0, 1, 2] }, abnormal: true },
     { id: 'stay', text: `Discharge summary dated ${shown(31)} (Demo General Hospital): admitted for 2 days with lower gastrointestinal bleeding; received 1 unit of packed red blood cells.`, from: { item: 'discharge', lines: [0, 1] } },
     {
       id: 'medicine', text: 'Discharged on a medicine taken twice daily. Its name could not be read.', from: { item: 'discharge', lines: [2] },

@@ -92,7 +92,7 @@ export function voicemailHistory(voicemail: Voicemail, state: VoicemailState, re
   const { id, received, category, action, handledBy, live, failed } = voicemail;
   const after = (minutes: number, from = received) => dayjs(from).add(minutes, 'minute').toISOString();
   const written = live ? (state.read[id] ?? received) : after(1);
-  const did = { alert: '', text: 'The agent drafted a text', task: 'The agent created a call-back task for the front desk', lead: 'The agent created a lead', person: 'The agent sent it to the front desk' }[action];
+  const did = { alert: '', text: 'The agent drafted a text', task: 'The agent created a call-back task for the front desk', lead: 'The agent created a lead and a call-back task for the front desk', person: 'The agent sent it to the front desk' }[action];
   const alertedAt = category === 'urgent' ? after(1) : state.raised[id];
   const backupAt = alertedAt && after(BACKUP_AFTER, alertedAt);
   const againAt = alertedAt && after(AGAIN_AFTER, alertedAt);
@@ -141,7 +141,7 @@ export function textAlone(): number {
 /** A row per text the agent sent alone, with the step whose rule let it: the review list in Settings > AI Agents. No patient names. */
 export const aloneRows = (state: VoicemailState = kept, voicemails: Voicemail[] = VOICEMAILS): AloneItem[] => voicemails.flatMap((row) => {
   const at = state.alone[row.id];
-  return at ? [{ id: row.id, what: 'Texted a scheduling link to a caller', step: 'Text a scheduling link', at, looked: voicemailStatus(row, state) !== 'alone' }] : [];
+  return at ? [{ id: row.id, what: 'Texted a booking link to a caller', step: 'Text a booking link', at, looked: voicemailStatus(row, state) !== 'alone' }] : [];
 });
 
 export function useVoicemail() {

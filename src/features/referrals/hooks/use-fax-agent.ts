@@ -60,13 +60,15 @@ export const EMPTY_AGENT_STATE: AgentState = {
 };
 
 export const editKey = (patient: AgentPatient, label: string) => `${patient.id}.${label}`;
+/** The field only a referral has. The Referral list reports by it, so a referral is never filed without one. */
+const REFERRED_BY = 'Referring provider';
 
 export const patientStatus = (fax: AgentFax, patient: AgentPatient, state: AgentState): 'review' | 'done' | 'dismissed' =>
   fax.approvedBy ? 'done' : (state.decision[patient.id] ?? 'review');
 
 /** Records and lab reports both go to a chart, so correcting one to the other keeps the match and changes the folder and the task. */
 const FILES_AS: Partial<Record<FaxType, [folder: string, task: string]>> = {
-  'Patient records': ['Medical records', 'review outside records'], 'Lab or imaging report': ['Labs', 'review results'],
+  'Patient records': ['Medical records', 'review outside records'], 'Lab report': ['Labs', 'review results'], 'Imaging report': ['Imaging', 'review results'],
 };
 
 /** The fax as the agent reads it once staff corrected its type; the same fax when that type needs something it does not have. */
@@ -95,6 +97,10 @@ export function agentStatus(fax: AgentFax, state: AgentState): Exclude<AgentStat
 
 const chosen = (patient: AgentPatient, state: AgentState) => patient.options.find((option) => option.id === state.choice[patient.id]);
 
+/** Who sent the patient, for the Referral list: as staff corrected it, as the agent read it, or as the page says. */
+export const referringProviderOf = (patient: AgentPatient, state: AgentState): string =>
+  (state.edits[editKey(patient, REFERRED_BY)] ?? patient.fields.find(({ label }) => label === REFERRED_BY)?.value ?? patient.page.lines.find(([label]) => label === 'Referred by')?.[1] ?? '').trim();
+
 /** Why this can't be approved yet; empty once it can. */
 export function lockReason(patient: AgentPatient, state: AgentState): string {
   const option = chosen(patient, state);
@@ -102,6 +108,7 @@ export function lockReason(patient: AgentPatient, state: AgentState): string {
   if (unchecked && !option) return `Confirm the ${unchecked} and choose a chart to continue.`;
   if (unchecked) return `Confirm the ${unchecked} to continue.`;
   if (!option) return 'Choose a chart to continue.';
+  if (patient.fields.some(({ label }) => label === REFERRED_BY) && !referringProviderOf(patient, state)) return 'Enter the referring provider to continue.';
   return option.conflict ? 'Choose a chart that matches to continue.' : '';
 }
 
@@ -186,7 +193,7 @@ export function watchedSender(fax: Pick<AgentFax, 'number'>, state: AgentState =
  * that chart. None on offer is a new one, only for a referral with a birth date: no other fax ever creates a chart.
  */
 export function aloneChoice(fax: AgentFax, patient: AgentPatient): string | undefined {
-  // An urgent fax alerts staff at once and always waits for a person.
+  // A fax marked urgent (never a referral) alerts staff at once and always waits for a person.
   if (fax.alert || watchedSender(fax)) return undefined;
   const charts = patient.options.filter(({ id }) => id !== NEW_CHART);
   if (charts.length === 1) return charts[0].id;

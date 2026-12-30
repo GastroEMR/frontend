@@ -50,7 +50,7 @@ const agentRows = (): Row[] => [
 const overdueRows = () => SAMPLE_OUTREACH.flatMap((sample) => sample.recalls.map((recall, n): Row => {
   const patient = patientOf(sample.mrn);
   // The automatic notice goes out 30 days before the due date.
-  const contacted = sample.noEmail ? null : at(-recall.overdue - 30);
+  const contacted = patient.email ? at(-recall.overdue - 30) : null;
   return {
     uuid: idOf(`recall ${recall.ref}`), reference: recall.ref, patient: { ...refOf(patient), email: patient.email }, recall_type: RECALL_TYPES.find(({ name }) => name === recall.type), provider: providerRef(PROVIDERS.findIndex(({ name }) => name === recall.provider)),
     location: locationRef(n), due_date: day(-recall.overdue), note: '', status: 'pending', display_status: 'overdue', last_contacted_at: contacted, last_contacted_via: contacted ? 'email' : '', created_by: me(), created_at: at(-recall.overdue - 180), updated_at: at(-recall.overdue - 30),

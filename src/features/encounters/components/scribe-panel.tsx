@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, IconButton, Typography, type SxProps, type Theme } from '@mui/material';
-import { CustomButton, MaterialSymbol, PillTabs } from '../../../components/common';
+import { CustomButton, CustomLabel, CustomSelect, MaterialSymbol, PillTabs } from '../../../components/common';
 import dayjs from '../../../lib/dayjs';
-import { formatDateTime, TIME_FORMAT } from '../../../lib/formatters';
+import { DATE_FORMAT, formatDateTime, TIME_FORMAT } from '../../../lib/formatters';
 import { palette } from '../../../theme/palette';
 import AgentWorking from '../../referrals/components/agent-working';
 import { AgentPill, TonePill } from '../../referrals/components/referral-badges';
@@ -12,8 +12,9 @@ import {
 } from '../../referrals/components/referral-fax-agent-styles';
 import { noteSx } from '../../schedule/components/coverage-run-styles';
 import type { NoteInsert } from '../constants/visit-note-templates';
-import type { ScribeLine, ScribeSentence, ScribeVisit } from '../data/scribe-data';
-import { draftOf, heardOnly, linesToCopy, type ScribeRun } from '../hooks/use-scribe';
+import { KEEP_DAYS, type KeepDays, type ScribeLine, type ScribeSentence, type ScribeVisit } from '../data/scribe-data';
+import { deleteOn, draftOf, heardOnly, linesToCopy, type ScribeRun } from '../hooks/use-scribe';
+import { useCan } from '../../auth/hooks/use-permissions';
 import { filedFor } from '../../referrals/hooks/use-fax-agent';
 import AgentModeNote from '../../settings/components/agent-mode-note';
 
@@ -89,7 +90,9 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
   const [view, setView] = useState<'draft' | 'said'>('draft');
   const panel = useRef<HTMLElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const { phase, heard, listening, lost, ended, copied } = run;
+  const { phase, heard, listening, lost, ended, copied, keepDays } = run;
+  // One time for the practice: only who may edit the practice's settings can change it.
+  const isAdmin = useCan('settings.edit_practice_profile');
   const said = visit.lines.slice(0, heard);
   const sections = draftOf(visit, heard);
   const toDo = heardOnly(visit.toDo, heard);
@@ -243,7 +246,13 @@ export default function ScribePanel({ visit, run, onCopy, onClose, onSuccess, on
                   {ended ? `Nothing was said for: ${visit.blank.join(', ')}.` : 'The recording stopped early. Sections with nothing said are not here.'}
                   {said.filter(({ who }) => who === 'gap').map(({ at, text }) => ` At ${clock(at)}: ${text} Nothing was drafted from it.`)}
                 </Typography>
-                <Typography sx={quietSx}>After you sign the note, the recording, the written-out conversation and this draft are deleted. Only the note stays. With no signature they are deleted after 7 days, and at once when the patient withdraws consent.</Typography>
+                <Typography sx={quietSx}>After you sign the note, the recording, the written-out conversation and this draft are deleted. Only the note stays. With no signature they are deleted after {keepDays} days{run.consentAt ? `, on ${deleteOn(run.consentAt, keepDays).format(DATE_FORMAT)}` : ''}, and at once when the patient withdraws consent. The {keepDays} days are set by the practice.</Typography>
+                {isAdmin ? (
+                  <Box sx={{ maxWidth: 230 }}>
+                    <CustomLabel label="Practice setting: keep an unsigned recording and draft" />
+                    <CustomSelect name="scribe-keep-days" placeholder="Select" ariaLabel="Keep an unsigned recording and draft" value={String(keepDays)} items={KEEP_DAYS.map((days) => ({ value: String(days), label: `${days} days` }))} enableDeselect={false} searchable={false} fontSize="14px" onChange={(event) => run.setKeepDays(Number(event.target.value) as KeepDays)} />
+                  </Box>
+                ) : null}
               </>
             )}
           </Box>

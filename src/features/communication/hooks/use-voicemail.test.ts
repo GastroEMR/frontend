@@ -37,6 +37,17 @@ describe('voicemail agent design', () => {
       expect(dob).not.toBe('');
     });
     expect(row('priscilla').action).toBe('task');
+    // A new patient gets a lead and a call-back task.
+    expect(voicemailHistory(row('adrian'), state()).map(({ text }) => text)).toContain('The agent created a lead and a call-back task for the front desk');
+  });
+
+  it('names the categories as the client does, and changes no insurance from a voicemail', () => {
+    expect([CATEGORY.scheduling, CATEGORY.other, CATEGORY.unclear]).toEqual(['A patient wants a visit', 'Not about a visit', 'Unclear']);
+    expect(row('unclear').category).toBe('unclear');
+    // A new member ID is a task for staff: the agent drafts no text and changes nothing.
+    expect(row('george')).toMatchObject({ category: 'other', action: 'task' });
+    expect(voicemailStatus(row('george'), state())).toBe('callback');
+    expect(aloneRows(state({ read: { omar: now }, sent: { omar: now }, alone: { omar: now } }), SAMPLE_VOICEMAILS)[0].step).toBe('Text a booking link');
   });
 
   it('never says in the text what the call was about, and always lets the caller opt out', () => {

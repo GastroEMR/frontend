@@ -12,7 +12,7 @@ import {
   agentBodySx, agentFootSx, agentHeadSx, agentPanelSx, agentScrollSx, boxSx, checkedSx, effectsSx, headingSx, historySx, quietSx, textSx, titleSx,
 } from '../../referrals/components/referral-fax-agent-styles';
 import { CLEARANCE_DAYS, HOSPITAL_PLACE, packetFor, PREP_STEPS, PROCEDURE_PLACE, PROCEDURES, REPLY_DAYS, type ProcedureOrder } from '../data/procedure-orders-data';
-import { authOf, clearanceOf, isCleared, ORDER_BADGE, orderHistory, packetOf, reminderTimes, type OrdersRun, type OrderStatus } from '../hooks/use-procedure-orders';
+import { authOf, clearanceOf, feeStateOf, isCleared, ORDER_BADGE, orderHistory, packetOf, reminderTimes, type OrdersRun, type OrderStatus } from '../hooks/use-procedure-orders';
 import AgentLookedAt from '../../settings/components/agent-looked-at';
 import { factsSx, noteSx, visitCardSx, visitHeadSx } from './coverage-run-styles';
 
@@ -20,19 +20,19 @@ import { factsSx, noteSx, visitCardSx, visitHeadSx } from './coverage-run-styles
 const UNDO = 'Withdraw the times and call';
 
 const TITLE: Record<OrderStatus, [title: string, text: string]> = {
-  clearance: ['Not ready to offer times', 'The agent does not look for a time until both checks are clear.'],
+  clearance: ['Not ready to offer times', 'The agent does not look for a time until the clinician check and the insurance check are clear. Nothing goes to the patient before that.'],
   person: ['The agent stopped and needs a person', 'It does not book or send anything until someone has looked at this.'],
   failed: ['The agent could not finish', 'The text with the times was not delivered. Nothing is booked, and the times are still open.'],
-  ready: ['Times are ready to send', 'Check the room, the provider and the days to prepare. The patient can book only the times you send.'],
-  alone: ['The agent sent the times on its own', 'Nobody approved this. The agent runs fully autonomous: the medical check was cleared, the insurance check passed and the times were still free. Now the patient picks one.'],
+  ready: ['Times are ready to send', 'Check the room, the provider and the days to prepare. The patient can book only the times you send, and is told the pre-procedure fee with them.'],
+  alone: ['The agent sent the times on its own', 'Nobody approved this. The agent runs fully autonomous: the clinician check and the insurance check were clear and the times were still free. Now the patient picks one.'],
   offered: ['Waiting for the patient to pick', `If there is no answer in ${REPLY_DAYS} days, the front desk gets a call task.`],
   noreply: ['No reply, so someone needs to call', 'The offered times are still open. The link still works if the patient picks one now.'],
   answer: ['An answer needs a clinician', 'The patient answered a packet question in a way a clinician has to read before the visit. The agent never answers it, and does not move or cancel the visit.'],
   prep: ['Booked, but the patient has not confirmed the prep', 'The agent knows what the patient ticked and answered on their page, not what they read. Nothing is answered yet. A procedure without the prep is cancelled on the day, so the agent asked a nurse to call.'],
-  booked: ['The patient picked a time', 'It is on the schedule.'],
+  booked: ['The patient picked a time', 'It is on the schedule. The patient pays the pre-procedure fee on their page.'],
 };
 
-const sendSteps = ({ phone }: ProcedureOrder) => ['Checks that every time is still free', `Texts a private link to ${phone}, with no health details`, `Asks the front desk to call if there is no reply in ${REPLY_DAYS} days`];
+const sendSteps = ({ phone, type }: ProcedureOrder) => ['Checks that every time is still free', `Texts a private link to ${phone}, with no health details`, `Tells the patient on the page about the pre-procedure fee of $${PROCEDURES[type].fee}`, `Asks the front desk to call if there is no reply in ${REPLY_DAYS} days`];
 
 /** One order: the checks before a time can be offered, and what the agent did or left to staff. */
 export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: { order: ProcedureOrder; run: OrdersRun; onBack: () => void; onSuccess: (message: string) => void }) {
@@ -51,6 +51,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
   const { prepDays, minutes } = PROCEDURES[type];
   const cleared = isCleared(order, progress);
   const sentAlone = Boolean(progress.alone) && (status === 'alone' || status === 'offered');
+  const fee = feeStateOf(progress);
 
   const clear = (what: 'medical' | 'insurance', text: string) => {
     // An authorization found on file has dates, and the times stay inside them.
@@ -66,7 +67,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
   let work: { title: string; steps: string[]; pace: number; onDone: () => void } | undefined;
   if (working === 'finding') {
     work = {
-      title: 'Finding open times', pace: 800, onDone: () => { setWorking(undefined); onSuccess('Both checks are clear.'); },
+      title: 'Finding open times', pace: 800, onDone: () => { setWorking(undefined); onSuccess('The clinician check and the insurance check are clear.'); },
       steps: [`Looks at where ${provider} is each day: ${PROCEDURE_PLACE} or ${HOSPITAL_PLACE.split(',')[0]}, never clinic hours`, 'Looks for a free procedure room', `Leaves ${prepDays} days to prepare`, authorization ? `Stays inside the authorization, until ${formatDate(authorization.until)}` : 'Checks that no authorization is needed'],
     };
   } else if (working === 'sending') {
@@ -94,10 +95,11 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
               <div><dt>Sedation</dt><dd>{order.sedation}</dd></div>
               <div><dt>Needs</dt><dd>{minutes} min, {prepDays} days to prepare</dd></div>
               <div><dt>Plan</dt><dd>{order.payer}</dd></div>
+              <div><dt>Pre-procedure fee</dt><dd data-flagged={fee === 'unpaid' || undefined}>${PROCEDURES[type].fee}. {fee === 'paid' ? `Paid by the patient, ${formatDateTime(progress.feePaid)}` : fee === 'unpaid' ? 'Not paid yet' : fee === 'told' ? 'Told to the patient with the times' : 'Not told yet: it goes out with the times'}<Box component="span" sx={{ display: 'block', fontSize: 12, fontWeight: 400 }}>Set by the practice for each procedure. Sample amount.</Box></dd></div>
             </Box>
 
             <Box sx={boxSx}>
-              <Typography component="h4" sx={headingSx}>Medical check</Typography>
+              <Typography component="h4" sx={headingSx}>Clinician check</Typography>
               {risks.length ? <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: 14 }}>{risks.map((risk) => <li key={risk}>{risk}</li>)}</Box> : null}
               {cleared.medical ? (
                 <Box sx={checkedSx}><MaterialSymbol name="check_circle" size={16} />{progress.medical ? `Cleared by you, ${formatDateTime(progress.medical)}` : `No risk found in the chart. Cleared by ${provider} with the order, ${ordered}`}</Box>
@@ -107,7 +109,7 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                   {progress.stopped || work ? null : (
                     <PermissionGate permission="chart.sign_order">
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                      <CustomButton variant="outline" sx={buttonMd} onClick={() => clear('medical', 'A clinician cleared the medical check')}>Clinician: clear the medical check</CustomButton>
+                      <CustomButton variant="outline" sx={buttonMd} onClick={() => clear('medical', 'A clinician cleared the clinician check')}>Clinician: clear the clinician check</CustomButton>
                       <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { stopped: 'A clinician wants to see the patient before this procedure is scheduled.' }, 'A clinician asked for a visit first'); onSuccess('Order stopped. A visit is needed first.'); }}>Needs a visit first</CustomButton>
                     </Box>
                     </PermissionGate>
@@ -160,6 +162,13 @@ export default function ProcedureOrderDetail({ order, run, onBack, onSuccess }: 
                   </Box>
                 ) : null}
                 {clearance?.late ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>The {clearance.from.toLowerCase()} clearance is still open</strong>It was due {formatDate(clearance.due)}. The agent opened a task for the nurse to get it. It does not move or cancel the visit: a clinician decides that.</div></Box> : null}
+                {progress.billingAsked ? (
+                  <Box sx={noteSx(Boolean(progress.billingDone))} role="status">
+                    <MaterialSymbol name={progress.billingDone ? 'check_circle' : 'warning'} size={18} />
+                    <div><strong>{progress.billingDone ? 'Billing answered the patient' : 'A question for billing'}</strong>The patient asked about their insurance benefits: &quot;{progress.billingAsked}&quot;. The agent could not answer it from the insurance check, so it opened a task for billing.</div>
+                    {progress.billingDone ? null : <CustomButton variant="outline" sx={buttonMd} onClick={() => { run.record(order, { billingDone: dayjs().toISOString() }, 'Billing answered the patient\'s question'); onSuccess('Question marked as answered.'); }}>Billing answered</CustomButton>}
+                  </Box>
+                ) : null}
                 {status === 'noreply' ? <Box sx={noteSx()} role="status"><MaterialSymbol name="warning" size={18} /><div><strong>Call {name}</strong>{order.phone}. Offer the times below, or ask when suits.</div></Box> : null}
                 {progress.booked ? (
                   <Box component="dl" sx={factsSx}>
